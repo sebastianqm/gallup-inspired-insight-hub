@@ -53,3 +53,20 @@ describe("engine", () => {
     expect(blockEffects([{ block_id: "REC_02", delta: 9 }])[0]!.reportable).toBe(false);
   });
 });
+
+import { checkManagerSequence } from "./engine";
+describe("checkManagerSequence", () => {
+  const edges = [{ from_block_id: "REC_02", to_block_id: "FUP_01" }, { from_block_id: "REC_01", to_block_id: "REC_02" }];
+  const elig = ["REC_01", "REC_02", "FUP_01"];
+  const hardOk = (seq: string[]) => checkManagerSequence(seq, elig, edges).filter((c) => c.hard).every((c) => c.pass);
+  it("accepts a linked 3-block plan", () => expect(hardOk(["REC_01", "REC_02", "FUP_01"])).toBe(true));
+  it("rejects more than 3 blocks", () => expect(hardOk(["REC_01", "REC_02", "FUP_01", "REC_01"])).toBe(false));
+  it("rejects an empty plan", () => expect(hardOk([])).toBe(false));
+  it("rejects steps not linked on the graph", () => expect(hardOk(["REC_02", "REC_01"])).toBe(false));
+  it("rejects blocks not eligible for the team", () => expect(hardOk(["ID_09"])).toBe(false));
+  it("flags missing follow-up as a soft warning only", () => {
+    const c = checkManagerSequence(["REC_01", "REC_02"], elig, edges);
+    expect(c.find((x) => x.name === "followup")!.pass).toBe(false);
+    expect(hardOk(["REC_01", "REC_02"])).toBe(true);
+  });
+});

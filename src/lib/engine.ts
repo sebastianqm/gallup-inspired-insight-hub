@@ -138,3 +138,19 @@ export function blockEffects(rows: { block_id: string; delta: number }[]) {
     reportable: ds.length >= REPORTABLE_CYCLES,
   }));
 }
+
+export type PlanCheck = { name: string; pass: boolean; hard: boolean; detail: string };
+export const MAX_PLAN_BLOCKS = 3;
+
+/** Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved. */
+export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[]): PlanCheck[] {
+  const broken = seq.flatMap((s, i) => (i > 0 && !isEdge(edges, seq[i - 1]!, s) ? [`${seq[i - 1]} → ${s}`] : []));
+  const notElig = seq.filter((s) => !eligibleIds.includes(s));
+  return [
+    { name: "size", hard: true, pass: seq.length >= 1 && seq.length <= MAX_PLAN_BLOCKS, detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks` },
+    { name: "unique", hard: true, pass: new Set(seq).size === seq.length, detail: "each block used once" },
+    { name: "eligibility", hard: true, pass: notElig.length === 0, detail: notElig.length ? `not eligible: ${notElig.join(", ")}` : "all blocks eligible for this team" },
+    { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not linked: ${broken.join(", ")}` : "every step follows the Action Graph" },
+    { name: "followup", hard: false, pass: seq.length > 0 && seq[seq.length - 1]!.startsWith("FUP"), detail: "plan ends with a follow-up block" },
+  ];
+}
