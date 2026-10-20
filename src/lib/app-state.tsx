@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Only the Manager role exists for now. It is a real role stored on the server (user_roles). */
-export type Role = "Manager";
+export type Role = "Manager" | "HR Leader" | "Auditor";
 type State = {
   teamId: string;
   role: Role;
@@ -62,7 +62,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider
       value={{
         teamId: profile.team_id!,
-        role: "Manager",
+        role: "Manager" as Role,
         userId: user.id,
         fullName: profile.full_name ?? user.email ?? "Manager",
         email: user.email ?? "",
