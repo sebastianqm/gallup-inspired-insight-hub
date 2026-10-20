@@ -1,48 +1,76 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { Send, ChevronDown } from "lucide-react";
-import { chat } from "@/lib/huddle.functions";
+import { ChevronDown, FileText, Send, Square } from "lucide-react";
+import { toast } from "sonner";
+import { chat, coachDraftNote, endCoachSession, saveBlockRecord } from "@/lib/huddle.functions";
 import { useApp } from "@/lib/app-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 
-type Msg = { role: "user" | "assistant"; content: string; agent?: string | undefined; sql?: string | undefined; rows?: Record<string, string | number | boolean | null>[] | undefined; traceId?: string | null | undefined };
+type Row = Record<string, string | number | boolean | null>;
+type Src = { source_id: string; citation: string; url: string | null; read_in_full: boolean };
+type Card = { block_id: string | null; insight: string; evidence: string; source_ids: string[]; explanation: string; coverage: "supported" | "partial" | "none"; sources: Src[] };
+export type ChatResult = {
+  answer: string;
+  agent: string;
+  traceId: string;
+  route: string;
+  reasonCode: string;
+  payload: {
+    status?: string;
+    sql?: string | null;
+    columns?: string[];
+    rows?: Row[];
+    items?: Card[];
+    note?: string;
+    packetSources?: { source_id: string; origin: string }[];
+    scores?: Row[];
+    stage?: "prepare" | "run" | "record";
+    turn?: number;
+    turnLimit?: number;
+    blockId?: string;
+    blockName?: string;
+    otherBlocks?: { block_id: string; name: string }[];
+  };
+};
+type Msg = { role: "user" | "assistant"; content: string; question?: string; r?: ChatResult; error?: boolean };
 
 export const EXAMPLES = [
-  "Which Q12 item is lowest for my team this quarter?",
+  "Which Q12 item is lowest for my team?",
+  "How did my team's recognition score change by the 12-week pulse?",
   "Why was REC_02 recommended, and what is the evidence?",
-  "Help me prepare the Specific Recognition 1:1.",
+  "Did the recognition blocks work for my team?",
 ];
+export const COACH_EXAMPLES = ["Help me prepare this 1:1.", "What if they just say thanks and go quiet?", "I'm done, how do I log it?"];
+
+export async function askHuddle(input: { message: string; sessionId: string; blockId: string | null; forceAgent?: "coach" | "evidence_plan" }): Promise<ChatResult> {
+  const r = await chat({ data: { ...input } });
+  return JSON.parse(r.json) as ChatResult;
+}
 
 function Markdownish({ text }: { text: string }) {
   return (
     <div className="space-y-1.5 text-sm leading-relaxed">
       {text.split("\n").filter(Boolean).map((line, i) => {
-        const html = line
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-          .replace(/^[-*]\s+/, "• ");
+        const html = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^[-*]\s+/, "• ");
         return <p key={i} dangerouslySetInnerHTML={{ __html: html }} />;
       })}
     </div>
   );
 }
 
-function ResultTable({ rows }: { rows: Record<string, unknown>[] }) {
+function ResultTable({ columns, rows }: { columns: string[]; rows: Row[] }) {
   if (!rows.length) return null;
-  const cols = Object.keys(rows[0]!);
   return (
     <div className="mt-2 max-h-48 overflow-auto rounded-md border bg-background">
       <table className="w-full text-xs">
-        <thead className="bg-muted">
-          <tr>{cols.map((c) => <th key={c} className="px-2 py-1 text-left font-semibold">{c}</th>)}</tr>
-        </thead>
+        <thead className="bg-muted"><tr>{columns.map((c) => <th key={c} className="px-2 py-1 text-left font-semibold">{c}</th>)}</tr></thead>
         <tbody>
           {rows.slice(0, 20).map((r, i) => (
-            <tr key={i} className="border-t">{cols.map((c) => <td key={c} className="px-2 py-1 tabular-nums">{String(r[c] ?? "—")}</td>)}</tr>
+            <tr key={i} className="border-t">{columns.map((c) => <td key={c} className="px-2 py-1 tabular-nums">{r[c] === null || r[c] === undefined ? "Hidden (under 5 responses)" : String(r[c])}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -50,56 +78,173 @@ function ResultTable({ rows }: { rows: Record<string, unknown>[] }) {
   );
 }
 
+const coverageTone = { supported: "ok", partial: "warn", none: "bad" } as const;
+const coverageLabel = { supported: "Supported", partial: "Partial", none: "No approved evidence" } as const;
+
+export function EvidenceCards({ items, note, packetSources, scores, traceId }: { items: Card[]; note?: string | undefined; packetSources?: { source_id: string; origin: string }[] | undefined; scores?: Row[] | undefined; traceId?: string | undefined }) {
+  return (
+    <div className="mt-2 space-y-2">
+      {items.map((it, i) => (
+        <div key={i} className="rounded-lg border bg-background p-3 text-sm">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            {it.block_id ? <span className="font-mono text-xs font-semibold text-primary">{it.block_id}</span> : <span />}
+            <Pill tone={coverageTone[it.coverage]}>{coverageLabel[it.coverage]}</Pill>
+          </div>
+          <p><span className="font-semibold">Insight:</span> {it.insight}</p>
+          {it.evidence && <p><span className="font-semibold">Evidence:</span> {it.evidence}</p>}
+          <p>
+            <span className="font-semibold">Source:</span>{" "}
+            {it.sources.length
+              ? it.sources.map((s) => (
+                  <span key={s.source_id} className="mr-2">
+                    [{s.source_id}] {s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="underline">{s.citation}</a> : s.citation}
+                    {!s.read_in_full && <span className="text-muted-foreground"> (summary only)</span>}
+                  </span>
+                ))
+              : <span className="text-muted-foreground">None</span>}
+          </p>
+          <p><span className="font-semibold">Explanation:</span> {it.explanation}</p>
+        </div>
+      ))}
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {(packetSources?.length || scores?.length) && (
+        <details className="text-xs">
+          <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground"><ChevronDown className="size-3" /> How this was built</summary>
+          <div className="mt-1 space-y-1 rounded bg-muted p-2 font-mono">
+            {packetSources?.map((p) => <div key={p.source_id}>{p.source_id} · {p.origin}</div>)}
+            {scores?.map((s) => <div key={String(s["block_id"])}>{String(s["block_id"])} · relevance {String(s["score_relevance"])} · evidence {String(s["score_evidence"])} · effort {String(s["score_effort"])} · learned {String(s["score_learned"])} · final {String(s["score_final"])}</div>)}
+            {traceId && <div>trace {traceId}</div>}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function TraceLabel({ agent, traceId }: { agent: string; traceId: string }) {
+  return (
+    <Link to="/audit" search={{ q: traceId }} className="mt-1.5 inline-block font-mono text-[10px] text-muted-foreground hover:underline">
+      {agent} · {traceId.slice(0, 8)}
+    </Link>
+  );
+}
+
 export function ChatPanel({ coachMode = false, className }: { coachMode?: boolean; className?: string }) {
-  const { teamId, role, blockId, sessionId } = useApp();
+  const { blockId, setBlockId, sessionId } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
+  const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [msgs]);
+
   const send = useMutation({
-    mutationFn: (message: string) =>
-      chat({ data: { message, sessionId, teamId, role, blockId, ...(coachMode ? { forceAgent: "coach" as const } : {}) } }),
-    onSuccess: (r) => setMsgs((m) => [...m, { role: "assistant", content: r.answer, agent: r.agent, sql: r.sql ?? undefined, rows: r.rows ?? undefined, traceId: r.traceId }]),
-    onError: (e) => setMsgs((m) => [...m, { role: "assistant", content: e instanceof Error ? e.message : "Something went wrong.", agent: "error" }]),
+    mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
+      askHuddle({ message: v.message, sessionId, blockId, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
+    onSuccess: (r, v) => {
+      setMsgs((m) => [...m, { role: "assistant", content: r.answer, question: v.message, r }]);
+      if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
+    },
+    onError: (e) => setMsgs((m) => [...m, { role: "assistant", content: e instanceof Error ? e.message : "Something went wrong.", error: true }]),
   });
-  const submit = (m: string) => {
+  const end = useMutation({
+    mutationFn: () => endCoachSession({ data: { sessionId } }),
+    onSuccess: () => { setCoach(null); setMsgs([]); toast.success("Coaching session ended."); },
+  });
+  const draft = useMutation({
+    mutationFn: () => coachDraftNote({ data: { sessionId, blockId: blockId! } }),
+    onSuccess: (r) => setNote(r.note),
+    onError: (e) => toast.error(e.message),
+  });
+  const save = useMutation({
+    mutationFn: () => saveBlockRecord({ data: { blockId: blockId!, note: note ?? "" } }),
+    onSuccess: () => { setNote(null); toast.success("Saved. The block is marked completed."); },
+    onError: (e) => toast.error(e.message),
+  });
+  const submit = (m: string, force?: "evidence_plan") => {
     if (!m.trim() || send.isPending) return;
     setMsgs((x) => [...x, { role: "user", content: m }]);
     setText("");
-    send.mutate(m);
+    send.mutate({ message: m, ...(force ? { force } : {}) });
   };
 
+  const showCoach = coachMode || coach;
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      <div className="flex-1 space-y-3 overflow-y-auto p-1">
-        {!msgs.length && <p className="text-sm text-muted-foreground">Ask about your team's scores, why a block was recommended, or how to run a block.</p>}
-        {msgs.map((m, i) => (
-          <div key={i} className={cn("rounded-xl px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-4 border bg-card")}>
-            {m.agent && m.role === "assistant" && <Pill className="mb-1">{m.agent} agent</Pill>}
-            {m.role === "user" ? <p className="text-sm">{m.content}</p> : <Markdownish text={m.content} />}
-            {m.sql && (
-              <details className="mt-2 text-xs">
-                <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground"><ChevronDown className="size-3" /> SQL</summary>
-                <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 font-mono">{m.sql}</pre>
-              </details>
-            )}
-            {m.rows && <ResultTable rows={m.rows} />}
-            {m.traceId && <div className="mt-1 font-mono text-[10px] text-muted-foreground">trace {m.traceId}</div>}
+      {showCoach && coach && (
+        <div className="mb-2 rounded-lg border bg-secondary p-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold">Coaching: {blockId} {coach.name}</span>
+            <Button size="sm" variant="ghost" className="h-7" onClick={() => end.mutate()} disabled={end.isPending}><Square className="size-3" /> End session</Button>
           </div>
-        ))}
+          <div className="mt-1.5 flex items-center gap-1.5">
+            {(["prepare", "run", "record"] as const).map((s) => <Pill key={s} tone={coach.stage === s ? "navy" : "soft"}>{s[0]!.toUpperCase() + s.slice(1)}</Pill>)}
+            <span className="ml-auto text-muted-foreground">Turn {coach.turn} of {coach.limit}</span>
+          </div>
+          {coach.stage === "record" && note === null && (
+            <Button size="sm" variant="outline" className="mt-2 h-7" onClick={() => draft.mutate()} disabled={draft.isPending}><FileText className="size-3" /> {draft.isPending ? "Drafting…" : "Draft follow-up note"}</Button>
+          )}
+          {note !== null && (
+            <div className="mt-2 space-y-1.5">
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} />
+              <div className="flex gap-2">
+                <Button size="sm" className="h-7" onClick={() => save.mutate()} disabled={save.isPending || !note.trim()}>Save and mark completed</Button>
+                <Button size="sm" variant="ghost" className="h-7" onClick={() => setNote(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="flex-1 space-y-3 overflow-y-auto p-1">
+        {!msgs.length && <p className="text-sm text-muted-foreground">{coachMode ? "Ask the coach how to prepare, run, or record this block." : "Ask about your team's scores, why a block was recommended, or how to run a block."}</p>}
+        {msgs.map((m, i) => {
+          const p = m.r?.payload;
+          return (
+            <div key={i} className={cn("rounded-xl px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-4 border bg-card", m.error && "border-destructive")}>
+              {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={m.content} />}
+              {m.r?.agent === "data" && p?.status === "answered" && (
+                <>
+                  <ResultTable columns={p.columns ?? []} rows={p.rows ?? []} />
+                  {p.sql && (
+                    <details className="mt-2 text-xs">
+                      <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground"><ChevronDown className="size-3" /> Query used</summary>
+                      <pre className="mt-1 overflow-x-auto whitespace-pre-wrap rounded bg-muted p-2 font-mono">{p.sql}</pre>
+                    </details>
+                  )}
+                  <div className="mt-1 text-[11px] text-muted-foreground">Numbers come from the database. Trace: {m.r.traceId}</div>
+                </>
+              )}
+              {m.r?.agent === "data" && p?.status === "not_a_data_question" && (
+                <Button size="sm" variant="outline" className="mt-2 h-7" onClick={() => submit(m.question ?? "")}>Ask the evidence agent</Button>
+              )}
+              {m.r?.agent === "evidence" && p?.items && <EvidenceCards items={p.items} note={p.note} packetSources={p.packetSources} scores={p.scores} traceId={m.r.traceId} />}
+              {m.r?.agent === "coach" && !!p?.otherBlocks?.length && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {p.otherBlocks.map((b) => <Button key={b.block_id} size="sm" variant="outline" className="h-7" onClick={() => setBlockId(b.block_id)}>{b.block_id} {b.name}</Button>)}
+                </div>
+              )}
+              {m.r && <TraceLabel agent={m.r.agent} traceId={m.r.traceId} />}
+            </div>
+          );
+        })}
         {send.isPending && <div className="mr-4 animate-pulse rounded-xl border bg-card px-3 py-2 text-sm text-muted-foreground">Thinking…</div>}
+        <div ref={endRef} />
       </div>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
         <Textarea
+          autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); } }}
           placeholder={coachMode ? "Ask the coach about this block…" : "Ask HuddleUp…"}
           rows={2}
+          maxLength={1000}
           className="min-h-0 resize-none"
         />
         <Button type="submit" size="icon" disabled={send.isPending} aria-label="Send"><Send /></Button>
       </form>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {EXAMPLES.map((e) => (
+        {(coachMode ? COACH_EXAMPLES : EXAMPLES).map((e) => (
           <button key={e} type="button" onClick={() => submit(e)} className="rounded-full border bg-card px-2.5 py-1 text-left text-xs hover:bg-secondary">{e}</button>
         ))}
       </div>
