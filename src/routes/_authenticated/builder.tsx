@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, PageTitle, Panel, Pill, fmt } from "@/components/hu/kit";
 
-export const Route = createFileRoute("/_authenticated/_authenticated/builder")({
+export const Route = createFileRoute("/_authenticated/builder")({
   head: () => ({
     meta: [
       { title: "Block Sequence Builder — HuddleUp" },

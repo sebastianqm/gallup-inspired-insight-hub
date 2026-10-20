@@ -6,7 +6,7 @@ import { blocksQ, edgesQ, sourcesQ } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { Label, PageTitle, Panel, Pill } from "@/components/hu/kit";
 
-export const Route = createFileRoute("/_authenticated/_authenticated/blocks/$blockId")({
+export const Route = createFileRoute("/_authenticated/blocks/$blockId")({
   head: ({ params }) => ({
     meta: [
       { title: `${params.blockId} block detail — HuddleUp` },

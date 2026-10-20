@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Empty, Label, PageTitle, Panel, Pill } from "@/components/hu/kit";
 
-export const Route = createFileRoute("/_authenticated/_authenticated/audit")({
+export const Route = createFileRoute("/_authenticated/audit")({
   head: () => ({
     meta: [
       { title: "Audit Trace — HuddleUp" },

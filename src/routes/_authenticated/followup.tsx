@@ -8,7 +8,7 @@ import { blocksQ, plansQ } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 
-export const Route = createFileRoute("/_authenticated/_authenticated/followup")({
+export const Route = createFileRoute("/_authenticated/followup")({
   head: () => ({
     meta: [
       { title: "Follow-up and Learning — HuddleUp" },
