@@ -64,7 +64,9 @@ export const savePlan = createServerFn({ method: "POST" })
         ...scoreOf(st.block_id),
       })),
     );
-    await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", created_by: context.userId, decided_by: "Manager" }).eq("plan_id", data.planId);
+    const { data: cur } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
+    const keep = cur && ["in_progress", "completed"].includes(cur.status);
+    await s.db.from("plans").update({ block_sequence: seq.join(" > "), ...(keep ? {} : { status: data.accept ? "accepted" : "proposed" }), created_by: context.userId, decided_by: "Manager" }).eq("plan_id", data.planId);
     if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
     await s.db.from("traces").insert({
       plan_id: data.planId,
