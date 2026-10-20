@@ -58,4 +58,4 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export const fmt = (n: unknown, d = 1) => (n === null || n === undefined ? "—" : Number(n).toFixed(d));
-export const signed = (n: unknown) => (n === null || n === undefined ? "—" : `${Number(n) > 0 ? "+" : ""}${Number(n).toFixed(1)}`);
+export const signed = (n: unknown) => (n === null || n === undefined ? "—" : `${Number(n) > 0 ? "+" : ""}${Number(n).toFixed(2)}`);

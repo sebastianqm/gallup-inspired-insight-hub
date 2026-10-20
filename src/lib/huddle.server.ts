@@ -30,27 +30,34 @@ export async function loadCatalog() {
 }
 
 export async function analyze(teamId: string) {
-  const [{ data: rows }, { data: team }] = await Promise.all([
+  const [{ data: rows }, { data: team }, { data: all }] = await Promise.all([
     db.from("team_q12_scores").select("*").eq("team_id", teamId),
     db.from("teams").select("*").eq("team_id", teamId).single(),
+    db.from("team_q12_scores").select("*").eq("wave_id", BASELINE_WAVE).eq("suppressed", false),
   ]);
   if (!rows?.length || !team) throw new Error("Team not found");
-  if (rows.some((r) => r.suppressed)) {
+  const base = rows.filter((r) => r.wave_id === BASELINE_WAVE);
+  if (base.some((r) => r.suppressed)) {
     return { refused: true as const, reason: "Fewer than 5 responses. Results hidden to protect privacy." };
   }
-  const latest = rows.filter((r) => r.wave_id === LATEST_WAVE);
-  const focus = [...latest].sort((a, b) => Number(a.favorable_pct) - Number(b.favorable_pct) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
-  const base = rows.find((r) => r.wave_id === BASELINE_WAVE && r.item_id === focus.item_id)!;
+  // Focus item = lowest team mean at baseline (team members only)
+  const focus = [...base].sort((a, b) => Number(a.mean_score) - Number(b.mean_score) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
+  const pulses = rows.filter((r) => r.item_id === focus.item_id && r.wave_id !== BASELINE_WAVE && !r.suppressed).sort((a, b) => String(b.wave_id).localeCompare(String(a.wave_id)));
+  const latest = pulses[0] ?? focus;
+  const peers = (all ?? []).filter((r) => r.item_id === focus.item_id);
+  const company = peers.length ? Math.round((peers.reduce((s, r) => s + Number(r.mean_score), 0) / peers.length) * 100) / 100 : null;
   const respondents = Number(focus.respondents);
   return {
     refused: false as const,
     focusItem: String(focus.item_id),
-    baseline: Number(base.favorable_pct),
-    current: Number(focus.favorable_pct),
-    delta: Math.round((Number(focus.favorable_pct) - Number(base.favorable_pct)) * 10) / 10,
+    baseline: Number(focus.mean_score),
+    current: Number(latest.mean_score),
+    currentWave: String(latest.wave_id),
+    delta: Math.round((Number(latest.mean_score) - Number(focus.mean_score)) * 100) / 100,
+    companyAvg: company,
     respondents,
     headcount: team.headcount,
-    confidence: respondents >= 10 ? "medium" : "low",
+    confidence: respondents >= 10 ? "high" : "medium",
   };
 }
 
@@ -174,13 +181,14 @@ export const SYSTEM_RULES = `System rules: Do not invent interventions; only app
 
 const ALLOWED = ["team_q12_scores", "signals", "plans", "plan_blocks", "blocks", "events", "outcomes"];
 const SCHEMA_DOC = `Tables (Postgres, all text ids):
-team_q12_scores(team_id e.g. 'T_A', wave_id 'W0'|'W1'|'W2' (W0 baseline, W1 pulse_1, W2 pulse_2 = this quarter), item_id 'Q01'..'Q12', respondents, mean_score, favorable_pct, suppressed)
-signals(signal_id, team_id, metric_id, baseline_value, current_value, delta, computed_at, confidence)
-plans(plan_id, signal_id, team_id, recommender_version, status, created_at)
+team_q12_scores(team_id 'T01'..'T12', wave_id 'W0'|'W1'|'W2' (W0 baseline 2026-02-02 has all 12 items; W1 pulse_1 2026-03-30 and W2 pulse_2 2026-05-11 have only Q04), item_id 'Q01'..'Q12', respondents, mean_score (1-5), favorable_pct, suppressed). "This quarter" for item comparisons means baseline W0.
+teams are not queryable; team names: T01 Downtown Store Floor, T02 Uptown Store Floor, T03 Customer Care East, T04 Customer Care West, T05 Merchandising, T06 Distribution Center A, T07 Pricing Analytics, T08 Distribution Center B, T09 E-commerce Ops, T10 Store Systems IT, T11 Loss Prevention, T12 Finance Operations
+signals(signal_id, team_id, metric_id, baseline_value, company_value, delta (vs company average), respondents, computed_at, confidence, note)
+plans(plan_id, signal_id, team_id, focus_item, block_sequence, recommender_version, status, decision, created_at)
 plan_blocks(plan_id, position, block_id, decision, replaced_by_block_id, score_final)
 blocks(block_id, name, q12_item, actor, duration_minutes, status)
-events(event_id, plan_id, block_id, event_type, created_at, actor_role)
-outcomes(plan_id, metric_id, baseline, followup, delta, window_days, comparable_flag)
+events(event_id, plan_id, block_id, step, event_type (completed, not_completed, accepted, removed...), event_date, actor_role)
+outcomes(team_id, plan_id, metric_id, window_label (6 weeks|12 weeks), baseline, followup, delta (mean score points), n_baseline, n_followup, comparable_flag)
 Q12 labels: Q01 Knows what is expected, Q02 Materials and equipment, Q03 Does what they do best, Q04 Recent recognition, Q05 Someone cares, Q06 Encourages development, Q07 Opinions count, Q08 Mission important, Q09 Committed to quality, Q10 Close friend, Q11 Talked about progress, Q12 Learn and grow.`;
 
 export async function dataAgent(message: string, teamId: string) {
