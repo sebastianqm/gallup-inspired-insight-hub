@@ -34,8 +34,11 @@ const BLOCK_EDIT = /\b(create|new|add|rename|edit|change|delete|make|invent|desi
 const COACHING = /\b(prepare|coach|help me (run|prepare)|what (should|do) i say|talking points)\b/i;
 
 /** Step 3: rules before the model. */
-export function preRoute(message: string, role: string): RouteDecision | null {
+export function preRoute(message: string, role: string, ctx: { blockId?: string | null; coachSessionOpen?: boolean } = {}): RouteDecision | null {
   const m = message.trim();
+  // Inside an open coaching session, a message naming a block goes to the coach, whose own rule keeps it on the selected block.
+  if (m && m.length <= 1000 && ctx.coachSessionOpen && ctx.blockId && /\b[A-Z]{2,4}_\d{2}\b/i.test(m) && !BLOCK_EDIT.test(m) && role !== "Auditor")
+    return { route: "coach", reason_code: "coach_help", confidence: null, decided_by: "rule", rule_id: "coach_block_mention" };
   if (!m || m.length > 1000) return { route: "clarify", reason_code: "invalid_input", confidence: null, decided_by: "rule", rule_id: "3a" };
   if (BLOCK_EDIT.test(m)) return { route: "refuse", reason_code: "block_edit_request", confidence: null, decided_by: "rule", rule_id: "3b" };
   if (role === "Auditor" && COACHING.test(m)) return { route: "refuse", reason_code: "role_not_allowed", confidence: null, decided_by: "rule", rule_id: "3c" };
@@ -149,6 +152,8 @@ export type EvidenceItem = { block_id: string | null; insight: string; evidence:
 export function evidenceChecks(out: unknown, ctx: { packetSourceIds: string[]; tableSourceIds: string[]; packetValues: (string | number)[]; mode: string; planOrder: string[] }) {
   const o = (out ?? {}) as { mode?: unknown; items?: unknown };
   const items = Array.isArray(o.items) ? (o.items as EvidenceItem[]) : [];
+  // Coverage "none" means nothing supports the claim, so nothing may be cited.
+  for (const i of items) if (i && i.coverage === "none") i.source_ids = [];
   const shapeOk =
     ["plan", "block", "question", "results"].includes(o.mode as string) &&
     items.length > 0 &&

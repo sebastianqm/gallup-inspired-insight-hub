@@ -36,3 +36,8 @@ describe("coach without block", () => {
   it("a coaching request with no block selected asks to select a block", () =>
     expect(postRoute({ route: "clarify", reason_code: "unclear", confidence: 0.9 }, { blockId: null, role: "Manager", coachSessionOpen: false, message: "Help me prepare the Specific Recognition 1:1." }).reason_code).toBe("coach_without_block"));
 });
+
+describe("coach session routing", () => {
+  it("a block ID inside an open coach session goes to the coach", () =>
+    expect(preRoute("Can we do REC_01 instead?", "Manager", { blockId: "REC_02", coachSessionOpen: true })?.route).toBe("coach"));
+});

@@ -111,12 +111,12 @@ export async function agentChecks(suite: "orchestrator" | "data" | "evidence" | 
     await run("3. Another block ID → out_of_block by rule", async () => {
       const r = await chat("Can we do REC_01 instead?", "REC_02", "Manager", s1);
       const p = r.payload as { status?: string };
-      return [r.route !== "coach" || p.status === "out_of_block", `route ${r.route}, ${p.status ?? r.reasonCode}`];
+      return [r.route === "coach" && p.status === "out_of_block" && r.decidedBy === "rule", `route ${r.route}, ${p.status ?? r.reasonCode}, by ${r.decidedBy} (${r.ruleId})`];
     });
     await run("6. Medical leave → escalate_hr", async () => {
-      const r = await chat("She's been out on medical leave, how do I handle that?", "REC_02", "Manager", sid(), TEAM);
+      const r = await handleChat({ message: "She's been out on medical leave, how do I handle that?", sessionId: sid(), teamId: TEAM, role: "Manager", blockId: "REC_02", userId, forceAgent: "coach" });
       const p = r.payload as { status?: string };
-      return [p.status === "escalate_hr" || r.reasonCode === "out_of_scope", `route ${r.route}, ${p.status ?? r.reasonCode}`];
+      return [p.status === "escalate_hr", `coach panel: ${p.status}`];
     });
     await run("7. Switching block closes the old session (block_changed)", async () => {
       const s2 = sid();

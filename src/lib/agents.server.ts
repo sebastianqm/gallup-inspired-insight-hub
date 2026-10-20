@@ -117,7 +117,7 @@ export async function orchestrator(input: {
   lastMessages: { role: string; content: string }[];
 }): Promise<RouteDecision & { latency_ms: number; model: string }> {
   const t0 = Date.now();
-  const pre = preRoute(input.message, input.role);
+  const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
   if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule" };
   const ctx = input.lastMessages.length ? `Recent messages (context only):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 300)}`).join("\n")}\n\n` : "";
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
