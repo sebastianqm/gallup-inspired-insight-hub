@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
 import { useApp } from "@/lib/app-state";
 import { teamsQ } from "@/lib/queries";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,9 +17,14 @@ const NAV = [
   { to: "/followup", label: "Follow-up", icon: LineChart },
   { to: "/tests", label: "System Checks", icon: ClipboardCheck },
 ] as const;
+const DEV_NAV = [
+  { to: "/tests", label: "System Checks", icon: ClipboardCheck },
+  { to: "/audit", label: "Trace detail", icon: Search },
+] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { teamId, fullName, email } = useApp();
+  const { teamId, fullName, email, role } = useApp();
+  const isDev = role === "Developer";
   const { data: teams } = useQuery(teamsQ);
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -32,7 +37,9 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const items = NAV;
+  const items = isDev ? DEV_NAV : NAV;
+  const devBlocked = isDev && !path.startsWith("/tests") && !path.startsWith("/audit");
+  useEffect(() => { if (devBlocked) navigate({ to: "/tests", replace: true }); }, [devBlocked, navigate]);
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
@@ -68,28 +75,34 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
           <div className="text-sm">
-            <span className="text-xs font-semibold text-muted-foreground">Your team </span>
-            <span className="font-semibold">{team?.name ?? teamId}</span>
-            {team && <span className="text-muted-foreground"> · {team.function}</span>}
+            {isDev ? (
+              <span className="font-semibold">Developer view · System checks and traces</span>
+            ) : (
+              <>
+                <span className="text-xs font-semibold text-muted-foreground">Your team </span>
+                <span className="font-semibold">{team?.name ?? teamId}</span>
+                {team && <span className="text-muted-foreground"> · {team.function}</span>}
+              </>
+            )}
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right text-xs leading-tight">
               <div className="font-semibold">{fullName}</div>
-              <div className="text-muted-foreground">Manager · {email}</div>
+              <div className="text-muted-foreground">{role} · {email}</div>
             </div>
             <Button variant="ghost" size="sm" onClick={signOut}><LogOut /> Sign out</Button>
           </div>
         </header>
 
         <main className="flex-1 px-4 py-10 sm:px-10">
-          <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>
+          {devBlocked ? null : <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>}
         </main>
         <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground sm:px-8">
           Synthetic demo data. Not Gallup data.
         </footer>
       </div>
 
-      {path !== "/coach" && (
+      {path !== "/coach" && !isDev && (
         <>
           {chatOpen && (
             <div className="fixed bottom-24 right-4 z-40 flex h-[560px] max-h-[75vh] w-[min(420px,calc(100vw-2rem))] flex-col rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">

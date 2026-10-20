@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Only the Manager role exists for now. It is a real role stored on the server (user_roles). */
-export type Role = "Manager" | "HR Leader" | "Auditor";
+export type Role = "Manager" | "Developer" | "HR Leader" | "Auditor";
 type State = {
   teamId: string;
   role: Role;
@@ -28,7 +28,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
       ]);
-      return { user: u.user, profile: p, isManager: (r ?? []).some((x) => x.role === "manager") };
+      return { user: u.user, profile: p, isManager: (r ?? []).some((x) => x.role === "manager"), isDev: (r ?? []).some((x) => x.role === "developer") };
     },
   });
 
@@ -47,11 +47,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [blockId, sessionId]);
 
   if (me.isLoading) return <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your workspace…</div>;
-  if (!me.data?.isManager || !me.data.profile?.team_id)
+  if (!(me.data?.isManager || me.data?.isDev) || !me.data.profile?.team_id)
     return (
       <div className="grid min-h-screen place-items-center px-4 text-center">
         <div>
-          <p className="font-semibold">This account does not have the Manager role.</p>
+          <p className="font-semibold">This account has no role in HuddleUp.</p>
           <button className="mt-3 text-sm text-primary underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
         </div>
       </div>
@@ -62,7 +62,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider
       value={{
         teamId: profile.team_id!,
-        role: "Manager" as Role,
+        role: (me.data.isManager ? "Manager" : "Developer") as Role,
         userId: user.id,
         fullName: profile.full_name ?? user.email ?? "Manager",
         email: user.email ?? "",

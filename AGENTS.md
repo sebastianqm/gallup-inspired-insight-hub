@@ -16,5 +16,5 @@
 - The data agent runs SQL only through `public.run_readonly_query` (allowlist, read-only, 3s timeout, 200 rows), plus a code scope guard that rejects other teams' literals and rows.
 - AI layer = 4 agents in `src/lib/agents.server.ts` (orchestrator, data, evidence+explainer, coach); pure rules/validators live in `src/lib/agents.rules.ts` with tests. The orchestrator routes via Claude on the Lovable gateway, never answers content; trace_id is minted in code and every agent appends to the same trace row.
 - Agent live test suites live in `src/lib/agent-checks.server.ts`, run from the System Checks page.
-- Auth is real: only the `manager` role exists (public.user_roles, assigned by the signup trigger) and each manager's team lives in public.profiles; write server functions use requireSupabaseAuth and verify has_role + team ownership server-side.
+- Auth is real: roles live in public.user_roles — `manager` (assigned by the signup trigger, team in public.profiles) and `developer` (granted manually; UI limited to System Checks and Trace detail). Write server functions use requireSupabaseAuth and verify has_role + team ownership server-side.
 - Manager-edited plan sequences are checked by `checkManagerSequence` in engine.ts on both client (live) and server (on save).
