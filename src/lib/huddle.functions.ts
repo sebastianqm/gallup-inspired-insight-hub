@@ -274,12 +274,16 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Agent test suite for the System Checks page. Signed-in managers only. */
+/** Agent test suite for the System Checks page. Managers or developers. */
 export const runAgentChecks = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ suite: z.enum(["orchestrator", "data", "evidence", "coach"]) }))
   .handler(async ({ data, context }) => {
-    await managerTeam(context);
+    const [{ data: m }, { data: d }] = await Promise.all([
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "manager" }),
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
+    ]);
+    if (!m && !d) throw new Error("Only managers or developers can run checks.");
     const { agentChecks } = await import("./agent-checks.server");
     return agentChecks(data.suite, context.userId);
   });
