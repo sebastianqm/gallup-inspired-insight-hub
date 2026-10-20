@@ -34,7 +34,7 @@ function Insights() {
   const focus = signal.data && !signal.data.refused ? signal.data.focusItem : "Q04";
   const trend = (waves ?? []).map((w) => ({
     wave: waveLabel[w.wave_type],
-    favorable: Number(scores?.find((s) => s.wave_id === w.wave_id && s.item_id === focus)?.favorable_pct ?? 0),
+    mean: Number(scores?.find((s) => s.wave_id === w.wave_id && s.item_id === focus)?.mean_score ?? 0),
   }));
   const label = (id: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
@@ -42,7 +42,7 @@ function Insights() {
     <div>
       <PageTitle
         title="Insight Explorer"
-        sub="Favorable = share of answers that are 4 or 5. Teams with fewer than 5 respondents are hidden."
+        sub="Mean score 1–5 and favorable share (4 or 5), team members only. Teams with fewer than 5 respondents are hidden."
         right={
           <Select value={wave} onValueChange={setWave}>
             <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
@@ -55,15 +55,15 @@ function Insights() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-5">
           <Panel className="lg:col-span-3">
-            <Label>Favorable % by Q12 item</Label>
+            <Label>Mean score by Q12 item{wave !== "W0" ? " (pulses measure Q04 only)" : ""}</Label>
             <div className="mt-3 h-72">
               <ResponsiveContainer>
-                <BarChart data={rows.map((r) => ({ item: r.item_id, favorable: Number(r.favorable_pct) }))}>
+                <BarChart data={rows.map((r) => ({ item: r.item_id, mean: Number(r.mean_score) }))}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="item" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <Tooltip formatter={(v) => [`${v}%`, "Favorable"]} labelFormatter={(l) => `${l} ${label(String(l))}`} />
-                  <Bar dataKey="favorable" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
+                  <YAxis domain={[1, 5]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+                  <Tooltip formatter={(v) => [v, "Mean"]} labelFormatter={(l) => `${l} ${label(String(l))}`} />
+                  <Bar dataKey="mean" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -75,9 +75,9 @@ function Insights() {
                 <LineChart data={trend}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="wave" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <Tooltip formatter={(v) => [`${v}%`, "Favorable"]} />
-                  <Line type="monotone" dataKey="favorable" stroke="var(--chart-2)" strokeWidth={3} dot={{ r: 5 }} />
+                  <YAxis domain={[1, 5]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+                  <Tooltip formatter={(v) => [v, "Mean"]} />
+                  <Line type="monotone" dataKey="mean" stroke="var(--chart-2)" strokeWidth={3} dot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

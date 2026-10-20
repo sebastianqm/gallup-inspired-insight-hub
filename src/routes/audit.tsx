@@ -34,7 +34,7 @@ function Audit() {
   if (role !== "Auditor") return <Empty>The Audit Trace is available to the Auditor role.</Empty>;
   return (
     <div>
-      <PageTitle title="Audit Trace" sub="Search by trace_id or plan_id. Try TRC_A or PLAN_A1." />
+      <PageTitle title="Audit Trace" sub="Search by trace_id or plan_id. Try P01 or TRC_P01." />
       <form className="mb-5 flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); setQ(term.trim()); }}>
         <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="trace_id or plan_id" />
         <Button type="submit"><Search /> Search</Button>

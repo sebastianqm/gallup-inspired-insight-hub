@@ -20,7 +20,7 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-const statusTone = { proposed: "soft", accepted: "navy", in_progress: "warn", completed: "ok" } as const;
+const statusTone = { proposed: "soft", accepted: "navy", in_progress: "warn", completed: "ok", removed: "bad" } as const;
 
 function Home() {
   const { role } = useApp();
@@ -72,7 +72,7 @@ function ManagerHome() {
     line(`${team?.name} · Manager ${team?.manager_name} · Plan ${plan.plan_id}`, 10);
     y += 4;
     line("Signal", 13, true);
-    line(`${s.focusItem} ${label(s.focusItem)}: baseline ${fmt(s.baseline)}% favorable, current ${fmt(s.current)}%, change ${signed(s.delta)} pts. Confidence ${s.confidence}.`);
+    line(`${s.focusItem} ${label(s.focusItem)}: team mean ${fmt(s.baseline, 2)} at baseline (company average ${fmt(s.companyAvg, 2)}), ${fmt(s.current, 2)} at latest pulse, change ${signed(s.delta)}. Confidence ${s.confidence}.`);
     line("Accepted blocks", 13, true);
     const accepted = plan.plan_blocks.filter((p) => p.decision === "accepted" || p.decision === "replaced").sort((a, b) => a.position - b.position);
     if (!accepted.length) line("No blocks accepted yet.");
@@ -124,14 +124,14 @@ function ManagerHome() {
                 <span className="text-3xl font-extrabold text-primary">{signal.data.focusItem}</span>
                 <span className="font-semibold">{label(signal.data.focusItem)}</span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">Lowest favorable item at the latest pulse. Favorable = share of 4 and 5.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Lowest Q12 item for the team at baseline. Mean score 1–5, team members only.</p>
               <div className="mt-5 grid grid-cols-3 gap-3">
-                <Stat label="Baseline" value={`${fmt(signal.data.baseline)}%`} />
-                <Stat label="Current" value={`${fmt(signal.data.current)}%`} />
+                <Stat label="Baseline" value={fmt(signal.data.baseline, 2)} />
+                <Stat label="Latest pulse" value={fmt(signal.data.current, 2)} />
                 <Stat label="Delta" value={signed(signal.data.delta)} tone={signal.data.delta > 0 ? "up" : signal.data.delta < 0 ? "down" : "flat"} />
               </div>
               <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-                Confidence <Pill>{signal.data.confidence}</Pill> · {signal.data.respondents} respondents
+                Confidence <Pill>{signal.data.confidence}</Pill> · {signal.data.respondents} respondents · company avg {fmt(signal.data.companyAvg, 2)}
               </div>
             </>
           )}
@@ -181,7 +181,7 @@ function HrHome() {
   const hidden = new Set((scores ?? []).filter((s) => s.suppressed).map((s) => s.team_id)).size;
   const avg = (item: string, wave: string) => {
     const r = visible.filter((s) => s.item_id === item && s.wave_id === wave);
-    return r.length ? r.reduce((a, b) => a + Number(b.favorable_pct), 0) / r.length : null;
+    return r.length ? r.reduce((a, b) => a + Number(b.mean_score), 0) / r.length : null;
   };
   return (
     <div>
@@ -190,7 +190,7 @@ function HrHome() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-              <th className="py-2">Item</th><th>Level</th><th className="text-right">Baseline fav %</th><th className="text-right">Pulse 2 fav %</th><th className="text-right">Change</th>
+              <th className="py-2">Item</th><th>Level</th><th className="text-right">Baseline mean</th><th className="text-right">Pulse 2 mean</th><th className="text-right">Change</th>
             </tr>
           </thead>
           <tbody>
@@ -200,9 +200,9 @@ function HrHome() {
                 <tr key={i.item_id} className="border-b last:border-0">
                   <td className="py-2"><span className="font-mono font-semibold">{i.item_id}</span> {i.short_label}</td>
                   <td className="text-muted-foreground">{i.level}</td>
-                  <td className="text-right tabular-nums">{fmt(a)}</td>
-                  <td className="text-right tabular-nums">{fmt(b)}</td>
-                  <td className="text-right tabular-nums">{a !== null && b !== null ? signed(b - a) : "—"}</td>
+                  <td className="text-right tabular-nums">{fmt(a, 2)}</td>
+                  <td className="text-right tabular-nums">{fmt(b, 2)}</td>
+                  <td className="text-right tabular-nums">{a !== null && b !== null ? signed(b - a) : "Not in pulse"}</td>
                 </tr>
               );
             })}
