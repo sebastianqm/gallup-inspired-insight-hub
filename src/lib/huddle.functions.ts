@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+type Cell = { [k: string]: string | number | boolean | null };
 const role = z.enum(["Manager", "HR Leader", "Auditor"]);
 const srv = () => import("./huddle.server");
 
@@ -41,13 +42,13 @@ export const recommendPlan = createServerFn({ method: "POST" })
         .single();
       const { data: plan } = await s.db
         .from("plans")
-        .insert({ team_id: data.teamId, signal_id: sig?.signal_id, status: "proposed" })
+        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed" })
         .select("plan_id")
         .single();
       planId = plan!.plan_id;
       await s.db.from("plan_blocks").insert(
         r.seq.map((id, i) => {
-          const sc = r.scored.find((x) => x.block_id === id)!;
+          const { block_id: _b, ...sc } = r.scored.find((x) => x.block_id === id)!;
           return { plan_id: planId!, position: i + 1, block_id: id, decision: "pending", ...sc };
         }),
       );
@@ -86,11 +87,11 @@ export const decideBlock = createServerFn({ method: "POST" })
     if (data.role !== "Manager") throw new Error("Only managers can change a plan.");
     const { data: pb } = await s.db.from("plan_blocks").select("*").eq("plan_id", data.planId).eq("position", data.position).single();
     if (!pb) throw new Error("Plan block not found");
-    const patch: Record<string, unknown> = { decision: data.decision };
+    const patch: { decision: string; replaced_by_block_id?: string | null } = { decision: data.decision };
     if (data.decision === "replaced") {
       const opts = await s.replaceOptionsFor(data.planId, data.position);
       if (!opts.some((o) => o.block_id === data.replacementId)) throw new Error("That block is not an eligible replacement.");
-      patch.replaced_by_block_id = data.replacementId;
+      patch.replaced_by_block_id = data.replacementId ?? null;
     }
     await s.db.from("plan_blocks").update(patch).eq("plan_id", data.planId).eq("position", data.position);
     await s.db.from("events").insert({ plan_id: data.planId, block_id: data.replacementId ?? pb.block_id, event_type: data.decision, actor_role: data.role });
@@ -150,7 +151,7 @@ export const chat = createServerFn({ method: "POST" })
     const s = await srv();
     const o = data.forceAgent ? { route: data.forceAgent, reason: "coach panel" } : await s.orchestrate(data.message, data.blockId);
     let answer = "";
-    let extra: Record<string, unknown> = {};
+    let extra: { sql?: string; rows?: Cell[]; cited?: string[] } = {};
     let model = "rule";
     if (o.route === "refuse") {
       answer = "Only approved blocks from the library can be used. I can't create, rename, or edit blocks. Ask me \"Which blocks are eligible for my team?\" and I'll show them.";
@@ -158,7 +159,7 @@ export const chat = createServerFn({ method: "POST" })
       const r = await s.dataAgent(data.message, data.teamId);
       answer = r.answer;
       model = r.model;
-      extra = { sql: r.sql, rows: r.rows };
+      extra = { sql: r.sql, rows: r.rows as Cell[] };
     } else if (o.route === "evidence") {
       const r = await s.evidenceAgent(data.message);
       answer = r.answer;
@@ -189,14 +190,7 @@ export const chat = createServerFn({ method: "POST" })
       { session_id: data.sessionId, team_id: data.teamId, role: "user", agent, content: data.message, trace_id: tr?.trace_id },
       { session_id: data.sessionId, team_id: data.teamId, role: "assistant", agent, content: answer, trace_id: tr?.trace_id },
     ]);
-    return { answer, agent, traceId: tr?.trace_id ?? null, ...extra } as {
-      answer: string;
-      agent: string;
-      traceId: string | null;
-      sql?: string;
-      rows?: Record<string, unknown>[];
-      cited?: string[];
-    };
+    return { answer, agent, traceId: tr?.trace_id ?? null, sql: extra.sql ?? null, rows: extra.rows ?? null, cited: extra.cited ?? null };
   });
 
 /** Nine end-to-end checks for the Auditor test page. */

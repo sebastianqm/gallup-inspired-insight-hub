@@ -1,13 +1,14 @@
 // Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
 
+export type Rules = { focus_item?: string; min_respondents?: number; team_size_below?: number };
 export type Block = {
   block_id: string;
   name: string;
   q12_item: string;
   duration_minutes: number | null;
   evidence_source_ids: string[];
-  eligibility_rules: Record<string, unknown>;
-  exclusion_rules: Record<string, unknown>;
+  eligibility_rules: Rules;
+  exclusion_rules: Rules;
   status: string;
   actor?: string | null;
   measurement?: string | null;

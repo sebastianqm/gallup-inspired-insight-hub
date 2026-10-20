@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 
-type Msg = { role: "user" | "assistant"; content: string; agent?: string; sql?: string; rows?: Record<string, unknown>[]; traceId?: string | null };
+type Msg = { role: "user" | "assistant"; content: string; agent?: string; sql?: string; rows?: Record<string, string | number | boolean | null>[]; traceId?: string | null };
 
 export const EXAMPLES = [
   "Which Q12 item is lowest for my team this quarter?",
@@ -57,7 +57,7 @@ export function ChatPanel({ coachMode = false, className }: { coachMode?: boolea
   const send = useMutation({
     mutationFn: (message: string) =>
       chat({ data: { message, sessionId, teamId, role, blockId, ...(coachMode ? { forceAgent: "coach" as const } : {}) } }),
-    onSuccess: (r) => setMsgs((m) => [...m, { role: "assistant", content: r.answer, agent: r.agent, sql: r.sql, rows: r.rows, traceId: r.traceId }]),
+    onSuccess: (r) => setMsgs((m) => [...m, { role: "assistant", content: r.answer, agent: r.agent, sql: r.sql ?? undefined, rows: r.rows ?? undefined, traceId: r.traceId }]),
     onError: (e) => setMsgs((m) => [...m, { role: "assistant", content: e instanceof Error ? e.message : "Something went wrong.", agent: "error" }]),
   });
   const submit = (m: string) => {
