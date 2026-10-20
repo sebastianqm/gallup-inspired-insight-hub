@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
@@ -24,6 +24,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [chatOpen, setChatOpen] = useState(false);
+  const [ask, setAsk] = useState<{ q: string; n: number } | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => { setAsk({ q: (e as CustomEvent<string>).detail, n: Date.now() }); setChatOpen(true); };
+    window.addEventListener("hu:ask", h);
+    return () => window.removeEventListener("hu:ask", h);
+  }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const items = NAV;
@@ -91,7 +97,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <div className="font-display font-bold">HuddleUp copilot</div>
                 <Button variant="ghost" size="icon" onClick={() => setChatOpen(false)} aria-label="Close chat"><X /></Button>
               </div>
-              <ChatPanel className="flex-1" />
+              <ChatPanel key={ask?.n ?? 0} className="flex-1" {...(ask ? { initial: ask.q } : {})} />
             </div>
           )}
           <Button onClick={() => setChatOpen((o) => !o)} size="lg" className="fixed bottom-6 right-6 z-40 rounded-full shadow-[var(--shadow-card)]" aria-label="Open chat">
