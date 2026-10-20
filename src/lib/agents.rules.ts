@@ -79,7 +79,7 @@ export function unsupportedNumbers(text: string, allowed: (string | number)[]): 
   const vals = allowed.map((v) => Number(v)).filter((n) => Number.isFinite(n));
   return numbersIn(text).filter((s) => {
     const n = Math.abs(Number(s));
-    return !vals.some((v) => Math.abs(v) === n || Math.round(Math.abs(v) * 10) / 10 === n || Math.round(Math.abs(v)) === n && Number.isInteger(n) && n > 12);
+    return !vals.some((v) => Math.abs(v) === n || Math.round(Math.abs(v) * 10) / 10 === n);
   });
 }
 /** Collect every primitive value in a JSON-ish structure. */
