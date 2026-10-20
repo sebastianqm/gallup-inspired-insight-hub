@@ -59,9 +59,11 @@ export type Database = {
           name: string
           objective: string | null
           q12_item: string
+          q12_level: string | null
           risk_notes: string | null
           status: string
           version: number
+          version_label: string | null
         }
         Insert: {
           actor?: string | null
@@ -77,9 +79,11 @@ export type Database = {
           name: string
           objective?: string | null
           q12_item: string
+          q12_level?: string | null
           risk_notes?: string | null
           status?: string
           version?: number
+          version_label?: string | null
         }
         Update: {
           actor?: string | null
@@ -95,9 +99,11 @@ export type Database = {
           name?: string
           objective?: string | null
           q12_item?: string
+          q12_level?: string | null
           risk_notes?: string | null
           status?: string
           version?: number
+          version_label?: string | null
         }
         Relationships: []
       }
@@ -136,22 +142,43 @@ export type Database = {
       }
       employees: {
         Row: {
+          age_band: string | null
           employee_id: string
+          employment_type: string | null
+          hire_date: string | null
+          is_manager: boolean
+          manager_id: string | null
+          role: string | null
           role_level: string
           team_id: string
           tenure_band: string
+          work_mode: string | null
         }
         Insert: {
+          age_band?: string | null
           employee_id: string
+          employment_type?: string | null
+          hire_date?: string | null
+          is_manager?: boolean
+          manager_id?: string | null
+          role?: string | null
           role_level: string
           team_id: string
           tenure_band: string
+          work_mode?: string | null
         }
         Update: {
+          age_band?: string | null
           employee_id?: string
+          employment_type?: string | null
+          hire_date?: string | null
+          is_manager?: boolean
+          manager_id?: string | null
+          role?: string | null
           role_level?: string
           team_id?: string
           tenure_band?: string
+          work_mode?: string | null
         }
         Relationships: [
           {
@@ -168,25 +195,34 @@ export type Database = {
           actor_role: string
           block_id: string | null
           created_at: string
+          event_code: string | null
+          event_date: string | null
           event_id: number
           event_type: string
           plan_id: string
+          step: number | null
         }
         Insert: {
           actor_role: string
           block_id?: string | null
           created_at?: string
+          event_code?: string | null
+          event_date?: string | null
           event_id?: number
           event_type: string
           plan_id: string
+          step?: number | null
         }
         Update: {
           actor_role?: string
           block_id?: string | null
           created_at?: string
+          event_code?: string | null
+          event_date?: string | null
           event_id?: number
           event_type?: string
           plan_id?: string
+          step?: number | null
         }
         Relationships: [
           {
@@ -212,9 +248,14 @@ export type Database = {
           delta: number | null
           followup: number | null
           metric_id: string
+          n_baseline: number | null
+          n_followup: number | null
+          outcome_code: string | null
           outcome_id: number
-          plan_id: string
+          plan_id: string | null
+          team_id: string | null
           window_days: number | null
+          window_label: string | null
         }
         Insert: {
           baseline?: number | null
@@ -222,9 +263,14 @@ export type Database = {
           delta?: number | null
           followup?: number | null
           metric_id: string
+          n_baseline?: number | null
+          n_followup?: number | null
+          outcome_code?: string | null
           outcome_id?: number
-          plan_id: string
+          plan_id?: string | null
+          team_id?: string | null
           window_days?: number | null
+          window_label?: string | null
         }
         Update: {
           baseline?: number | null
@@ -232,9 +278,14 @@ export type Database = {
           delta?: number | null
           followup?: number | null
           metric_id?: string
+          n_baseline?: number | null
+          n_followup?: number | null
+          outcome_code?: string | null
           outcome_id?: number
-          plan_id?: string
+          plan_id?: string | null
+          team_id?: string | null
           window_days?: number | null
+          window_label?: string | null
         }
         Relationships: [
           {
@@ -243,6 +294,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "plans"
             referencedColumns: ["plan_id"]
+          },
+          {
+            foreignKeyName: "outcomes_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
           },
         ]
       }
@@ -309,7 +367,11 @@ export type Database = {
       }
       plans: {
         Row: {
+          block_sequence: string | null
           created_at: string
+          decided_by: string | null
+          decision: string | null
+          focus_item: string | null
           plan_id: string
           recommender_version: string
           signal_id: string | null
@@ -317,7 +379,11 @@ export type Database = {
           team_id: string
         }
         Insert: {
+          block_sequence?: string | null
           created_at?: string
+          decided_by?: string | null
+          decision?: string | null
+          focus_item?: string | null
           plan_id?: string
           recommender_version?: string
           signal_id?: string | null
@@ -325,7 +391,11 @@ export type Database = {
           team_id: string
         }
         Update: {
+          block_sequence?: string | null
           created_at?: string
+          decided_by?: string | null
+          decision?: string | null
+          focus_item?: string | null
           plan_id?: string
           recommender_version?: string
           signal_id?: string | null
@@ -370,33 +440,42 @@ export type Database = {
       signals: {
         Row: {
           baseline_value: number | null
+          company_value: number | null
           computed_at: string
           confidence: string | null
           current_value: number | null
           delta: number | null
-          metric_id: string
+          metric_id: string | null
+          note: string | null
+          respondents: number | null
           segment_definition: string | null
           signal_id: string
           team_id: string
         }
         Insert: {
           baseline_value?: number | null
+          company_value?: number | null
           computed_at?: string
           confidence?: string | null
           current_value?: number | null
           delta?: number | null
-          metric_id: string
+          metric_id?: string | null
+          note?: string | null
+          respondents?: number | null
           segment_definition?: string | null
           signal_id?: string
           team_id: string
         }
         Update: {
           baseline_value?: number | null
+          company_value?: number | null
           computed_at?: string
           confidence?: string | null
           current_value?: number | null
           delta?: number | null
-          metric_id?: string
+          metric_id?: string | null
+          note?: string | null
+          respondents?: number | null
           segment_definition?: string | null
           signal_id?: string
           team_id?: string
@@ -434,6 +513,65 @@ export type Database = {
           url?: string | null
         }
         Relationships: []
+      }
+      survey_answers: {
+        Row: {
+          employee_id: string
+          item_id: string
+          response_id: string
+          score: number
+          survey_date: string
+          team_id: string
+          wave_id: string
+        }
+        Insert: {
+          employee_id: string
+          item_id: string
+          response_id: string
+          score: number
+          survey_date: string
+          team_id: string
+          wave_id: string
+        }
+        Update: {
+          employee_id?: string
+          item_id?: string
+          response_id?: string
+          score?: number
+          survey_date?: string
+          team_id?: string
+          wave_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_answers_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+          {
+            foreignKeyName: "survey_answers_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "q12_items"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "survey_answers_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "survey_answers_wave_id_fkey"
+            columns: ["wave_id"]
+            isOneToOne: false
+            referencedRelation: "survey_waves"
+            referencedColumns: ["wave_id"]
+          },
+        ]
       }
       survey_responses: {
         Row: {
@@ -534,22 +672,34 @@ export type Database = {
       }
       teams: {
         Row: {
+          company: string | null
+          department: string | null
           function: string
           headcount: number
+          location: string | null
+          manager_id: string | null
           manager_name: string
           name: string
           team_id: string
         }
         Insert: {
+          company?: string | null
+          department?: string | null
           function: string
           headcount: number
+          location?: string | null
+          manager_id?: string | null
           manager_name: string
           name: string
           team_id: string
         }
         Update: {
+          company?: string | null
+          department?: string | null
           function?: string
           headcount?: number
+          location?: string | null
+          manager_id?: string | null
           manager_name?: string
           name?: string
           team_id?: string
@@ -603,14 +753,21 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "survey_responses_team_id_fkey"
+            foreignKeyName: "survey_answers_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "q12_items"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "survey_answers_team_id_fkey"
             columns: ["team_id"]
             isOneToOne: false
             referencedRelation: "teams"
             referencedColumns: ["team_id"]
           },
           {
-            foreignKeyName: "survey_responses_wave_id_fkey"
+            foreignKeyName: "survey_answers_wave_id_fkey"
             columns: ["wave_id"]
             isOneToOne: false
             referencedRelation: "survey_waves"
