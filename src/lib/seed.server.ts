@@ -11,11 +11,8 @@ export async function loadDemoData() {
     if (r.error) throw new Error(`${what}: ${r.error.message}`);
   };
   // clear dependent rows first
-  for (const t of ["chat_messages", "traces", "outcomes", "events", "plan_blocks", "plans", "signals", "survey_answers", "employees", "teams"] as const) {
-    const key = t === "plan_blocks" ? "plan_id" : t === "chat_messages" ? "session_id" : t === "traces" ? "trace_id" : t === "outcomes" || t === "events" ? "plan_id" : t === "survey_answers" ? "response_id" : t === "employees" ? "employee_id" : t === "teams" ? "team_id" : t === "signals" ? "signal_id" : "plan_id";
-    if (t === "outcomes" || t === "events") ok(await db.from(t).delete().gte("created_at" as never, "1900-01-01" as never), t);
-    else ok(await db.from(t).delete().not(key as never, "is", null), t);
-  }
+  const keys = { chat_messages: "id", traces: "trace_id", outcomes: "outcome_id", events: "event_id", plan_blocks: "plan_id", plans: "plan_id", signals: "signal_id", survey_answers: "response_id", employees: "employee_id", teams: "team_id" } as const;
+  for (const [t, k] of Object.entries(keys)) ok(await db.from(t as "teams").delete().not(k as "team_id", "is", null), t);
   const mgr = new Map(S.employees!.map((e) => [e.employee_id, e]));
   ok(await db.from("teams").insert(S.teams!.map((t) => ({
     team_id: t.team_id!, name: t.team_name!, function: t.department!, department: t.department!, location: t.location!,

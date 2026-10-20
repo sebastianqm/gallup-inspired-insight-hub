@@ -254,3 +254,12 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
   });
   return out;
 });
+
+/** Reloads the team's CSV demo dataset. Auditor only. */
+export const importDemoData = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ role }))
+  .handler(async ({ data }) => {
+    if (data.role !== "Auditor") throw new Error("Only the Auditor can reset demo data.");
+    const { loadDemoData } = await import("./seed.server");
+    return loadDemoData();
+  });
