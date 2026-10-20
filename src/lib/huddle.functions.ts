@@ -91,8 +91,12 @@ export const getEligible = createServerFn({ method: "POST" })
 
 /** analyze -> eligible -> recommend -> validators. Saves the plan only if every validator passes. */
 export const recommendPlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ teamId: z.string(), role, dryRun: z.boolean().optional() }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data: input, context }) => {
+    const team = await managerTeam(context);
+    if (input.teamId !== team) throw new Error("You can only plan for your own team.");
+    const data = { ...input, role: "Manager" as const };
     const s = await srv();
     const r = await s.recommendCore(data.teamId, data.role);
     const ok = r.validators.every((v) => v.pass);
@@ -147,6 +151,7 @@ export const getReplaceOptions = createServerFn({ method: "POST" })
   .handler(async ({ data }) => (await srv()).replaceOptionsFor(data.planId, data.position));
 
 export const decideBlock = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
       planId: z.string(),
@@ -156,9 +161,9 @@ export const decideBlock = createServerFn({ method: "POST" })
       role,
     }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await assertPlanOwner(context, data.planId);
     const s = await srv();
-    if (data.role !== "Manager") throw new Error("Only managers can change a plan.");
     const { data: pb } = await s.db.from("plan_blocks").select("*").eq("plan_id", data.planId).eq("position", data.position).single();
     if (!pb) throw new Error("Plan block not found");
     const patch: { decision: string; replaced_by_block_id?: string | null } = { decision: data.decision };
@@ -175,10 +180,12 @@ export const decideBlock = createServerFn({ method: "POST" })
   });
 
 export const logEvent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), role }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await assertPlanOwner(context, data.planId);
     const s = await srv();
-    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: data.role });
+    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
     if (data.type === "completed") await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId).neq("status", "completed");
     return { ok: true };
   });
