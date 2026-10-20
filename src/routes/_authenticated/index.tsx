@@ -8,7 +8,7 @@ import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ } from "@/lib/querie
 import { Button } from "@/components/ui/button";
 import { Empty, Label, PageTitle, Panel, Pill, PrivacyHidden, Stat, fmt, signed } from "@/components/hu/kit";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/_authenticated/")({
   head: () => ({
     meta: [
       { title: "Manager Home — HuddleUp" },

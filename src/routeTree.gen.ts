@@ -9,201 +9,202 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuditRouteImport } from './routes/audit'
-import { Route as BuilderRouteImport } from './routes/builder'
-import { Route as CoachRouteImport } from './routes/coach'
-import { Route as FollowupRouteImport } from './routes/followup'
-import { Route as InsightsRouteImport } from './routes/insights'
-import { Route as TestsRouteImport } from './routes/tests'
-import { Route as BlocksBlockIdRouteImport } from './routes/blocks.$blockId'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
+import { Route as AuthenticatedBuilderRouteImport } from './routes/_authenticated/builder'
+import { Route as AuthenticatedCoachRouteImport } from './routes/_authenticated/coach'
+import { Route as AuthenticatedFollowupRouteImport } from './routes/_authenticated/followup'
+import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
+import { Route as AuthenticatedTestsRouteImport } from './routes/_authenticated/tests'
+import { Route as AuthenticatedBlocksBlockIdRouteImport } from './routes/_authenticated/blocks.$blockId'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
+  id: '/_authenticated/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuditRoute = AuditRouteImport.update({
-  id: '/audit',
+const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
+  id: '/_authenticated/audit',
   path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BuilderRoute = BuilderRouteImport.update({
-  id: '/builder',
+const AuthenticatedBuilderRoute = AuthenticatedBuilderRouteImport.update({
+  id: '/_authenticated/builder',
   path: '/builder',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CoachRoute = CoachRouteImport.update({
-  id: '/coach',
+const AuthenticatedCoachRoute = AuthenticatedCoachRouteImport.update({
+  id: '/_authenticated/coach',
   path: '/coach',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FollowupRoute = FollowupRouteImport.update({
-  id: '/followup',
+const AuthenticatedFollowupRoute = AuthenticatedFollowupRouteImport.update({
+  id: '/_authenticated/followup',
   path: '/followup',
   getParentRoute: () => rootRouteImport,
 } as any)
-const InsightsRoute = InsightsRouteImport.update({
-  id: '/insights',
+const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
+  id: '/_authenticated/insights',
   path: '/insights',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TestsRoute = TestsRouteImport.update({
-  id: '/tests',
+const AuthenticatedTestsRoute = AuthenticatedTestsRouteImport.update({
+  id: '/_authenticated/tests',
   path: '/tests',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BlocksBlockIdRoute = BlocksBlockIdRouteImport.update({
-  id: '/blocks/$blockId',
-  path: '/blocks/$blockId',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const AuthenticatedBlocksBlockIdRoute =
+  AuthenticatedBlocksBlockIdRouteImport.update({
+    id: '/_authenticated/blocks/$blockId',
+    path: '/blocks/$blockId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/audit': typeof AuditRoute
-  '/builder': typeof BuilderRoute
-  '/coach': typeof CoachRoute
-  '/followup': typeof FollowupRoute
-  '/insights': typeof InsightsRoute
-  '/tests': typeof TestsRoute
-  '/blocks/$blockId': typeof BlocksBlockIdRoute
+  '/audit': typeof AuthenticatedAuditRoute
+  '/builder': typeof AuthenticatedBuilderRoute
+  '/coach': typeof AuthenticatedCoachRoute
+  '/followup': typeof AuthenticatedFollowupRoute
+  '/insights': typeof AuthenticatedInsightsRoute
+  '/tests': typeof AuthenticatedTestsRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/audit': typeof AuditRoute
-  '/builder': typeof BuilderRoute
-  '/coach': typeof CoachRoute
-  '/followup': typeof FollowupRoute
-  '/insights': typeof InsightsRoute
-  '/tests': typeof TestsRoute
-  '/blocks/$blockId': typeof BlocksBlockIdRoute
+  '/audit': typeof AuthenticatedAuditRoute
+  '/builder': typeof AuthenticatedBuilderRoute
+  '/coach': typeof AuthenticatedCoachRoute
+  '/followup': typeof AuthenticatedFollowupRoute
+  '/insights': typeof AuthenticatedInsightsRoute
+  '/tests': typeof AuthenticatedTestsRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/audit': typeof AuditRoute
-  '/builder': typeof BuilderRoute
-  '/coach': typeof CoachRoute
-  '/followup': typeof FollowupRoute
-  '/insights': typeof InsightsRoute
-  '/tests': typeof TestsRoute
-  '/blocks/$blockId': typeof BlocksBlockIdRoute
+  '/_authenticated/audit': typeof AuthenticatedAuditRoute
+  '/_authenticated/builder': typeof AuthenticatedBuilderRoute
+  '/_authenticated/coach': typeof AuthenticatedCoachRoute
+  '/_authenticated/followup': typeof AuthenticatedFollowupRoute
+  '/_authenticated/insights': typeof AuthenticatedInsightsRoute
+  '/_authenticated/tests': typeof AuthenticatedTestsRoute
+  '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
     | '/audit'
     | '/builder'
     | '/coach'
     | '/followup'
     | '/insights'
     | '/tests'
+    | '/'
     | '/blocks/$blockId'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
     | '/audit'
     | '/builder'
     | '/coach'
     | '/followup'
     | '/insights'
     | '/tests'
+    | '/'
     | '/blocks/$blockId'
   id:
     | '__root__'
-    | '/'
-    | '/audit'
-    | '/builder'
-    | '/coach'
-    | '/followup'
-    | '/insights'
-    | '/tests'
-    | '/blocks/$blockId'
+    | '/_authenticated/audit'
+    | '/_authenticated/builder'
+    | '/_authenticated/coach'
+    | '/_authenticated/followup'
+    | '/_authenticated/insights'
+    | '/_authenticated/tests'
+    | '/_authenticated/'
+    | '/_authenticated/blocks/$blockId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  AuditRoute: typeof AuditRoute
-  BuilderRoute: typeof BuilderRoute
-  CoachRoute: typeof CoachRoute
-  FollowupRoute: typeof FollowupRoute
-  InsightsRoute: typeof InsightsRoute
-  TestsRoute: typeof TestsRoute
-  BlocksBlockIdRoute: typeof BlocksBlockIdRoute
+  AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
+  AuthenticatedBuilderRoute: typeof AuthenticatedBuilderRoute
+  AuthenticatedCoachRoute: typeof AuthenticatedCoachRoute
+  AuthenticatedFollowupRoute: typeof AuthenticatedFollowupRoute
+  AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
+  AuthenticatedTestsRoute: typeof AuthenticatedTestsRoute
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedBlocksBlockIdRoute: typeof AuthenticatedBlocksBlockIdRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_authenticated/': {
+      id: '/_authenticated/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/audit': {
-      id: '/audit'
+    '/_authenticated/audit': {
+      id: '/_authenticated/audit'
       path: '/audit'
       fullPath: '/audit'
-      preLoaderRoute: typeof AuditRouteImport
+      preLoaderRoute: typeof AuthenticatedAuditRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/builder': {
-      id: '/builder'
+    '/_authenticated/builder': {
+      id: '/_authenticated/builder'
       path: '/builder'
       fullPath: '/builder'
-      preLoaderRoute: typeof BuilderRouteImport
+      preLoaderRoute: typeof AuthenticatedBuilderRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/coach': {
-      id: '/coach'
+    '/_authenticated/coach': {
+      id: '/_authenticated/coach'
       path: '/coach'
       fullPath: '/coach'
-      preLoaderRoute: typeof CoachRouteImport
+      preLoaderRoute: typeof AuthenticatedCoachRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/followup': {
-      id: '/followup'
+    '/_authenticated/followup': {
+      id: '/_authenticated/followup'
       path: '/followup'
       fullPath: '/followup'
-      preLoaderRoute: typeof FollowupRouteImport
+      preLoaderRoute: typeof AuthenticatedFollowupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/insights': {
-      id: '/insights'
+    '/_authenticated/insights': {
+      id: '/_authenticated/insights'
       path: '/insights'
       fullPath: '/insights'
-      preLoaderRoute: typeof InsightsRouteImport
+      preLoaderRoute: typeof AuthenticatedInsightsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tests': {
-      id: '/tests'
+    '/_authenticated/tests': {
+      id: '/_authenticated/tests'
       path: '/tests'
       fullPath: '/tests'
-      preLoaderRoute: typeof TestsRouteImport
+      preLoaderRoute: typeof AuthenticatedTestsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/blocks/$blockId': {
-      id: '/blocks/$blockId'
+    '/_authenticated/blocks/$blockId': {
+      id: '/_authenticated/blocks/$blockId'
       path: '/blocks/$blockId'
       fullPath: '/blocks/$blockId'
-      preLoaderRoute: typeof BlocksBlockIdRouteImport
+      preLoaderRoute: typeof AuthenticatedBlocksBlockIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  AuditRoute: AuditRoute,
-  BuilderRoute: BuilderRoute,
-  CoachRoute: CoachRoute,
-  FollowupRoute: FollowupRoute,
-  InsightsRoute: InsightsRoute,
-  TestsRoute: TestsRoute,
-  BlocksBlockIdRoute: BlocksBlockIdRoute,
+  AuthenticatedAuditRoute: AuthenticatedAuditRoute,
+  AuthenticatedBuilderRoute: AuthenticatedBuilderRoute,
+  AuthenticatedCoachRoute: AuthenticatedCoachRoute,
+  AuthenticatedFollowupRoute: AuthenticatedFollowupRoute,
+  AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
+  AuthenticatedTestsRoute: AuthenticatedTestsRoute,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedBlocksBlockIdRoute: AuthenticatedBlocksBlockIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

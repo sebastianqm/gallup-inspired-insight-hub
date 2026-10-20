@@ -8,7 +8,7 @@ import { itemsQ, scoresQ, wavesQ } from "@/lib/queries";
 import { Label, PageTitle, Panel, PrivacyHidden, fmt } from "@/components/hu/kit";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export const Route = createFileRoute("/insights")({
+export const Route = createFileRoute("/_authenticated/_authenticated/insights")({
   head: () => ({
     meta: [
       { title: "Insight Explorer — HuddleUp" },
