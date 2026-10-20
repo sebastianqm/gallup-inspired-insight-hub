@@ -212,10 +212,10 @@ export const rebuildFromTrace = createServerFn({ method: "POST" })
     const s = await srv();
     const { data: t } = await s.db.from("traces").select("*").eq("trace_id", data.traceId).single();
     if (!t) throw new Error("Trace not found");
-    const inputs = t.inputs as { team_id: string; role?: string };
+    const inputs = t.inputs as { team_id: string; role?: string; focus_item?: string };
     const calls = (t.module_calls as { module: string; output: unknown }[]) ?? [];
     const original = (calls.find((c) => c.module === "recommend")?.output as string[]) ?? [];
-    const r = await s.recommendCore(inputs.team_id, inputs.role ?? "Manager");
+    const r = await s.recommendCore(inputs.team_id, inputs.role ?? "Manager", inputs.focus_item);
     return { original, rebuilt: r.seq, match: JSON.stringify(original) === JSON.stringify(r.seq), validators: r.validators };
   });
 
