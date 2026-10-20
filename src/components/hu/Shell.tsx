@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, Boxes, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
 import { useApp } from "@/lib/app-state";
 import { teamsQ } from "@/lib/queries";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,6 +15,7 @@ const NAV = [
   { to: "/builder", label: "Action Plan Builder", icon: Boxes },
   { to: "/coach", label: "Conversation Coach", icon: MessagesSquare },
   { to: "/followup", label: "Follow-up and Learning", icon: LineChart },
+  { to: "/tests", label: "System Checks", icon: ClipboardCheck },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {

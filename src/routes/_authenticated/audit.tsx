@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CheckCircle2, RotateCcw, Search, XCircle } from "lucide-react";
-import { useApp } from "@/lib/app-state";
 import { rebuildFromTrace } from "@/lib/huddle.functions";
 import { tracesQ } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Empty, Label, PageTitle, Panel, Pill } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/audit")({
+  validateSearch: (s: Record<string, unknown>) => ({ q: typeof s["q"] === "string" ? s["q"] : "" }),
   head: () => ({
     meta: [
       { title: "Audit Trace — HuddleUp" },
@@ -25,13 +25,12 @@ type Validator = { name: string; pass: boolean; detail?: string };
 type Call = { module: string; output?: unknown };
 
 function Audit() {
-  const { role } = useApp();
-  const [term, setTerm] = useState("");
-  const [q, setQ] = useState("");
+  const { q: initial } = Route.useSearch();
+  const [term, setTerm] = useState(initial);
+  const [q, setQ] = useState(initial);
   const traces = useQuery(tracesQ(q));
   const rebuild = useMutation({ mutationFn: (traceId: string) => rebuildFromTrace({ data: { traceId } }) });
 
-  if (role !== "Auditor") return <Empty>The Audit Trace is available to the Auditor role.</Empty>;
   return (
     <div>
       <PageTitle title="Audit Trace" sub="Search by trace_id or plan_id. Try P01 or TRC_P01." />
