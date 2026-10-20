@@ -18,7 +18,7 @@ export const Route = createFileRoute("/blocks/$blockId")({
   component: BlockDetail,
 });
 
-function rulesText(r: Record<string, unknown>, kind: "elig" | "excl") {
+function rulesText(r: { focus_item?: string; min_respondents?: number; team_size_below?: number }, kind: "elig" | "excl") {
   const out: string[] = [];
   if (r.focus_item) out.push(`The team's focus item must be ${r.focus_item}.`);
   if (r.min_respondents) out.push(`At least ${r.min_respondents} people must have responded.`);
@@ -70,9 +70,9 @@ function BlockDetail() {
         <div className="space-y-5">
           <Panel>
             <Label>Eligible when</Label>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">{rulesText(b.eligibility_rules as Record<string, unknown>, "elig").map((t) => <li key={t}>{t}</li>)}</ul>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">{rulesText(b.eligibility_rules as never, "elig").map((t) => <li key={t}>{t}</li>)}</ul>
             <div className="mt-4"><Label>Excluded when</Label></div>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">{rulesText(b.exclusion_rules as Record<string, unknown>, "excl").map((t) => <li key={t}>{t}</li>)}</ul>
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">{rulesText(b.exclusion_rules as never, "excl").map((t) => <li key={t}>{t}</li>)}</ul>
           </Panel>
           <Panel>
             <Label>Action Graph</Label>

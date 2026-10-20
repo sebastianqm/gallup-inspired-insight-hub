@@ -95,9 +95,9 @@ type Msg = { role: "system" | "user" | "assistant"; content: string };
 type JsonSchema = { name: string; schema: Record<string, unknown> };
 
 export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: string; model: string }> {
-  const endpoint = process.env.AZURE_OPENAI_ENDPOINT;
-  const key = process.env.AZURE_OPENAI_KEY;
-  const dep = process.env.AZURE_OPENAI_DEPLOYMENT;
+  const endpoint = process.env["AZURE_OPENAI_ENDPOINT"];
+  const key = process.env["AZURE_OPENAI_KEY"];
+  const dep = process.env["AZURE_OPENAI_DEPLOYMENT"];
   if (endpoint && key && dep) {
     const url = `${endpoint.replace(/\/$/, "")}/openai/deployments/${dep}/chat/completions?api-version=2024-08-01-preview`;
     const r = await fetch(url, {
@@ -110,7 +110,7 @@ export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: s
     return { text: j.choices?.[0]?.message?.content ?? "", model: `azure:${dep}` };
   }
   const model = "openai/gpt-6-astra";
-  const apiKey = process.env.LOVABLE_API_KEY ?? "";
+  const apiKey = process.env["LOVABLE_API_KEY"] ?? "";
   const r = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
     method: "POST",
     headers: {

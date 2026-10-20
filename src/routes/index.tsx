@@ -101,7 +101,7 @@ function ManagerHome() {
     <div>
       <PageTitle
         title={`${team?.name ?? "Team"} overview`}
-        sub={team ? `${team.function} · Manager ${team.manager_name} · ${team.headcount} people` : undefined}
+        sub={team ? `${team.function} · Manager ${team.manager_name} · ${team.headcount} people` : ""}
         right={
           <div className="flex gap-2">
             {plan && <Button variant="outline" onClick={downloadPdf}><Download /> Download plan one-pager</Button>}

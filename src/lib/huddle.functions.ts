@@ -187,8 +187,8 @@ export const chat = createServerFn({ method: "POST" })
       .single();
     const agent = o.route === "refuse" ? "orchestrator" : o.route;
     await s.db.from("chat_messages").insert([
-      { session_id: data.sessionId, team_id: data.teamId, role: "user", agent, content: data.message, trace_id: tr?.trace_id },
-      { session_id: data.sessionId, team_id: data.teamId, role: "assistant", agent, content: answer, trace_id: tr?.trace_id },
+      { session_id: data.sessionId, team_id: data.teamId, role: "user", agent, content: data.message, trace_id: tr?.trace_id ?? null },
+      { session_id: data.sessionId, team_id: data.teamId, role: "assistant", agent, content: answer, trace_id: tr?.trace_id ?? null },
     ]);
     return { answer, agent, traceId: tr?.trace_id ?? null, sql: extra.sql ?? null, rows: extra.rows ?? null, cited: extra.cited ?? null };
   });

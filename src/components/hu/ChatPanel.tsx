@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 
-type Msg = { role: "user" | "assistant"; content: string; agent?: string; sql?: string; rows?: Record<string, string | number | boolean | null>[]; traceId?: string | null };
+type Msg = { role: "user" | "assistant"; content: string; agent?: string | undefined; sql?: string | undefined; rows?: Record<string, string | number | boolean | null>[] | undefined; traceId?: string | null | undefined };
 
 export const EXAMPLES = [
   "Which Q12 item is lowest for my team this quarter?",

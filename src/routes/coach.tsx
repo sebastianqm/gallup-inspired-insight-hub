@@ -30,7 +30,7 @@ function Coach() {
         title="Conversation Coach"
         sub="The coach stays inside the selected block. For other questions, switch blocks or use the assistant."
         right={
-          <Select value={blockId ?? undefined} onValueChange={setBlockId}>
+          <Select value={blockId ?? ""} onValueChange={setBlockId}>
             <SelectTrigger className="w-72"><SelectValue placeholder="Choose a block" /></SelectTrigger>
             <SelectContent>{active.map((x) => <SelectItem key={x.block_id} value={x.block_id}>{x.block_id} · {x.name}</SelectItem>)}</SelectContent>
           </Select>
