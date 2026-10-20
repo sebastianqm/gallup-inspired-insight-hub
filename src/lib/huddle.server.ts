@@ -29,7 +29,7 @@ export async function loadCatalog() {
   };
 }
 
-export async function analyze(teamId: string) {
+export async function analyze(teamId: string, focusItem?: string) {
   const [{ data: rows }, { data: team }, { data: all }] = await Promise.all([
     db.from("team_q12_scores").select("*").eq("team_id", teamId),
     db.from("teams").select("*").eq("team_id", teamId).single(),
@@ -41,7 +41,9 @@ export async function analyze(teamId: string) {
     return { refused: true as const, reason: "Fewer than 5 responses. Results hidden to protect privacy." };
   }
   // Focus item = lowest team mean at baseline (team members only)
-  const focus = [...base].sort((a, b) => Number(a.mean_score) - Number(b.mean_score) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
+  const lowest = [...base].sort((a, b) => Number(a.mean_score) - Number(b.mean_score) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
+  // Manager may choose another area; default is the lowest item
+  const focus = (focusItem && base.find((r) => r.item_id === focusItem)) || lowest;
   const pulses = rows.filter((r) => r.item_id === focus.item_id && r.wave_id !== BASELINE_WAVE && !r.suppressed).sort((a, b) => String(b.wave_id).localeCompare(String(a.wave_id)));
   const latest = pulses[0] ?? focus;
   const peers = (all ?? []).filter((r) => r.item_id === focus.item_id);
@@ -50,6 +52,7 @@ export async function analyze(teamId: string) {
   return {
     refused: false as const,
     focusItem: String(focus.item_id),
+    suggestedItem: String(lowest.item_id),
     baseline: Number(focus.mean_score),
     current: Number(latest.mean_score),
     currentWave: String(latest.wave_id),
@@ -61,8 +64,8 @@ export async function analyze(teamId: string) {
   };
 }
 
-export async function recommendCore(teamId: string, role: string) {
-  const a = await analyze(teamId);
+export async function recommendCore(teamId: string, role: string, focusItem?: string) {
+  const a = await analyze(teamId, focusItem);
   const calls: unknown[] = [{ module: "analyze", input: { teamId }, output: a }];
   const cat = await loadCatalog();
   const ctx: TeamContext = a.refused
@@ -84,9 +87,9 @@ export async function planSequence(planId: string) {
 }
 
 export async function replaceOptionsFor(planId: string, position: number) {
-  const { data: plan } = await db.from("plans").select("team_id").eq("plan_id", planId).single();
+  const { data: plan } = await db.from("plans").select("team_id, focus_item").eq("plan_id", planId).single();
   if (!plan) throw new Error("Plan not found");
-  const a = await analyze(plan.team_id);
+  const a = await analyze(plan.team_id, plan.focus_item ?? undefined);
   if (a.refused) return [];
   const cat = await loadCatalog();
   const eligible = eligibleBlocks(cat.blocks, cat.edges, { focusItem: a.focusItem, respondents: a.respondents, headcount: a.headcount, suppressed: false });

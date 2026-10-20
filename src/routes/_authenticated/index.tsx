@@ -39,14 +39,17 @@ function ManagerHome() {
   const { data: items } = useQuery(itemsQ);
   const { data: blocks } = useQuery(blocksQ);
   const { data: sources } = useQuery(sourcesQ);
-  const signal = useQuery({ queryKey: ["analyze", teamId], queryFn: () => analyzeTeam({ data: { teamId } }) });
+  const [area, setArea] = useState<string | null>(null);
+  const signal = useQuery({ queryKey: ["analyze", teamId, area ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(area ? { focusItem: area } : {}) } }), placeholderData: (p) => p });
   const plans = useQuery(plansQ(teamId));
   const team = teams?.find((t) => t.team_id === teamId);
-  const plan = plans.data?.[0];
+  const openPlans = (plans.data ?? []).filter((p) => p.status !== "removed");
+  const plan = openPlans[0];
+  const approved = new Set((blocks ?? []).filter((b) => b.status === "active" && b.q12_item !== "any").map((b) => b.q12_item));
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   const rec = useMutation({
-    mutationFn: () => recommendPlan({ data: { teamId } }),
+    mutationFn: () => recommendPlan({ data: { teamId, ...(area ? { focusItem: area } : {}) } }),
     onSuccess: (r) => {
       if (!r.ok) {
         const failed = r.validators.filter((v) => !v.pass).map((v) => v.name).join(", ");
@@ -55,7 +58,7 @@ function ManagerHome() {
       }
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
       toast.success("Recommended plan ready for your review.");
-      nav({ to: "/builder" });
+      nav({ to: "/builder", search: r.planId ? { plan: r.planId } : {} });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -116,6 +119,8 @@ function ManagerHome() {
   const baseline = (scores.data ?? []).filter((r) => r.wave_id === "W0" && !r.suppressed).sort((x, y) => String(x.item_id).localeCompare(String(y.item_id)));
   const ask = (q: string) => window.dispatchEvent(new CustomEvent("hu:ask", { detail: q }));
   const [q, setQ] = useState("");
+  const focusPlan = s ? openPlans.find((p) => p.focus_item === s.focusItem && p.status !== "completed") : undefined;
+  const canPlan = s ? approved.has(s.focusItem) : false;
 
   return (
     <div className="space-y-6">
@@ -130,21 +135,26 @@ function ManagerHome() {
       {s && (
         <Panel tone="mint" className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <div className="flex-1">
-            <Pill tone="bad">Your team's #1 priority</Pill>
+            {s.focusItem === s.suggestedItem ? <Pill tone="bad">Suggested priority · lowest score</Pill> : <Pill tone="lavender">Your chosen area</Pill>}
             <h2 className="mt-3 text-2xl font-bold text-foreground">{s.focusItem} · {label(s.focusItem)}</h2>
             <p className="mt-1 text-sm text-foreground/75">
               Team mean {fmt(s.baseline, 2)} at baseline vs. company {fmt(s.companyAvg, 2)}. Latest pulse {fmt(s.current, 2)} ({signed(s.delta)}). {s.respondents} respondents · confidence {s.confidence}.
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:items-end">
-            {hasPlan ? (
-              <Button size="lg" className="rounded-full" onClick={() => nav({ to: "/builder" })}>Open my plan <ArrowRight /></Button>
+            {focusPlan ? (
+              <Button size="lg" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open this plan <ArrowRight /></Button>
             ) : (
-              <Button size="lg" className="rounded-full" onClick={() => rec.mutate()} disabled={rec.isPending}>
-                <Sparkles /> {rec.isPending ? "Building plan…" : "Build my action plan"}
+              <Button size="lg" className="rounded-full" onClick={() => rec.mutate()} disabled={rec.isPending || !canPlan}>
+                <Sparkles /> {rec.isPending ? "Building plan…" : hasPlan ? "Start another plan" : "Build my action plan"}
               </Button>
             )}
-            <Link to="/insights" className="text-sm font-semibold text-foreground/80 hover:underline">Explore why →</Link>
+            {!canPlan && <span className="text-xs text-foreground/70">No approved blocks for this area yet.</span>}
+            {area && area !== s.suggestedItem ? (
+              <button onClick={() => setArea(null)} className="text-sm font-semibold text-foreground/80 hover:underline">← Back to suggested ({s.suggestedItem})</button>
+            ) : (
+              <a href="#areas" className="text-sm font-semibold text-foreground/80 hover:underline">Choose another area ↓</a>
+            )}
           </div>
         </Panel>
       )}
@@ -187,23 +197,32 @@ function ManagerHome() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-5">
-        <Panel className="lg:col-span-3">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-lg font-bold">Team Q12 results</h3>
+        <Panel className="scroll-mt-24 lg:col-span-3">
+          <div id="areas" className="mb-1 flex items-center justify-between">
+            <h3 className="text-lg font-bold">Pick an area to work on</h3>
             <Pill>Baseline · aggregated</Pill>
           </div>
+          <p className="mb-3 text-sm text-muted-foreground">Tap any Q12 item to focus on it. You can run more than one plan at the same time.</p>
           {!baseline.length && <Empty>No visible results for this team.</Empty>}
           <div className="grid gap-2.5 sm:grid-cols-2">
             {baseline.map((r) => {
               const low = r.item_id === s?.focusItem;
+              const id = String(r.item_id);
+              const has = approved.has(id);
+              const running = openPlans.some((p) => p.focus_item === id && p.status !== "completed");
               return (
-                <div key={r.item_id} className={cn("rounded-xl p-3", low ? "bg-peach/60" : "bg-muted/60")}>
+                <button
+                  key={id}
+                  onClick={() => { setArea(id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                  className={cn("rounded-xl p-3 text-left transition hover:-translate-y-0.5 hover:ring-2 hover:ring-ring/30", low ? "bg-peach/60 ring-2 ring-peach-foreground/30" : "bg-muted/60")}
+                >
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <span className="truncate"><b>{r.item_id}</b> · {label(String(r.item_id))}</span>
                     <span className="font-bold tabular-nums">{fmt(r.mean_score, 1)}</span>
                   </div>
                   <div className="mt-2"><Meter value={(Number(r.mean_score) / 5) * 100} tone={low ? "peach" : "primary"} /></div>
-                </div>
+                  <div className="mt-1.5 text-[11px] text-muted-foreground">{running ? "● plan in progress" : id === s?.suggestedItem ? "Suggested" : has ? "Blocks available" : "No approved blocks yet"}</div>
+                </button>
               );
             })}
           </div>
@@ -211,34 +230,34 @@ function ManagerHome() {
         </Panel>
         <Panel className="lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-bold">Current plan</h3>
-            {plan && <Pill tone={statusTone[plan.status as keyof typeof statusTone]}>{plan.status.replace("_", " ")}</Pill>}
+            <h3 className="text-lg font-bold">Your plans</h3>
+            <Pill>{openPlans.length}</Pill>
           </div>
-          {!plan && <div className="mt-3"><Empty>No plan yet. Build one from your top priority.</Empty></div>}
-          {plan && (
-            <ol className="mt-4 space-y-2">
-              {[...plan.plan_blocks].sort((a, b) => a.position - b.position).map((pb) => {
-                const id = pb.replaced_by_block_id ?? pb.block_id;
-                const b = blocks?.find((x) => x.block_id === id);
-                const done = plan.events.some((e) => e.block_id === id && e.event_type === "completed");
-                return (
-                  <li key={pb.position} className="flex items-center gap-3 rounded-xl bg-muted/60 px-3 py-2.5">
-                    <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold", done ? "bg-mint text-mint-foreground" : "bg-primary text-primary-foreground")}>{done ? "✓" : pb.position}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold">{b?.name}</div>
-                      <div className="text-xs text-muted-foreground">{b?.actor} · {b?.duration_minutes} min</div>
-                    </div>
-                    {pb.decision === "removed" && <Pill tone="bad">removed</Pill>}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          {plan && (
-            <Link to="/builder" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-              Edit in the plan builder <ArrowRight className="size-4" />
-            </Link>
-          )}
+          {!openPlans.length && <div className="mt-3"><Empty>No plan yet. Build one from your top priority.</Empty></div>}
+          <div className="mt-4 space-y-4">
+            {openPlans.map((pl) => (
+              <Link key={pl.plan_id} to="/builder" search={{ plan: pl.plan_id }} className="block rounded-2xl border p-3 transition hover:-translate-y-0.5 hover:bg-mint/30">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold">{pl.focus_item} · {label(pl.focus_item ?? undefined)}</span>
+                  <Pill tone={statusTone[pl.status as keyof typeof statusTone]}>{pl.status.replace("_", " ")}</Pill>
+                </div>
+                <ol className="mt-2 space-y-1.5">
+                  {[...pl.plan_blocks].filter((pb) => pb.decision !== "removed").sort((x, y) => x.position - y.position).map((pb) => {
+                    const id = pb.replaced_by_block_id ?? pb.block_id;
+                    const bk = blocks?.find((x) => x.block_id === id);
+                    const done = pl.events.some((e) => e.block_id === id && e.event_type === "completed");
+                    return (
+                      <li key={pb.position} className="flex items-center gap-2.5 rounded-xl bg-muted/60 px-2.5 py-2">
+                        <span className={cn("grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold", done ? "bg-mint text-mint-foreground" : "bg-primary text-primary-foreground")}>{done ? "✓" : pb.position}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm">{bk?.name}</span>
+                        <span className="text-xs text-muted-foreground">{bk?.duration_minutes} min</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </Link>
+            ))}
+          </div>
         </Panel>
       </div>
     </div>

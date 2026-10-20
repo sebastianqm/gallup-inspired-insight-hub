@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -30,6 +30,7 @@ import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
+  validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
   head: () => ({
     meta: [
       { title: "Action Plan Builder — HuddleUp" },
@@ -58,8 +59,12 @@ function Builder() {
   const plans = useQuery(plansQ(teamId));
   const { data: blocks } = useQuery(blocksQ);
   const { data: edges = [] } = useQuery(edgesQ);
-  const eligible = useQuery({ queryKey: ["eligible", teamId], queryFn: () => getEligible({ data: { teamId } }) });
-  const plan = plans.data?.[0];
+  const { plan: planParam } = Route.useSearch();
+  const navTo = useNavigate();
+  const openPlans = (plans.data ?? []).filter((p) => p.status !== "removed");
+  const plan = openPlans.find((p) => p.plan_id === planParam) ?? openPlans[0];
+  const focus = plan?.focus_item ?? undefined;
+  const eligible = useQuery({ queryKey: ["eligible", teamId, focus ?? ""], queryFn: () => getEligible({ data: { teamId, ...(focus ? { focusItem: focus } : {}) } }) });
 
   const saved: Step[] = useMemo(
     () =>
@@ -165,6 +170,20 @@ function Builder() {
         }
       />
 
+      {openPlans.length > 1 && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-muted-foreground">Your plans:</span>
+          {openPlans.map((p) => (
+            <button
+              key={p.plan_id}
+              onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
+              className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition", p.plan_id === plan?.plan_id ? "border-transparent bg-primary text-primary-foreground" : "bg-card hover:bg-mint")}
+            >
+              {p.focus_item} · {p.status.replace("_", " ")}
+            </button>
+          ))}
+        </div>
+      )}
       {plans.isLoading ? (
         <div className="h-40 animate-pulse rounded-xl bg-muted" />
       ) : !plan ? (
