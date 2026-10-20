@@ -98,8 +98,8 @@ function Builder() {
   const totalMin = steps.reduce((a, s) => a + (byId(s.block_id)?.duration_minutes ?? 0), 0);
 
   function addBlock(id: string, at = steps.length) {
-    if (steps.length >= MAX_PLAN_BLOCKS) return toast.error(`A plan holds up to ${MAX_PLAN_BLOCKS} blocks. Remove one first.`);
-    if (seq.includes(id)) return toast.error("That block is already in the plan.");
+    if (steps.length >= MAX_PLAN_BLOCKS) { toast.error(`A plan holds up to ${MAX_PLAN_BLOCKS} blocks. Remove one first.`); return; }
+    if (seq.includes(id)) { toast.error("That block is already in the plan."); return; }
     const next = [...steps];
     next.splice(at, 0, { uid: uid(), block_id: id, due_date: addDays(7 * (at + 1)), owner: "", note: "" });
     update(next);
@@ -137,7 +137,7 @@ function Builder() {
   const recommend = useMutation({
     mutationFn: () => recommendPlan({ data: { teamId } }),
     onSuccess: (r) => {
-      if (!r.ok) return toast.error(r.refused ? "Not enough responses to recommend a plan." : "The recommendation did not pass its checks.");
+      if (!r.ok) { toast.error(r.refused ? "Not enough responses to recommend a plan." : "The recommendation did not pass its checks."); return; }
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
       toast.success("Recommended plan ready. Adjust it as you like.");
     },
