@@ -56,7 +56,7 @@ function Audit() {
                   <Label>Module calls</Label>
                   <ol className="mt-1 space-y-1 text-xs">
                     {calls.map((c, i) => (
-                      <li key={i} className="rounded-md bg-background p-2"><span className="font-semibold">{i + 1}. {c.module}</span><div className="mt-0.5 truncate font-mono text-muted-foreground">{JSON.stringify(c.output)}</div></li>
+                      <li key={i} className="rounded-md bg-background p-2"><span className="font-semibold">{i + 1}. {c.module}</span><div className="mt-0.5 truncate font-mono text-muted-foreground">{JSON.stringify(c.output ?? Object.fromEntries(Object.entries(c).filter(([k]) => k !== "module")))}</div></li>
                     ))}
                   </ol>
                 </div>

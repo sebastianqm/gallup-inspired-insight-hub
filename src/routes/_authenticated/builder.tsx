@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
+import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
@@ -51,7 +52,8 @@ const addDays = (d: number) => {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function Builder() {
-  const { teamId } = useApp();
+  const { teamId, sessionId } = useApp();
+  const why = useMutation({ mutationFn: () => askHuddle({ message: "Why this plan?", sessionId, blockId: null, forceAgent: "evidence_plan" }), onError: (e) => toast.error(e.message) });
   const qc = useQueryClient();
   const plans = useQuery(plansQ(teamId));
   const { data: blocks } = useQuery(blocksQ);
@@ -154,6 +156,7 @@ function Builder() {
         right={
           plan && (
             <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
               <Button variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!dirty}><RotateCcw /> Undo changes</Button>
               <Button variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>
               <Button size="sm" onClick={() => save.mutate(true)} disabled={!hardOk || save.isPending}><Check /> Accept plan</Button>
@@ -226,6 +229,12 @@ function Builder() {
                 </SortableContext>
               </PlanDrop>
 
+              {why.data && (
+                <Panel className="mt-5">
+                  <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Why this plan</div>
+                  {why.data.payload.items?.length ? <EvidenceCards items={why.data.payload.items} note={why.data.payload.note} packetSources={why.data.payload.packetSources} scores={why.data.payload.scores} traceId={why.data.traceId} /> : <p className="text-sm">{why.data.answer}</p>}
+                </Panel>
+              )}
               <Panel className="mt-5">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan checks</div>
                 <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
