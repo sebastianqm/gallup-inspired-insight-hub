@@ -15,7 +15,7 @@ export async function loadDemoData() {
   // clear dependent rows first
   const keys = { chat_messages: "id", traces: "trace_id", outcomes: "outcome_id", events: "event_id", plan_blocks: "plan_id", plans: "plan_id", signals: "signal_id", survey_answers: "response_id", employees: "employee_id", teams: "team_id" } as const;
   for (const [t, k] of Object.entries(keys)) ok(await db.from(t as "teams").delete().not(k as "team_id", "is", null), t);
-  const mgr = new Map(S.employees!.map((e: any) => [e.employee_id, e]));
+  const mgr = new Map<string, any>(S.employees!.map((e: any) => [e.employee_id, e]));
   ok(await db.from("teams").insert(S.teams!.map((t: any) => ({
     team_id: t.team_id!, name: t.team_name!, function: t.department!, department: t.department!, location: t.location!,
     manager_id: t.manager_id!, manager_name: `${mgr.get(t.manager_id!)?.role ?? "Manager"} (${t.manager_id})`, headcount: Number(t.team_size), company: t.company!,
