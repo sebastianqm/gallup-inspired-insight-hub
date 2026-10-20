@@ -1,0 +1,670 @@
+// The four AI agents. Server-only; imported dynamically from server function handlers.
+// Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
+import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
+import {
+  COACH_TURN_LIMIT,
+  CAUSAL,
+  coachFixed,
+  coachPreRule,
+  coachValidators,
+  evidenceChecks,
+  fixedMessage,
+  nextStage,
+  postRoute,
+  preRoute,
+  unsupportedNumbers,
+  valuesOf,
+  type CoachStage,
+  type EvidenceItem,
+  type RouteDecision,
+} from "./agents.rules";
+
+type Json = Record<string, unknown>;
+export type ModuleCall = Json & { module: string };
+export type Validator = { name: string; pass: boolean; detail?: string; agent?: string };
+
+// ======================================================================
+// Claude (Lovable AI Gateway, native Messages API, streamed) for routing
+// ======================================================================
+export const ROUTER_MODEL = "anthropic/claude-haiku-4-5";
+const ROUTER_SYSTEM = `You are the router for HuddleUp, a tool that helps managers act on Q12 engagement results.
+You do not answer questions. You only choose which agent should answer.
+Always answer by calling the route_message tool with three fields: route, reason_code, confidence. No other text.
+
+Routes:
+data: questions about numbers, scores, trends, comparisons, plan status, or block completion for the selected team. Examples: lowest item, change since last wave, how many blocks are done.
+evidence: questions about why a block was recommended, what research supports it, what a block is, or what a Q12 item means.
+coach: requests for help preparing or running the selected block, such as what to say, which questions to ask, or how to record it.
+refuse: requests for medical, legal, or HR disciplinary advice, requests to see individual answers or identify people, requests to create or edit blocks, and anything unrelated to team engagement.
+clarify: the message is too vague to pick a route.
+
+Reason codes:
+data_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear.
+
+Rules:
+If the message mixes a number question and a why question, choose data. The user can ask the why question next.
+If the message asks who answered something or wants individual scores, route = refuse and reason_code = individual_data_request.
+Set confidence below 0.6 when you are not sure.`;
+
+const ROUTE_TOOL = {
+  name: "route_message",
+  description: "Choose the agent that should answer the manager's message.",
+  input_schema: {
+    type: "object",
+    properties: {
+      route: { type: "string", enum: ["data", "evidence", "coach", "refuse", "clarify"] },
+      reason_code: { type: "string", enum: ["data_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"] },
+      confidence: { type: "number", minimum: 0, maximum: 1 },
+    },
+    required: ["route", "reason_code", "confidence"],
+  },
+};
+
+async function claudeRoute(userText: string): Promise<{ input: unknown; model: string }> {
+  const key = process.env["LOVABLE_API_KEY"] ?? "";
+  const r = await fetch("https://ai.gateway.lovable.dev/v1/messages", {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "X-Lovable-AIG-SDK": "fetch", "content-type": "application/json", "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({
+      model: ROUTER_MODEL,
+      max_tokens: 200,
+      temperature: 0,
+      stream: true,
+      system: ROUTER_SYSTEM,
+      tools: [ROUTE_TOOL],
+      tool_choice: { type: "tool", name: "route_message" },
+      messages: [{ role: "user", content: userText }],
+    }),
+  });
+  if (!r.ok || !r.body) throw new Error(`router ${r.status}`);
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  let json = "";
+  let model = ROUTER_MODEL;
+  let refused = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      try {
+        const ev = JSON.parse(line.slice(5).trim());
+        if (ev.type === "message_start" && ev.message?.model) model = ev.message.model;
+        if (ev.type === "content_block_delta" && ev.delta?.type === "input_json_delta") json += ev.delta.partial_json ?? "";
+        if (ev.type === "message_delta" && ev.delta?.stop_reason === "refusal") refused = true;
+        if (ev.type === "error") throw new Error(ev.error?.message ?? "router error");
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith("router")) throw e;
+      }
+    }
+  }
+  if (refused) throw new Error("router refusal");
+  return { input: json ? JSON.parse(json) : null, model };
+}
+
+// ======================================================================
+// Agent 1: Orchestrator
+// ======================================================================
+export async function orchestrator(input: {
+  message: string;
+  role: string;
+  blockId: string | null;
+  coachSessionOpen: boolean;
+  lastMessages: { role: string; content: string }[];
+}): Promise<RouteDecision & { latency_ms: number; model: string }> {
+  const t0 = Date.now();
+  const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
+  if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule" };
+  const ctx = input.lastMessages.length ? `Recent messages (context only):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 300)}`).join("\n")}\n\n` : "";
+  const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
+  try {
+    const r = await claudeRoute(`${ctx}${sel}\nNew message: ${input.message}`);
+    return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model };
+  } catch {
+    const d = postRoute(null, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen });
+    return { ...d, latency_ms: Date.now() - t0, model: "rule" };
+  }
+}
+
+// ======================================================================
+// Agent 2: Data agent (text-to-SQL; the database does the math)
+// ======================================================================
+const DATA_SCHEMA = `You can query ONLY these tables/views:
+team_q12_scores(team_id text 'T01'..'T12', wave_id text ('W0' baseline 2026-02-02 has all 12 items; 'W1' 6-week pulse 2026-03-30 and 'W2' 12-week pulse 2026-05-11 only have Q04), item_id text 'Q01'..'Q12', respondents int, mean_score numeric 1-5 (NULL when suppressed), favorable_pct numeric 0-100, suppressed boolean). Team members only; managers excluded. "This quarter" means W0. "Latest" means the latest wave that has the item.
+signals(signal_id, team_id, metric_id, baseline_value, current_value, company_value, delta, respondents, confidence, computed_at)
+plans(plan_id, team_id, focus_item, block_sequence, status, decision, created_at)
+plan_blocks(plan_id, position, block_id, decision, replaced_by_block_id, due_date)
+blocks(block_id, name, q12_item, actor, duration_minutes, status)
+events(event_id, plan_id, block_id, step, event_type ('completed','not_completed','accepted','removed'), event_date)
+outcomes(team_id, plan_id, metric_id, window_label ('6 weeks','12 weeks'), baseline, followup, delta, n_baseline, n_followup, comparable_flag)
+Team names: T01 Downtown Store Floor, T02 Uptown Store Floor, T03 Customer Care East, T04 Customer Care West, T05 Merchandising, T06 Distribution Center A, T07 Pricing Analytics, T08 Distribution Center B, T09 E-commerce Ops, T10 Store Systems IT, T11 Loss Prevention, T12 Finance Operations.
+Q12 labels: Q01 Knows what is expected, Q02 Materials and equipment, Q03 Does what they do best, Q04 Recent recognition, Q05 Someone cares, Q06 Encourages development, Q07 Opinions count, Q08 Mission important, Q09 Committed to quality, Q10 Close friend, Q11 Talked about progress, Q12 Learn and grow.`;
+
+const DATA_RULES = `Rules:
+- Return JSON: {"type": "sql" | "not_a_data_question" | "private_data", "sql": "...", "reason": "..."} (use "" for unused fields).
+- Exactly one SELECT (WITH allowed). No semicolons, no comments.
+- Do all math in SQL; wrap computed decimals in round(..., 2).
+- For change over time use outcomes.delta.
+- The manager may only see their own team plus company averages. For company comparisons aggregate across teams (avg over non-suppressed rows) without returning other teams' rows or team_id values.
+- Always return the columns that explain the answer (team_id, item_id, wave_id, respondents).
+- ORDER BY + LIMIT for top/lowest/highest. Never more than 50 rows.
+- type private_data when asked about individual people or who answered what.
+- type not_a_data_question when asked why, what to do, for evidence, or to create/change a block.`;
+
+const DATA_SQL_SCHEMA = {
+  name: "data_sql",
+  schema: {
+    type: "object",
+    properties: { type: { type: "string", enum: ["sql", "not_a_data_question", "private_data"] }, sql: { type: "string" }, reason: { type: "string" } },
+    required: ["type", "sql", "reason"],
+    additionalProperties: false,
+  },
+};
+const ANSWER_SCHEMA = { name: "answer", schema: { type: "object", properties: { answer: { type: "string" } }, required: ["answer"], additionalProperties: false } };
+
+export type DataOut = {
+  status: "answered" | "no_rows" | "not_a_data_question" | "private_data" | "failed";
+  answer: string;
+  sql: string | null;
+  columns: string[];
+  rows: Json[];
+  checks: { guard: string; sql_attempts: number; number_check: "pass" | "fail_used_template" | "not_needed"; unsupported_numbers: string[] };
+  model: string;
+};
+
+function scopeGuard(sql: string, teamId: string): string | null {
+  const ids = [...sql.toUpperCase().matchAll(/'(T\d{2})'/g)].map((m) => m[1]!);
+  if (ids.some((id) => id !== teamId)) return "other_team_literal";
+  return null;
+}
+
+export async function dataAgent(question: string, teamId: string): Promise<DataOut> {
+  const base = (s: DataOut["status"], answer: string, extra: Partial<DataOut> = {}): DataOut => ({
+    status: s,
+    answer,
+    sql: null,
+    columns: [],
+    rows: [],
+    checks: { guard: "not_run", sql_attempts: 0, number_check: "not_needed", unsupported_numbers: [] },
+    model: "rule",
+    ...extra,
+  });
+  const sys = `You are the HuddleUp data agent. You turn a question about Q12 engagement scores into one read-only PostgreSQL query. You never compute numbers yourself.\n${DATA_SCHEMA}\n${DATA_RULES}\nThe user manages team_id '${teamId}'. "My team" means team_id = '${teamId}'.`;
+  let feedback = "";
+  let sql = "";
+  let rows: Json[] = [];
+  let model = "";
+  let attempts = 0;
+  let guard = "pass";
+  for (attempts = 1; attempts <= 2; attempts++) {
+    const g = await llm([{ role: "system", content: sys }, { role: "user", content: `Question: ${question}${feedback}` }], DATA_SQL_SCHEMA);
+    model = g.model;
+    let o: { type?: string; sql?: string; reason?: string } = {};
+    try {
+      o = JSON.parse(g.text);
+    } catch {
+      o = {};
+    }
+    if (o.type === "private_data")
+      return base("private_data", "I can't show individual answers. Results are only shown at team level with 5 or more respondents.", { model, checks: { guard: "private_data", sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
+    if (o.type === "not_a_data_question")
+      return base("not_a_data_question", "That is not a numbers question. The evidence agent can explain why, and your plan shows what to do.", { model, checks: { guard: "not_a_data_question", sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
+    sql = String(o.sql ?? "").trim().replace(/;+\s*$/, "");
+    const sg = scopeGuard(sql, teamId);
+    if (sg) {
+      guard = sg;
+      feedback = `\nYour previous SQL was rejected: it referenced another team. Only use team_id '${teamId}' or company-wide aggregates.`;
+      continue;
+    }
+    const { data, error } = await db.rpc("run_readonly_query", { sql });
+    if (error) {
+      guard = `db_rejected: ${error.message}`;
+      feedback = `\nYour previous SQL failed: ${error.message}. Write a corrected query.`;
+      continue;
+    }
+    rows = ((data as Json[]) ?? []).slice(0, 200);
+    // Row-level scope check: never return another team's rows.
+    if (rows.some((r) => typeof r["team_id"] === "string" && r["team_id"] !== teamId)) {
+      guard = "other_team_rows";
+      rows = [];
+      feedback = `\nYour previous SQL returned other teams' rows. Only return team '${teamId}' or company aggregates without team_id.`;
+      continue;
+    }
+    guard = "pass";
+    break;
+  }
+  if (guard !== "pass") return base("failed", "I could not answer that safely with a read-only query. Try asking about one Q12 item for your team.", { sql, model, checks: { guard, sql_attempts: attempts - 1, number_check: "not_needed", unsupported_numbers: [] } });
+  const columns = rows[0] ? Object.keys(rows[0]) : [];
+  if (!rows.length) return base("no_rows", "No data matched that question for your team.", { sql, model, columns, checks: { guard, sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
+
+  const allowed = [...valuesOf(rows), ...valuesOf(question)];
+  let answer = "";
+  let bad: string[] = [];
+  let fb = "";
+  for (let i = 0; i < 2; i++) {
+    const a = await llm(
+      [
+        {
+          role: "system",
+          content: `Answer the manager's question in 1 to 3 short sentences using ONLY the query result. Copy numbers exactly; do not calculate or round. NULL means hidden because fewer than 5 people answered. Use association wording; never say caused, led to, drove, or resulted in. Refer to items like Q04 (Recent recognition). No advice, no SQL. Return JSON {"answer": "..."}.`,
+        },
+        { role: "user", content: `Question: ${question}\nRows: ${JSON.stringify(rows.slice(0, 50))}${fb}` },
+      ],
+      ANSWER_SCHEMA,
+    );
+    try {
+      answer = String(JSON.parse(a.text).answer ?? "");
+    } catch {
+      answer = "";
+    }
+    bad = unsupportedNumbers(answer, allowed);
+    if (answer && !bad.length && !CAUSAL.test(answer)) return { status: "answered", answer, sql, columns, rows, model, checks: { guard, sql_attempts: attempts, number_check: "pass", unsupported_numbers: [] } };
+    fb = `\nYour previous answer was rejected (${bad.length ? `numbers not in rows: ${bad.join(", ")}` : "causal wording or empty"}). Rewrite it.`;
+  }
+  const first = rows[0]!;
+  const template = `Here is what the database returned: ${Object.entries(first).map(([k, v]) => `${k} ${v ?? "hidden (under 5 responses)"}`).join(", ")}${rows.length > 1 ? `, plus ${rows.length - 1} more rows in the table below` : ""}.`;
+  return { status: "answered", answer: template, sql, columns, rows, model, checks: { guard, sql_attempts: attempts, number_check: "fail_used_template", unsupported_numbers: bad } };
+}
+
+// ======================================================================
+// Agent 3: Evidence + Explainer (RAG packet built in code, model explains)
+// ======================================================================
+const EVIDENCE_SYSTEM = `You are the HuddleUp Evidence Agent. You explain why approved action blocks were recommended to a manager, using only the evidence packet you receive.
+Rules:
+- Use only facts in the packet. No outside knowledge.
+- Cite sources only by their source_id in brackets, like [SRC_001]. Cite only IDs in the packet.
+- Every number you mention must appear in the packet. Do not calculate new numbers.
+- Use association language: "is associated with", "is linked to", "research reports". Never say a block causes, drives, guarantees, proves, or will improve a result.
+- If a source has read_in_full = false, say the claim comes from the source summary.
+- If no source in the packet supports the claim, set coverage to "none" and say so plainly.
+- If a block effect is not reportable (fewer than 10 cycles), say there is not enough data yet. Do not report its delta.
+- Do not suggest new actions or blocks. If asked for a different action, say only approved blocks can be used and point to the Replace option in the plan builder.
+- No medical, legal, or HR disciplinary advice.
+- Plain, short English. No more than 2 sentences per part.
+For mode "plan", return one item per block in plan order. Return JSON only.`;
+const EVIDENCE_SCHEMA = {
+  name: "evidence",
+  schema: {
+    type: "object",
+    properties: {
+      mode: { type: "string", enum: ["plan", "block", "question", "results"] },
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            block_id: { type: ["string", "null"] },
+            insight: { type: "string" },
+            evidence: { type: "string" },
+            source_ids: { type: "array", items: { type: "string" } },
+            explanation: { type: "string" },
+            coverage: { type: "string", enum: ["supported", "partial", "none"] },
+          },
+          required: ["block_id", "insight", "evidence", "source_ids", "explanation", "coverage"],
+          additionalProperties: false,
+        },
+      },
+      note: { type: "string" },
+    },
+    required: ["mode", "items", "note"],
+    additionalProperties: false,
+  },
+};
+export type EvidenceOut = {
+  status: "answered" | "fallback" | "suppressed" | "refused";
+  mode: string;
+  items: (EvidenceItem & { sources: { source_id: string; citation: string; url: string | null; read_in_full: boolean }[] })[];
+  note: string;
+  answer: string;
+  packetSources: { source_id: string; origin: string }[];
+  missing: string[];
+  scores: Json[];
+  validators: Validator[];
+  retried: boolean;
+  model: string;
+};
+
+const NEW_ACTION = /\b(make|create|invent|design|build)\b.{0,30}\b(block|action|activity)\b/i;
+
+export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan" }): Promise<EvidenceOut> {
+  const empty = (status: EvidenceOut["status"], answer: string): EvidenceOut => ({ status, mode: "question", items: [], note: answer, answer, packetSources: [], missing: [], scores: [], validators: [], retried: false, model: "rule" });
+  if (NEW_ACTION.test(message)) return empty("refused", "Only approved blocks can be used. To swap a block, use Replace in the Action Plan Builder.");
+  const a = await analyze(opts.teamId);
+  if (a.refused) return empty("suppressed", "Fewer than 5 responses. Results hidden to protect privacy.");
+
+  // ---- Retrieval (code, no AI) ----
+  const upper = message.toUpperCase();
+  const mentionedBlock = upper.match(/\b([A-Z]{2,4}_\d{2})\b/)?.[1] ?? null;
+  const wantsResults = /\b(work|worked|working|result|results|outcome|effect|did .* help)\b/i.test(message);
+  const wantsPlan = opts.forceMode === "plan" || /\b(this plan|my plan|the plan)\b/i.test(message);
+  const mode = wantsPlan ? "plan" : wantsResults ? "results" : mentionedBlock || opts.blockId ? "block" : "question";
+
+  const packet: Json = { question: message, mode, team_signal: { focus_item: a.focusItem, baseline_mean: a.baseline, latest_mean: a.current, change: a.delta, company_mean: a.companyAvg, respondents: a.respondents, confidence: a.confidence } };
+  let planOrder: string[] = [];
+  let scores: Json[] = [];
+  if (opts.planId && (mode === "plan" || mode === "results")) {
+    const { data: plan } = await db.from("plans").select("plan_id, focus_item, block_sequence, status, plan_blocks(position, block_id, replaced_by_block_id, decision, score_relevance, score_evidence, score_effort, score_learned, score_final)").eq("plan_id", opts.planId).single();
+    if (plan) {
+      const pbs = [...(plan.plan_blocks ?? [])].filter((p) => p.decision !== "removed").sort((x, y) => x.position - y.position);
+      planOrder = pbs.map((p) => p.replaced_by_block_id ?? p.block_id);
+      scores = pbs.map((p) => ({ ...p, block_id: p.replaced_by_block_id ?? p.block_id }));
+      packet["plan"] = { plan_id: plan.plan_id, focus_item: plan.focus_item, status: plan.status, blocks: scores };
+    }
+  }
+  const blockIds = [...new Set([...planOrder, ...(mentionedBlock ? [mentionedBlock] : []), ...(opts.blockId && mode === "block" && !mentionedBlock ? [opts.blockId] : [])])];
+  const { data: blocks } = blockIds.length
+    ? await db.from("blocks").select("block_id, name, q12_item, engagement_need, objective, actor, duration_minutes, measurement, risk_notes, evidence_source_ids").in("block_id", blockIds)
+    : { data: [] as never[] };
+  packet["blocks"] = blocks ?? [];
+  const { data: allSources } = await db.from("sources").select("source_id, citation, url, summary, read_in_full");
+  const tableIds = (allSources ?? []).map((s) => s.source_id);
+  const linkedIds = [...new Set((blocks ?? []).flatMap((b) => b.evidence_source_ids ?? []))];
+  const missing = linkedIds.filter((id) => !tableIds.includes(id));
+  const packetSources: { source_id: string; origin: string }[] = [];
+  const srcRows: Json[] = [];
+  for (const id of linkedIds.filter((x) => tableIds.includes(x))) {
+    const s = allSources!.find((x) => x.source_id === id)!;
+    srcRows.push({ ...s, origin: "linked to block" });
+    packetSources.push({ source_id: id, origin: "linked to block" });
+  }
+  const terms = message.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3);
+  if (terms.length) {
+    const { data: hits } = await db.rpc("search_sources", { q: terms.join(" or "), k: 5 });
+    for (const h of (hits as { source_id: string }[] | null) ?? []) {
+      if (packetSources.some((p) => p.source_id === h.source_id)) continue;
+      srcRows.push({ ...h, origin: "search match" });
+      packetSources.push({ source_id: h.source_id, origin: "search match" });
+    }
+  }
+  packet["sources"] = srcRows;
+  if (missing.length) packet["missing_source_ids"] = missing;
+  if (mode === "results") {
+    const { blockEffects } = await import("./engine");
+    const [{ data: ev }, { data: out }] = await Promise.all([
+      db.from("events").select("plan_id, block_id").eq("event_type", "completed"),
+      db.from("outcomes").select("plan_id, team_id, delta, window_days, window_label, comparable_flag").eq("team_id", opts.teamId),
+    ]);
+    const { data: allOut } = await db.from("outcomes").select("plan_id, delta").eq("window_days", 84);
+    const effRows = (ev ?? []).flatMap((e) => {
+      const o = allOut?.find((x) => x.plan_id === e.plan_id);
+      return o && o.delta !== null && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
+    });
+    packet["team_outcomes"] = out ?? [];
+    packet["block_effects"] = blockEffects(effRows).filter((b) => !blockIds.length || blockIds.includes(b.block_id)).map((b) => (b.reportable ? b : { block_id: b.block_id, cycles: b.cycles, reportable: false }));
+  }
+
+  // ---- Explain (model) + checks (code) ----
+  const packetIds = packetSources.map((p) => p.source_id);
+  const packetValues = valuesOf(packet);
+  let feedback = "";
+  let validators: Validator[] = [];
+  let model = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await llm(
+      [
+        { role: "system", content: `${EVIDENCE_SYSTEM}\n${SYSTEM_RULES}` },
+        { role: "user", content: `Manager question: ${message}\n\nEvidence packet:\n${JSON.stringify(packet)}${feedback}` },
+      ],
+      EVIDENCE_SCHEMA,
+    );
+    model = r.model;
+    let out: { mode?: string; items?: EvidenceItem[]; note?: string } = {};
+    try {
+      out = JSON.parse(r.text);
+    } catch {
+      out = {};
+    }
+    validators = evidenceChecks(out, { packetSourceIds: packetIds, tableSourceIds: tableIds, packetValues, mode, planOrder }).map((v) => ({ ...v, agent: "evidence" }));
+    if (validators.every((v) => v.pass)) {
+      const items = (out.items ?? []).map((i) => ({ ...i, sources: i.source_ids.map((id) => allSources!.find((s) => s.source_id === id)!).filter(Boolean) }));
+      const note = [out.note, missing.length ? `Missing sources (not used): ${missing.join(", ")}` : ""].filter(Boolean).join(" ");
+      return { status: "answered", mode, items, note, answer: items.map((i) => i.explanation).join(" "), packetSources, missing, scores, validators, retried: attempt > 0, model };
+    }
+    feedback = `\n\nYour previous answer failed these checks: ${validators.filter((v) => !v.pass).map((v) => `${v.name} (${v.detail ?? ""})`).join("; ")}. Fix them.`;
+  }
+  // Safe fallback: block names + linked sources straight from the database.
+  const items = (blocks ?? []).map((b) => ({
+    block_id: b.block_id,
+    insight: b.name,
+    evidence: "",
+    source_ids: (b.evidence_source_ids ?? []).filter((id) => tableIds.includes(id)),
+    explanation: "An explanation could not be generated. The sources are listed above.",
+    coverage: "none" as const,
+    sources: (b.evidence_source_ids ?? []).map((id) => allSources!.find((s) => s.source_id === id)!).filter(Boolean),
+  }));
+  return { status: "fallback", mode, items, note: missing.length ? `Missing sources: ${missing.join(", ")}` : "", answer: "An explanation could not be generated. The sources are listed above.", packetSources, missing, scores, validators, retried: true, model };
+}
+
+// ======================================================================
+// Agent 4: Conversation Coach (one block, multi-turn, own session)
+// ======================================================================
+const COACH_SYSTEM = `You are the HuddleUp conversation coach. You help one manager prepare, run, and record one approved management action, called a block. The block record is in the context below. It is your only source of content.
+How to help:
+In prepare, give the manager a short opening line, 2 or 3 questions to ask, and 1 or 2 things to avoid, all taken from the instructions and risk_notes fields.
+In run, give short, practical help for what is happening in the conversation right now, staying inside the block instructions.
+In record, help the manager write down what happened using the measurement field.
+Move to the next stage when the manager says they are ready, have finished the conversation, or ask how to record it.
+Rules:
+Only use the block in the context. If the manager asks about another block, another topic, or something the block does not cover, return status = out_of_block.
+Never add a new activity, step, gift, reward, or program that is not in the instructions.
+Never explain the research behind the block and never cite sources. If asked why the block works, return status = out_of_block.
+Only use numbers that appear in the context.
+Never ask for employee names or personal details. Refer to "the employee" or "your team". If the manager writes a name, do not repeat it.
+If the topic involves health, legal issues, harassment, discipline, or firing, return status = escalate_hr.
+Use "associated with", never causal wording like "will increase" or "proven to".
+Keep replies under 120 words, in plain English, speaking directly to the manager.
+List the block fields you used in used_fields (choose from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name).
+Return only JSON with status, stage, reply, and used_fields.`;
+const COACH_SCHEMA = {
+  name: "coach_reply",
+  schema: {
+    type: "object",
+    properties: {
+      status: { type: "string", enum: ["answer", "out_of_block", "escalate_hr"] },
+      stage: { type: "string", enum: ["prepare", "run", "record"] },
+      reply: { type: "string" },
+      used_fields: { type: "array", items: { type: "string" } },
+    },
+    required: ["status", "stage", "reply", "used_fields"],
+    additionalProperties: false,
+  },
+};
+
+export type CoachOut = {
+  answer: string;
+  status: "answer" | "out_of_block" | "escalate_hr" | "escalate_urgent" | "turn_limit" | "fallback";
+  stage: CoachStage;
+  turn: number;
+  coachSessionId: string | null;
+  blockId: string;
+  blockName: string;
+  otherBlocks: { block_id: string; name: string }[];
+  decidedBy: "rule" | "model";
+  ruleId: string | null;
+  usedFields: string[];
+  validators: Validator[];
+  retried: boolean;
+  model: string;
+};
+
+export async function openCoachSession(sessionId: string, teamId: string, blockId: string, userId: string | null, planId: string | null) {
+  const { data: open } = await db.from("coach_sessions").select("*").eq("session_id", sessionId).eq("status", "open").order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const close = async (id: string, reason: string) => db.from("coach_sessions").update({ status: "closed", close_reason: reason, closed_at: new Date().toISOString() }).eq("coach_session_id", id);
+  if (open) {
+    if (open.block_id !== blockId) await close(open.coach_session_id, "block_changed");
+    else if (Date.now() - new Date(open.last_turn_at).getTime() > 24 * 3600 * 1000) await close(open.coach_session_id, "expired");
+    else return open;
+  }
+  const { data: created } = await db.from("coach_sessions").insert({ session_id: sessionId, team_id: teamId, block_id: blockId, user_id: userId, plan_id: planId, stage: "prepare" }).select("*").single();
+  return created!;
+}
+
+export async function hasOpenCoachSession(sessionId: string, blockId: string | null) {
+  if (!blockId) return false;
+  const { data } = await db.from("coach_sessions").select("coach_session_id").eq("session_id", sessionId).eq("block_id", blockId).eq("status", "open").limit(1);
+  return !!data?.length;
+}
+
+export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null }): Promise<CoachOut> {
+  const { data: b } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes").eq("block_id", opts.blockId).single();
+  if (!b) throw new Error("Block not found");
+  const sess = await openCoachSession(opts.sessionId, opts.teamId, opts.blockId, opts.userId, opts.planId);
+  const { data: pbs } = opts.planId ? await db.from("plan_blocks").select("block_id, replaced_by_block_id, decision").eq("plan_id", opts.planId) : { data: [] as never[] };
+  const planIds = (pbs ?? []).map((p) => p.replaced_by_block_id ?? p.block_id);
+  const { data: others } = planIds.length ? await db.from("blocks").select("block_id, name").in("block_id", planIds.filter((x) => x !== opts.blockId)) : { data: [] as never[] };
+  const common = { coachSessionId: sess.coach_session_id as string, blockId: b.block_id, blockName: b.name, otherBlocks: others ?? [] };
+  const stage = sess.stage as CoachStage;
+
+  if (sess.turn_count >= COACH_TURN_LIMIT) {
+    await db.from("coach_sessions").update({ status: "closed", close_reason: "turn_limit", closed_at: new Date().toISOString() }).eq("coach_session_id", sess.coach_session_id);
+    return { ...common, answer: coachFixed("turn_limit", b.name), status: "turn_limit", stage, turn: sess.turn_count, decidedBy: "rule", ruleId: "3d", usedFields: [], validators: [], retried: false, model: "rule" };
+  }
+  const bump = async (newStage: CoachStage) => {
+    const turn = sess.turn_count + 1;
+    await db.from("coach_sessions").update({ turn_count: turn, stage: newStage, last_turn_at: new Date().toISOString() }).eq("coach_session_id", sess.coach_session_id);
+    return turn;
+  };
+  const rule = coachPreRule(message, opts.blockId);
+  if (rule) {
+    const turn = await bump(stage);
+    return { ...common, answer: coachFixed(rule, b.name), status: rule, stage, turn, decidedBy: "rule", ruleId: `5${rule === "out_of_block" ? "a" : rule === "escalate_hr" ? "b" : "c"}`, usedFields: [], validators: [], retried: false, model: "rule" };
+  }
+
+  // Context built in code
+  const decision = (pbs ?? []).find((p) => (p.replaced_by_block_id ?? p.block_id) === opts.blockId)?.decision ?? null;
+  const a = await analyze(opts.teamId);
+  const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
+  const { data: hist } = await db
+    .from("chat_messages")
+    .select("role, content")
+    .eq("session_id", opts.sessionId)
+    .eq("block_id", opts.blockId)
+    .eq("agent", "coach")
+    .gte("created_at", sess.started_at)
+    .order("created_at", { ascending: false })
+    .limit(8);
+  const context = { ...b, decision, signal, stage, turn_count: sess.turn_count };
+  const contextValues = valuesOf(context);
+  const history = [...(hist ?? [])].reverse().map((h) => ({ role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant", content: h.content }));
+
+  let feedback = "";
+  let validators: Validator[] = [];
+  let model = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await llm(
+      [{ role: "system", content: `${COACH_SYSTEM}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
+      COACH_SCHEMA,
+    );
+    model = r.model;
+    let out: { status?: string; stage?: string; reply?: string; used_fields?: string[] } = {};
+    try {
+      out = JSON.parse(r.text);
+    } catch {
+      out = {};
+    }
+    validators = coachValidators(out, { blockId: opts.blockId, contextValues }).map((v) => ({ ...v, agent: "coach" }));
+    if (out.status === "out_of_block" || out.status === "escalate_hr") {
+      const turn = await bump(stage);
+      return { ...common, answer: coachFixed(out.status, b.name), status: out.status, stage, turn, decidedBy: "model", ruleId: null, usedFields: [], validators, retried: attempt > 0, model };
+    }
+    if (validators.every((v) => v.pass)) {
+      const ns = nextStage(stage, out.stage);
+      const turn = await bump(ns);
+      return { ...common, answer: out.reply!, status: "answer", stage: ns, turn, decidedBy: "model", ruleId: null, usedFields: out.used_fields ?? [], validators, retried: attempt > 0, model };
+    }
+    feedback = `\n\n(Your previous reply failed validators: ${validators.filter((v) => !v.pass).map((v) => v.name).join(", ")}. Fix them.)`;
+  }
+  const turn = await bump(stage);
+  return { ...common, answer: coachFixed("fallback", b.name, b.instructions ?? ""), status: "fallback", stage, turn, decidedBy: "rule", ruleId: "7_fallback", usedFields: ["instructions"], validators, retried: true, model };
+}
+
+/** Record step: draft a short follow-up note from the block's measurement + this session only. */
+export async function draftFollowupNote(sessionId: string, blockId: string) {
+  const { data: b } = await db.from("blocks").select("name, measurement").eq("block_id", blockId).single();
+  const { data: sess } = await db.from("coach_sessions").select("started_at").eq("session_id", sessionId).eq("block_id", blockId).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: hist } = await db.from("chat_messages").select("role, content").eq("session_id", sessionId).eq("block_id", blockId).eq("role", "user").gte("created_at", sess?.started_at ?? "1970-01-01").order("created_at");
+  const r = await llm(
+    [
+      { role: "system", content: `Draft a follow-up note of at most 80 words for the block "${b?.name}". Base it only on the measurement field ("${b?.measurement}") and what the manager said. No employee names, no new actions, no causal wording. Return JSON {"answer": "..."}.` },
+      { role: "user", content: `Manager messages:\n${(hist ?? []).map((h) => `- ${h.content}`).join("\n") || "(none)"}` },
+    ],
+    ANSWER_SCHEMA,
+  );
+  try {
+    return String(JSON.parse(r.text).answer ?? "");
+  } catch {
+    return "";
+  }
+}
+
+// ======================================================================
+// One chat turn: orchestrator -> agent, all under one trace_id made in code
+// ======================================================================
+export type ChatIn = { message: string; sessionId: string; teamId: string; role: string; blockId: string | null; userId: string | null; forceAgent?: "coach" | "evidence_plan" };
+export async function handleChat(i: ChatIn) {
+  const traceId = crypto.randomUUID();
+  const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const planId = plan?.plan_id ?? null;
+  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
+  const { data: last } = await db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).order("created_at", { ascending: false }).range(1, 4);
+  const coachSessionOpen = await hasOpenCoachSession(i.sessionId, i.blockId);
+
+  const d =
+    i.forceAgent === "coach" && i.blockId
+      ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule" }
+      : i.forceAgent === "evidence_plan"
+        ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule" }
+        : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: [...(last ?? [])].reverse() });
+  const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms }];
+  await db.from("traces").insert({
+    trace_id: traceId,
+    plan_id: planId,
+    request_type: "chat_route",
+    inputs: { message: i.message, session_id: i.sessionId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId } as never,
+    module_calls: calls as never,
+    validator_results: [],
+    model_version: d.model,
+  });
+
+  let answer = "";
+  let agent: string = d.route === "refuse" || d.route === "clarify" ? "orchestrator" : d.route;
+  let validators: Validator[] = [];
+  let payload: Json = {};
+  let model = d.model;
+  const t0 = Date.now();
+  if (d.route === "refuse" || d.route === "clarify") {
+    answer = fixedMessage(d.reason_code);
+  } else if (d.route === "data") {
+    const r = await dataAgent(i.message, i.teamId);
+    answer = r.answer;
+    model = r.model;
+    payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
+    calls.push({ module: "data", status: r.status, sql: r.sql, row_count: r.rows.length, ...r.checks, latency_ms: Date.now() - t0 });
+    validators = [
+      { name: "sql_guard", pass: r.checks.guard === "pass" || r.status !== "answered", detail: r.checks.guard, agent: "data" },
+      { name: "number_check", pass: r.checks.number_check !== "fail_used_template", detail: r.checks.number_check, agent: "data" },
+    ];
+  } else if (d.route === "evidence") {
+    const r = await evidenceAgent(i.message, { teamId: i.teamId, planId, blockId: i.blockId, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
+    answer = r.answer;
+    model = r.model;
+    validators = r.validators;
+    payload = { status: r.status, mode: r.mode, items: r.items, note: r.note, packetSources: r.packetSources, missing: r.missing, scores: r.scores };
+    calls.push({ module: "evidence", status: r.status, mode: r.mode, packet_sources: r.packetSources, missing: r.missing, retry: r.retried, latency_ms: Date.now() - t0 });
+    await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
+  } else {
+    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId!, userId: i.userId, planId });
+    answer = r.answer;
+    model = r.model;
+    validators = r.validators;
+    payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId };
+    calls.push({ module: "coach", coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, latency_ms: Date.now() - t0 });
+  }
+  await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: model }).eq("trace_id", traceId);
+  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? i.blockId : null });
+  return { answer, agent, traceId, route: d.route, reasonCode: d.reason_code, decidedBy: d.decided_by, ruleId: d.rule_id, payload, validators, calls };
+}

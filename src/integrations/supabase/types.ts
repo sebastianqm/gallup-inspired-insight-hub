@@ -110,6 +110,7 @@ export type Database = {
       chat_messages: {
         Row: {
           agent: string | null
+          block_id: string | null
           content: string
           created_at: string
           id: number
@@ -120,6 +121,7 @@ export type Database = {
         }
         Insert: {
           agent?: string | null
+          block_id?: string | null
           content: string
           created_at?: string
           id?: number
@@ -130,6 +132,7 @@ export type Database = {
         }
         Update: {
           agent?: string | null
+          block_id?: string | null
           content?: string
           created_at?: string
           id?: number
@@ -137,6 +140,54 @@ export type Database = {
           session_id?: string
           team_id?: string | null
           trace_id?: string | null
+        }
+        Relationships: []
+      }
+      coach_sessions: {
+        Row: {
+          block_id: string
+          close_reason: string | null
+          closed_at: string | null
+          coach_session_id: string
+          last_turn_at: string
+          plan_id: string | null
+          session_id: string
+          stage: string
+          started_at: string
+          status: string
+          team_id: string
+          turn_count: number
+          user_id: string | null
+        }
+        Insert: {
+          block_id: string
+          close_reason?: string | null
+          closed_at?: string | null
+          coach_session_id?: string
+          last_turn_at?: string
+          plan_id?: string | null
+          session_id: string
+          stage?: string
+          started_at?: string
+          status?: string
+          team_id: string
+          turn_count?: number
+          user_id?: string | null
+        }
+        Update: {
+          block_id?: string
+          close_reason?: string | null
+          closed_at?: string | null
+          coach_session_id?: string
+          last_turn_at?: string
+          plan_id?: string | null
+          session_id?: string
+          stage?: string
+          started_at?: string
+          status?: string
+          team_id?: string
+          turn_count?: number
+          user_id?: string | null
         }
         Relationships: []
       }
@@ -537,6 +588,7 @@ export type Database = {
           read_in_full: boolean
           source_id: string
           summary: string | null
+          tsv: unknown
           url: string | null
         }
         Insert: {
@@ -544,6 +596,7 @@ export type Database = {
           read_in_full?: boolean
           source_id: string
           summary?: string | null
+          tsv?: unknown
           url?: string | null
         }
         Update: {
@@ -551,6 +604,7 @@ export type Database = {
           read_in_full?: boolean
           source_id?: string
           summary?: string | null
+          tsv?: unknown
           url?: string | null
         }
         Relationships: []
@@ -844,6 +898,17 @@ export type Database = {
         Returns: boolean
       }
       run_readonly_query: { Args: { sql: string }; Returns: Json }
+      search_sources: {
+        Args: { k?: number; q: string }
+        Returns: {
+          citation: string
+          rank: number
+          read_in_full: boolean
+          source_id: string
+          summary: string
+          url: string
+        }[]
+      }
     }
     Enums: {
       app_role: "manager"
