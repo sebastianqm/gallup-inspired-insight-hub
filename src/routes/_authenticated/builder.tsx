@@ -30,7 +30,7 @@ import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
-  validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s.plan === "string" ? { plan: s.plan } : {}),
+  validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
   head: () => ({
     meta: [
       { title: "Action Plan Builder — HuddleUp" },
