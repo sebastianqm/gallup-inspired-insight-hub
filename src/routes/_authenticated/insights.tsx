@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight, CheckCircle2, HelpCircle, Lightbulb } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -63,7 +64,7 @@ function Insights() {
                   <XAxis dataKey="item" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
                   <YAxis domain={[1, 5]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
                   <Tooltip formatter={(v) => [v, "Mean"]} labelFormatter={(l) => `${l} ${label(String(l))}`} />
-                  <Bar dataKey="mean" fill="var(--chart-1)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="mean" fill="var(--chart-1)" radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -82,6 +83,31 @@ function Insights() {
               </ResponsiveContainer>
             </div>
           </Panel>
+          {signal.data && !signal.data.refused && (
+            <div className="grid gap-4 md:grid-cols-3 lg:col-span-5">
+              <Panel tone="mint">
+                <div className="flex items-center gap-2 font-bold text-foreground"><CheckCircle2 className="size-4" /> What we know</div>
+                <ul className="mt-2 space-y-1.5 text-sm text-foreground/80">
+                  <li>• {focus} is your team's lowest item at baseline ({fmt(signal.data.baseline, 2)}).</li>
+                  <li>• Company average is {fmt(signal.data.companyAvg, 2)}.</li>
+                  <li>• Latest pulse: {fmt(signal.data.current, 2)}, from {signal.data.respondents} respondents.</li>
+                </ul>
+              </Panel>
+              <Panel tone="peach">
+                <div className="flex items-center gap-2 font-bold text-foreground"><HelpCircle className="size-4" /> What we don't know</div>
+                <ul className="mt-2 space-y-1.5 text-sm text-foreground/80">
+                  <li>• Why each person answered the way they did.</li>
+                  <li>• Scores show associations, not proof of cause.</li>
+                  <li>• Confidence is {signal.data.confidence}. A conversation tells you more.</li>
+                </ul>
+              </Panel>
+              <Panel tone="lavender" className="flex flex-col">
+                <div className="flex items-center gap-2 font-bold text-foreground"><Lightbulb className="size-4" /> Next step</div>
+                <p className="mt-2 flex-1 text-sm text-foreground/80">Turn this signal into a short plan of approved actions you can move and adjust.</p>
+                <Link to="/builder" className="mt-3 inline-flex w-fit items-center gap-1 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">Build the plan <ArrowRight className="size-4" /></Link>
+              </Panel>
+            </div>
+          )}
           <Panel className="lg:col-span-5">
             <table className="w-full text-sm">
               <thead>
@@ -91,7 +117,7 @@ function Insights() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.item_id} className={`border-b last:border-0 ${r.item_id === focus ? "bg-secondary" : ""}`}>
+                  <tr key={r.item_id} className={`border-b last:border-0 ${r.item_id === focus ? "bg-mint/60" : ""}`}>
                     <td className="py-2"><span className="font-mono font-semibold">{r.item_id}</span> {label(String(r.item_id))}</td>
                     <td className="text-muted-foreground">{items?.find((i) => i.item_id === r.item_id)?.level}</td>
                     <td className="text-right tabular-nums">{r.respondents}</td>
