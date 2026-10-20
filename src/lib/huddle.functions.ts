@@ -1,0 +1,262 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+const role = z.enum(["Manager", "HR Leader", "Auditor"]);
+const srv = () => import("./huddle.server");
+
+export const analyzeTeam = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ teamId: z.string() }))
+  .handler(async ({ data }) => (await srv()).analyze(data.teamId));
+
+export const getEligible = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ teamId: z.string() }))
+  .handler(async ({ data }) => {
+    const s = await srv();
+    const r = await s.recommendCore(data.teamId, "Manager");
+    return r.eligible.map((b) => b.block_id);
+  });
+
+/** analyze -> eligible -> recommend -> validators. Saves the plan only if every validator passes. */
+export const recommendPlan = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ teamId: z.string(), role, dryRun: z.boolean().optional() }))
+  .handler(async ({ data }) => {
+    const s = await srv();
+    const r = await s.recommendCore(data.teamId, data.role);
+    const ok = r.validators.every((v) => v.pass);
+    let planId: string | null = null;
+    if (ok && !data.dryRun && !r.analysis.refused) {
+      const a = r.analysis;
+      const { data: sig } = await s.db
+        .from("signals")
+        .insert({
+          team_id: data.teamId,
+          metric_id: `${a.focusItem}_favorable_pct`,
+          baseline_value: a.baseline,
+          current_value: a.current,
+          delta: a.delta,
+          segment_definition: "Whole team, baseline vs pulse_2",
+          confidence: a.confidence,
+        })
+        .select("signal_id")
+        .single();
+      const { data: plan } = await s.db
+        .from("plans")
+        .insert({ team_id: data.teamId, signal_id: sig?.signal_id, status: "proposed" })
+        .select("plan_id")
+        .single();
+      planId = plan!.plan_id;
+      await s.db.from("plan_blocks").insert(
+        r.seq.map((id, i) => {
+          const sc = r.scored.find((x) => x.block_id === id)!;
+          return { plan_id: planId!, position: i + 1, block_id: id, decision: "pending", ...sc };
+        }),
+      );
+    }
+    const { data: tr } = await s.db
+      .from("traces")
+      .insert({
+        plan_id: planId,
+        request_type: data.dryRun ? "recommend_dry_run" : "recommend",
+        inputs: { team_id: data.teamId, role: data.role, focus_item: r.ctx.focusItem },
+        module_calls: r.calls as never,
+        validator_results: r.validators as never,
+        model_version: "rec-v1 (deterministic)",
+      })
+      .select("trace_id")
+      .single();
+    return { ok, planId, traceId: tr?.trace_id ?? null, seq: r.seq, validators: r.validators, refused: r.analysis.refused };
+  });
+
+export const getReplaceOptions = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ planId: z.string(), position: z.number() }))
+  .handler(async ({ data }) => (await srv()).replaceOptionsFor(data.planId, data.position));
+
+export const decideBlock = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      planId: z.string(),
+      position: z.number(),
+      decision: z.enum(["accepted", "replaced", "removed"]),
+      replacementId: z.string().optional(),
+      role,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const s = await srv();
+    if (data.role !== "Manager") throw new Error("Only managers can change a plan.");
+    const { data: pb } = await s.db.from("plan_blocks").select("*").eq("plan_id", data.planId).eq("position", data.position).single();
+    if (!pb) throw new Error("Plan block not found");
+    const patch: Record<string, unknown> = { decision: data.decision };
+    if (data.decision === "replaced") {
+      const opts = await s.replaceOptionsFor(data.planId, data.position);
+      if (!opts.some((o) => o.block_id === data.replacementId)) throw new Error("That block is not an eligible replacement.");
+      patch.replaced_by_block_id = data.replacementId;
+    }
+    await s.db.from("plan_blocks").update(patch).eq("plan_id", data.planId).eq("position", data.position);
+    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.replacementId ?? pb.block_id, event_type: data.decision, actor_role: data.role });
+    const { data: all } = await s.db.from("plan_blocks").select("decision").eq("plan_id", data.planId);
+    if (all?.every((x) => x.decision !== "pending")) await s.db.from("plans").update({ status: "accepted" }).eq("plan_id", data.planId);
+    return { ok: true };
+  });
+
+export const logEvent = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), role }))
+  .handler(async ({ data }) => {
+    const s = await srv();
+    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: data.role });
+    if (data.type === "completed") await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId).neq("status", "completed");
+    return { ok: true };
+  });
+
+export const getBlockEffects = createServerFn({ method: "POST" }).handler(async () => {
+  const s = await srv();
+  const { blockEffects } = await import("./engine");
+  const [{ data: ev }, { data: out }] = await Promise.all([
+    s.db.from("events").select("plan_id,block_id").eq("event_type", "completed"),
+    s.db.from("outcomes").select("plan_id,delta"),
+  ]);
+  const rows = (ev ?? []).flatMap((e) => {
+    const o = out?.find((x) => x.plan_id === e.plan_id);
+    return o && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
+  });
+  return blockEffects(rows);
+});
+
+export const rebuildFromTrace = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ traceId: z.string() }))
+  .handler(async ({ data }) => {
+    const s = await srv();
+    const { data: t } = await s.db.from("traces").select("*").eq("trace_id", data.traceId).single();
+    if (!t) throw new Error("Trace not found");
+    const inputs = t.inputs as { team_id: string; role?: string };
+    const calls = (t.module_calls as { module: string; output: unknown }[]) ?? [];
+    const original = (calls.find((c) => c.module === "recommend")?.output as string[]) ?? [];
+    const r = await s.recommendCore(inputs.team_id, inputs.role ?? "Manager");
+    return { original, rebuilt: r.seq, match: JSON.stringify(original) === JSON.stringify(r.seq), validators: r.validators };
+  });
+
+export const chat = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({
+      message: z.string().min(1).max(2000),
+      sessionId: z.string(),
+      teamId: z.string(),
+      role,
+      blockId: z.string().nullable(),
+      forceAgent: z.enum(["coach"]).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const s = await srv();
+    const o = data.forceAgent ? { route: data.forceAgent, reason: "coach panel" } : await s.orchestrate(data.message, data.blockId);
+    let answer = "";
+    let extra: Record<string, unknown> = {};
+    let model = "rule";
+    if (o.route === "refuse") {
+      answer = "Only approved blocks from the library can be used. I can't create, rename, or edit blocks. Ask me \"Which blocks are eligible for my team?\" and I'll show them.";
+    } else if (o.route === "data") {
+      const r = await s.dataAgent(data.message, data.teamId);
+      answer = r.answer;
+      model = r.model;
+      extra = { sql: r.sql, rows: r.rows };
+    } else if (o.route === "evidence") {
+      const r = await s.evidenceAgent(data.message);
+      answer = r.answer;
+      model = r.model;
+      extra = { cited: r.cited };
+    } else {
+      if (!data.blockId) {
+        answer = "Pick a block first so the coach can stay inside it.";
+      } else {
+        const r = await s.coachAgent(data.message, data.blockId);
+        answer = r.answer;
+        model = r.model;
+      }
+    }
+    const { data: tr } = await s.db
+      .from("traces")
+      .insert({
+        request_type: "chat",
+        inputs: { team_id: data.teamId, role: data.role, block_id: data.blockId, message: data.message },
+        module_calls: [{ module: "orchestrator", output: o }, { module: o.route, output: extra }] as never,
+        validator_results: [],
+        model_version: model,
+      })
+      .select("trace_id")
+      .single();
+    const agent = o.route === "refuse" ? "orchestrator" : o.route;
+    await s.db.from("chat_messages").insert([
+      { session_id: data.sessionId, team_id: data.teamId, role: "user", agent, content: data.message, trace_id: tr?.trace_id },
+      { session_id: data.sessionId, team_id: data.teamId, role: "assistant", agent, content: answer, trace_id: tr?.trace_id },
+    ]);
+    return { answer, agent, traceId: tr?.trace_id ?? null, ...extra } as {
+      answer: string;
+      agent: string;
+      traceId: string | null;
+      sql?: string;
+      rows?: Record<string, unknown>[];
+      cited?: string[];
+    };
+  });
+
+/** Nine end-to-end checks for the Auditor test page. */
+export const runChecks = createServerFn({ method: "POST" }).handler(async () => {
+  const s = await srv();
+  const out: { name: string; pass: boolean; detail: string }[] = [];
+  const add = (name: string, pass: boolean, detail: string) => out.push({ name, pass, detail });
+  const safe = async (name: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      add(name, false, e instanceof Error ? e.message : String(e));
+    }
+  };
+  await safe("Signal computed", async () => {
+    const a = await s.analyze("T_A");
+    add("Signal computed", !a.refused && !!a.focusItem, a.refused ? a.reason : `Team A focus ${a.focusItem}, delta ${a.delta}`);
+  });
+  await safe("Suppressed team hidden", async () => {
+    const a = await s.analyze("T_L");
+    const { data } = await s.db.from("team_q12_scores").select("favorable_pct").eq("team_id", "T_L");
+    add("Suppressed team hidden", a.refused && (data ?? []).every((r) => r.favorable_pct === null), "Team L refused and values are null");
+  });
+  let core: Awaited<ReturnType<typeof s.recommendCore>> | null = null;
+  await safe("Plan has 1 to 3 blocks", async () => {
+    core = await s.recommendCore("T_C", "Manager");
+    add("Plan has 1 to 3 blocks", core.seq.length >= 1 && core.seq.length <= 3, core.seq.join(" → "));
+  });
+  await safe("All validators pass", async () => {
+    const v = core!.validators;
+    add("All validators pass", v.every((x) => x.pass), v.map((x) => `${x.name}:${x.pass ? "pass" : "fail"}`).join(", "));
+  });
+  await safe("Replace lists eligible blocks only", async () => {
+    const opts = await s.replaceOptionsFor("PLAN_B1", 1);
+    const elig = (await s.recommendCore("T_B", "Manager")).eligible.map((b) => b.block_id);
+    add("Replace lists eligible blocks only", opts.every((o) => elig.includes(o.block_id)), `options: ${opts.map((o) => o.block_id).join(", ") || "none"}`);
+  });
+  await safe("Data agent number matches view", async () => {
+    const { data: v } = await s.db.from("team_q12_scores").select("favorable_pct").eq("team_id", "T_A").eq("wave_id", "W2").eq("item_id", "Q04").single();
+    const r = await s.dataAgent("What is the Q04 favorable_pct for team T_A in wave W2?", "T_A");
+    const found = JSON.stringify(r.rows).includes(String(v?.favorable_pct));
+    add("Data agent number matches view", r.ok && found, `view ${v?.favorable_pct}; sql: ${r.sql}`);
+  });
+  await safe("Evidence agent cites only approved IDs", async () => {
+    const r = await s.evidenceAgent("Why was REC_02 recommended, and what is the evidence?");
+    const { data: src } = await s.db.from("sources").select("source_id");
+    const ids = (src ?? []).map((x) => x.source_id);
+    add("Evidence agent cites only approved IDs", r.cited.every((c) => ids.includes(c)), `cited: ${r.cited.join(", ") || "none"}`);
+  });
+  await safe("Coach refuses an out-of-block request", async () => {
+    const r = await s.coachAgent("Write me a marketing email for our new product launch.", "REC_02");
+    add("Coach refuses an out-of-block request", r.answer.includes(s.OUT_OF_SCOPE), r.answer.slice(0, 90));
+  });
+  await safe("Plan can be rebuilt from its trace", async () => {
+    const { data: t } = await s.db.from("traces").select("*").eq("trace_id", "TRC_A").single();
+    const inputs = t!.inputs as { team_id: string };
+    const calls = t!.module_calls as { module: string; output: unknown }[];
+    const original = calls.find((c) => c.module === "recommend")?.output as string[];
+    const r = await s.recommendCore(inputs.team_id, "Manager");
+    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${original.join("→")} vs ${r.seq.join("→")}`);
+  });
+  return out;
+});

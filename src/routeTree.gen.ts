@@ -10,33 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuditRouteImport } from './routes/audit'
+import { Route as BuilderRouteImport } from './routes/builder'
+import { Route as CoachRouteImport } from './routes/coach'
+import { Route as FollowupRouteImport } from './routes/followup'
+import { Route as InsightsRouteImport } from './routes/insights'
+import { Route as TestsRouteImport } from './routes/tests'
+import { Route as BlocksBlockIdRouteImport } from './routes/blocks.$blockId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuditRoute = AuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BuilderRoute = BuilderRouteImport.update({
+  id: '/builder',
+  path: '/builder',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoachRoute = CoachRouteImport.update({
+  id: '/coach',
+  path: '/coach',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FollowupRoute = FollowupRouteImport.update({
+  id: '/followup',
+  path: '/followup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InsightsRoute = InsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestsRoute = TestsRouteImport.update({
+  id: '/tests',
+  path: '/tests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlocksBlockIdRoute = BlocksBlockIdRouteImport.update({
+  id: '/blocks/$blockId',
+  path: '/blocks/$blockId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/audit': typeof AuditRoute
+  '/builder': typeof BuilderRoute
+  '/coach': typeof CoachRoute
+  '/followup': typeof FollowupRoute
+  '/insights': typeof InsightsRoute
+  '/tests': typeof TestsRoute
+  '/blocks/$blockId': typeof BlocksBlockIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/audit': typeof AuditRoute
+  '/builder': typeof BuilderRoute
+  '/coach': typeof CoachRoute
+  '/followup': typeof FollowupRoute
+  '/insights': typeof InsightsRoute
+  '/tests': typeof TestsRoute
+  '/blocks/$blockId': typeof BlocksBlockIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/audit': typeof AuditRoute
+  '/builder': typeof BuilderRoute
+  '/coach': typeof CoachRoute
+  '/followup': typeof FollowupRoute
+  '/insights': typeof InsightsRoute
+  '/tests': typeof TestsRoute
+  '/blocks/$blockId': typeof BlocksBlockIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/audit'
+    | '/builder'
+    | '/coach'
+    | '/followup'
+    | '/insights'
+    | '/tests'
+    | '/blocks/$blockId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/audit'
+    | '/builder'
+    | '/coach'
+    | '/followup'
+    | '/insights'
+    | '/tests'
+    | '/blocks/$blockId'
+  id:
+    | '__root__'
+    | '/'
+    | '/audit'
+    | '/builder'
+    | '/coach'
+    | '/followup'
+    | '/insights'
+    | '/tests'
+    | '/blocks/$blockId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuditRoute: typeof AuditRoute
+  BuilderRoute: typeof BuilderRoute
+  CoachRoute: typeof CoachRoute
+  FollowupRoute: typeof FollowupRoute
+  InsightsRoute: typeof InsightsRoute
+  TestsRoute: typeof TestsRoute
+  BlocksBlockIdRoute: typeof BlocksBlockIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +143,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/audit': {
+      id: '/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/builder': {
+      id: '/builder'
+      path: '/builder'
+      fullPath: '/builder'
+      preLoaderRoute: typeof BuilderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coach': {
+      id: '/coach'
+      path: '/coach'
+      fullPath: '/coach'
+      preLoaderRoute: typeof CoachRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/followup': {
+      id: '/followup'
+      path: '/followup'
+      fullPath: '/followup'
+      preLoaderRoute: typeof FollowupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/insights': {
+      id: '/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof InsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tests': {
+      id: '/tests'
+      path: '/tests'
+      fullPath: '/tests'
+      preLoaderRoute: typeof TestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blocks/$blockId': {
+      id: '/blocks/$blockId'
+      path: '/blocks/$blockId'
+      fullPath: '/blocks/$blockId'
+      preLoaderRoute: typeof BlocksBlockIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuditRoute: AuditRoute,
+  BuilderRoute: BuilderRoute,
+  CoachRoute: CoachRoute,
+  FollowupRoute: FollowupRoute,
+  InsightsRoute: InsightsRoute,
+  TestsRoute: TestsRoute,
+  BlocksBlockIdRoute: BlocksBlockIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
