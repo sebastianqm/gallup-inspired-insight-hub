@@ -173,7 +173,7 @@ export const decideBlock = createServerFn({ method: "POST" })
       patch.replaced_by_block_id = data.replacementId ?? null;
     }
     await s.db.from("plan_blocks").update(patch).eq("plan_id", data.planId).eq("position", data.position);
-    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.replacementId ?? pb.block_id, event_type: data.decision, actor_role: data.role });
+    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.replacementId ?? pb.block_id, event_type: data.decision, actor_role: "Manager" });
     const { data: all } = await s.db.from("plan_blocks").select("decision").eq("plan_id", data.planId);
     if (all?.every((x) => x.decision !== "pending")) await s.db.from("plans").update({ status: "accepted" }).eq("plan_id", data.planId);
     return { ok: true };
