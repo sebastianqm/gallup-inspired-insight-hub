@@ -46,13 +46,14 @@ const ROUTES: Route[] = ["data", "evidence", "coach", "refuse", "clarify"];
 const MODEL_CODES: ReasonCode[] = ["data_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"];
 
 /** Step 5 (+ coach rule 5e): rules after the model. */
-export function postRoute(raw: unknown, ctx: { blockId: string | null; role: string; coachSessionOpen: boolean }): RouteDecision {
+export function postRoute(raw: unknown, ctx: { blockId: string | null; role: string; coachSessionOpen: boolean; message?: string }): RouteDecision {
   const o = (raw ?? {}) as { route?: unknown; reason_code?: unknown; confidence?: unknown };
   const valid =
     typeof o.route === "string" && ROUTES.includes(o.route as Route) && typeof o.reason_code === "string" && MODEL_CODES.includes(o.reason_code as ReasonCode) && typeof o.confidence === "number";
   if (!valid) return followup({ route: "clarify", reason_code: "model_output_invalid", confidence: null, decided_by: "rule", rule_id: "5a" }, ctx);
   let d: RouteDecision = { route: o.route as Route, reason_code: o.reason_code as ReasonCode, confidence: o.confidence as number, decided_by: "model", rule_id: null };
   if (d.confidence! < 0.6) d = { ...d, route: "clarify", reason_code: "low_confidence", decided_by: "rule", rule_id: "5b" };
+  if (d.route === "clarify" && !ctx.blockId && ctx.message && COACHING.test(ctx.message)) d = { ...d, route: "coach" };
   if (d.route === "coach" && !ctx.blockId) d = { ...d, route: "clarify", reason_code: "coach_without_block", decided_by: "rule", rule_id: "5c" };
   if (d.route === "coach" && ctx.role === "Auditor") d = { ...d, route: "refuse", reason_code: "role_not_allowed", decided_by: "rule", rule_id: "5d" };
   return followup(d, ctx);

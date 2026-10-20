@@ -123,7 +123,7 @@ export async function orchestrator(input: {
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
   try {
     const r = await claudeRoute(`${ctx}${sel}\nNew message: ${input.message}`);
-    return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen }), latency_ms: Date.now() - t0, model: r.model };
+    return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model };
   } catch {
     const d = postRoute(null, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen });
     return { ...d, latency_ms: Date.now() - t0, model: "rule" };
