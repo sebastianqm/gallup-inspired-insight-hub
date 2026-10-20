@@ -13,7 +13,7 @@ type State = {
 const Ctx = createContext<State | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [teamId, setTeamId] = useState("T_A");
+  const [teamId, setTeamId] = useState("T01");
   const [role, setRole] = useState<Role>("Manager");
   const [blockId, setBlockId] = useState<string | null>("REC_02");
   const [sessionId, setSessionId] = useState("ssr");
@@ -21,7 +21,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const s = JSON.parse(localStorage.getItem("huddleup") ?? "{}");
-      if (s.teamId) setTeamId(s.teamId);
+      if (s.teamId && /^T\d\d$/.test(s.teamId)) setTeamId(s.teamId);
       if (s.role) setRole(s.role);
       if (s.blockId !== undefined) setBlockId(s.blockId);
       setSessionId(s.sessionId ?? crypto.randomUUID());

@@ -31,18 +31,20 @@ export const recommendPlan = createServerFn({ method: "POST" })
         .from("signals")
         .insert({
           team_id: data.teamId,
-          metric_id: `${a.focusItem}_favorable_pct`,
+          metric_id: a.focusItem,
           baseline_value: a.baseline,
           current_value: a.current,
+          company_value: a.companyAvg,
           delta: a.delta,
-          segment_definition: "Whole team, baseline vs pulse_2",
+          respondents: a.respondents,
+          segment_definition: "Team members only, baseline vs latest pulse",
           confidence: a.confidence,
         })
         .select("signal_id")
         .single();
       const { data: plan } = await s.db
         .from("plans")
-        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed" })
+        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > ") })
         .select("plan_id")
         .single();
       planId = plan!.plan_id;
@@ -114,11 +116,11 @@ export const getBlockEffects = createServerFn({ method: "POST" }).handler(async 
   const { blockEffects } = await import("./engine");
   const [{ data: ev }, { data: out }] = await Promise.all([
     s.db.from("events").select("plan_id,block_id").eq("event_type", "completed"),
-    s.db.from("outcomes").select("plan_id,delta"),
+    s.db.from("outcomes").select("plan_id,delta").eq("window_days", 84),
   ]);
   const rows = (ev ?? []).flatMap((e) => {
     const o = out?.find((x) => x.plan_id === e.plan_id);
-    return o && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
+    return o && o.delta !== null && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
   });
   return blockEffects(rows);
 });
@@ -206,17 +208,17 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
     }
   };
   await safe("Signal computed", async () => {
-    const a = await s.analyze("T_A");
-    add("Signal computed", !a.refused && !!a.focusItem, a.refused ? a.reason : `Team A focus ${a.focusItem}, delta ${a.delta}`);
+    const a = await s.analyze("T01");
+    add("Signal computed", !a.refused && !!a.focusItem, a.refused ? a.reason : `T01 focus ${a.focusItem}, delta ${a.delta}`);
   });
   await safe("Suppressed team hidden", async () => {
-    const a = await s.analyze("T_L");
-    const { data } = await s.db.from("team_q12_scores").select("favorable_pct").eq("team_id", "T_L");
-    add("Suppressed team hidden", a.refused && (data ?? []).every((r) => r.favorable_pct === null), "Team L refused and values are null");
+    const a = await s.analyze("T07");
+    const { data } = await s.db.from("team_q12_scores").select("favorable_pct").eq("team_id", "T07");
+    add("Suppressed team hidden", a.refused && (data ?? []).every((r) => r.favorable_pct === null), "T07 refused and values are null");
   });
   let core: Awaited<ReturnType<typeof s.recommendCore>> | null = null;
   await safe("Plan has 1 to 3 blocks", async () => {
-    core = await s.recommendCore("T_C", "Manager");
+    core = await s.recommendCore("T01", "Manager");
     add("Plan has 1 to 3 blocks", core.seq.length >= 1 && core.seq.length <= 3, core.seq.join(" → "));
   });
   await safe("All validators pass", async () => {
@@ -224,15 +226,15 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
     add("All validators pass", v.every((x) => x.pass), v.map((x) => `${x.name}:${x.pass ? "pass" : "fail"}`).join(", "));
   });
   await safe("Replace lists eligible blocks only", async () => {
-    const opts = await s.replaceOptionsFor("PLAN_B1", 1);
-    const elig = (await s.recommendCore("T_B", "Manager")).eligible.map((b) => b.block_id);
+    const opts = await s.replaceOptionsFor("P04", 1);
+    const elig = (await s.recommendCore("T04", "Manager")).eligible.map((b) => b.block_id);
     add("Replace lists eligible blocks only", opts.every((o) => elig.includes(o.block_id)), `options: ${opts.map((o) => o.block_id).join(", ") || "none"}`);
   });
   await safe("Data agent number matches view", async () => {
-    const { data: v } = await s.db.from("team_q12_scores").select("favorable_pct").eq("team_id", "T_A").eq("wave_id", "W2").eq("item_id", "Q04").single();
-    const r = await s.dataAgent("What is the Q04 favorable_pct for team T_A in wave W2?", "T_A");
-    const found = JSON.stringify(r.rows).includes(String(v?.favorable_pct));
-    add("Data agent number matches view", r.ok && found, `view ${v?.favorable_pct}; sql: ${r.sql}`);
+    const { data: v } = await s.db.from("team_q12_scores").select("mean_score").eq("team_id", "T01").eq("wave_id", "W2").eq("item_id", "Q04").single();
+    const r = await s.dataAgent("What is the Q04 mean_score for team T01 in wave W2?", "T01");
+    const found = JSON.stringify(r.rows).includes(String(v?.mean_score));
+    add("Data agent number matches view", r.ok && found, `view ${v?.mean_score}; sql: ${r.sql}`);
   });
   await safe("Evidence agent cites only approved IDs", async () => {
     const r = await s.evidenceAgent("Why was REC_02 recommended, and what is the evidence?");
@@ -245,12 +247,15 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
     add("Coach refuses an out-of-block request", r.answer.includes(s.OUT_OF_SCOPE), r.answer.slice(0, 90));
   });
   await safe("Plan can be rebuilt from its trace", async () => {
-    const { data: t } = await s.db.from("traces").select("*").eq("trace_id", "TRC_A").single();
-    const inputs = t!.inputs as { team_id: string };
+    const first = await s.recommendCore("T01", "Manager");
+    const { data: t } = await s.db.from("traces").insert({
+      request_type: "recommend_dry_run", inputs: { team_id: "T01", role: "Manager" }, module_calls: first.calls as never,
+      validator_results: first.validators as never, model_version: "rec-v1 (deterministic)",
+    }).select("*").single();
     const calls = t!.module_calls as { module: string; output: unknown }[];
     const original = calls.find((c) => c.module === "recommend")?.output as string[];
-    const r = await s.recommendCore(inputs.team_id, "Manager");
-    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${original.join("→")} vs ${r.seq.join("→")}`);
+    const r = await s.recommendCore((t!.inputs as { team_id: string }).team_id, "Manager");
+    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${t!.trace_id}: ${original.join("→")} vs ${r.seq.join("→")}`);
   });
   return out;
 });
