@@ -129,7 +129,7 @@ function TraceLabel({ agent, traceId }: { agent: string; traceId: string }) {
   );
 }
 
-export function ChatPanel({ coachMode = false, className }: { coachMode?: boolean; className?: string }) {
+export function ChatPanel({ coachMode = false, className, initial }: { coachMode?: boolean; className?: string; initial?: string }) {
   const { blockId, setBlockId, sessionId } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -167,6 +167,11 @@ export function ChatPanel({ coachMode = false, className }: { coachMode?: boolea
     setText("");
     send.mutate({ message: m, ...(force ? { force } : {}) });
   };
+  const sentInitial = useRef(false);
+  useEffect(() => {
+    if (initial && !sentInitial.current) { sentInitial.current = true; submit(initial); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
 
   const showCoach = coachMode || coach;
   return (

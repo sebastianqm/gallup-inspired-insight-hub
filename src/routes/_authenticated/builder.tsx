@@ -248,7 +248,7 @@ function Builder() {
               </Panel>
             </div>
           </div>
-          <DragOverlay>{draggingBlock ? <div className="rounded-lg border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
+          <DragOverlay>{draggingBlock ? <div className="rounded-xl border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
         </DndContext>
       )}
     </div>
@@ -273,7 +273,7 @@ function LibraryCard({ b, used, suggested, onAdd }: { b: BlockRow; used: boolean
       {...attributes}
       {...listeners}
       className={cn(
-        "flex items-start gap-2 rounded-lg border bg-card p-3 transition",
+        "flex items-start gap-2 rounded-xl border bg-card p-3 transition",
         used ? "opacity-50" : "cursor-grab hover:border-primary active:cursor-grabbing",
         suggested && "border-primary ring-1 ring-primary",
         isDragging && "opacity-30",

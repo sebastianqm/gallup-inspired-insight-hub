@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
@@ -10,11 +10,11 @@ import { ChatPanel } from "./ChatPanel";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { to: "/", label: "Manager Home", icon: Home },
+  { to: "/", label: "Home", icon: Home },
   { to: "/insights", label: "Insight Explorer", icon: BarChart3 },
   { to: "/builder", label: "Action Plan Builder", icon: Boxes },
   { to: "/coach", label: "Conversation Coach", icon: MessagesSquare },
-  { to: "/followup", label: "Follow-up and Learning", icon: LineChart },
+  { to: "/followup", label: "Follow-up", icon: LineChart },
   { to: "/tests", label: "System Checks", icon: ClipboardCheck },
 ] as const;
 
@@ -24,6 +24,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [chatOpen, setChatOpen] = useState(false);
+  const [ask, setAsk] = useState<{ q: string; n: number } | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => { setAsk({ q: (e as CustomEvent<string>).detail, n: Date.now() }); setChatOpen(true); };
+    window.addEventListener("hu:ask", h);
+    return () => window.removeEventListener("hu:ask", h);
+  }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const items = NAV;
@@ -38,9 +44,9 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-5">
         <div className="flex items-center gap-2.5 px-4 pt-4 md:px-0 md:pt-0">
-          <span className="grid size-9 place-items-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground">H</span>
+          <span className="grid size-9 place-items-center rounded-xl bg-sidebar-primary text-lg">🤗</span>
           <div>
-            <div className="text-lg font-bold leading-none text-sidebar-primary">HuddleUp</div>
+            <div className="font-display text-xl font-bold leading-none">HuddleUp</div>
             <div className="text-[11px] text-sidebar-foreground/70">AI Action Block Engine</div>
           </div>
         </div>
@@ -48,19 +54,19 @@ export function Shell({ children }: { children: ReactNode }) {
           {items.map((i) => {
             const active = i.to === "/" ? path === "/" : path.startsWith(i.to);
             return (
-              <Link key={i.to} to={i.to} className={cn("flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "hover:bg-sidebar-accent")}>
+              <Link key={i.to} to={i.to} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
                 <i.icon className="size-4" /> {i.label}
               </Link>
             );
           })}
         </nav>
-        <div className="mt-auto hidden rounded-lg bg-sidebar-accent p-3 text-xs leading-relaxed md:block">
+        <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block">
           The AI never invents an action. Every block comes from the approved library.
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-8">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
           <div className="text-sm">
             <span className="text-xs font-semibold text-muted-foreground">Your team </span>
             <span className="font-semibold">{team?.name ?? teamId}</span>
@@ -75,8 +81,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-8 sm:px-8">
-          <div className="mx-auto max-w-6xl">{children}</div>
+        <main className="flex-1 px-4 py-10 sm:px-10">
+          <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>
         </main>
         <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground sm:px-8">
           Synthetic demo data. Not Gallup data.
@@ -86,12 +92,12 @@ export function Shell({ children }: { children: ReactNode }) {
       {path !== "/coach" && (
         <>
           {chatOpen && (
-            <div className="fixed bottom-24 right-4 z-40 flex h-[560px] max-h-[75vh] w-[min(420px,calc(100vw-2rem))] flex-col rounded-xl border bg-background p-4 shadow-[var(--shadow-card)]">
+            <div className="fixed bottom-24 right-4 z-40 flex h-[560px] max-h-[75vh] w-[min(420px,calc(100vw-2rem))] flex-col rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
               <div className="mb-2 flex items-center justify-between">
-                <div className="font-semibold text-primary">HuddleUp assistant</div>
+                <div className="font-display font-bold">HuddleUp copilot</div>
                 <Button variant="ghost" size="icon" onClick={() => setChatOpen(false)} aria-label="Close chat"><X /></Button>
               </div>
-              <ChatPanel className="flex-1" />
+              <ChatPanel key={ask?.n ?? 0} className="flex-1" {...(ask ? { initial: ask.q } : {})} />
             </div>
           )}
           <Button onClick={() => setChatOpen((o) => !o)} size="lg" className="fixed bottom-6 right-6 z-40 rounded-full shadow-[var(--shadow-card)]" aria-label="Open chat">
