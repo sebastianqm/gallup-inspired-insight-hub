@@ -39,7 +39,8 @@ export const savePlan = createServerFn({ method: "POST" })
     const team = await assertPlanOwner(context, data.planId);
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
-    const r = await s.recommendCore(team, "Manager");
+    const { data: pl } = await s.db.from("plans").select("focus_item").eq("plan_id", data.planId).single();
+    const r = await s.recommendCore(team, "Manager", pl?.focus_item ?? undefined);
     const seq = data.steps.map((x) => x.block_id);
     const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges);
     const failed = checks.filter((c) => c.hard && !c.pass);
@@ -79,27 +80,27 @@ export const savePlan = createServerFn({ method: "POST" })
   });
 
 export const analyzeTeam = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ teamId: z.string() }))
-  .handler(async ({ data }) => (await srv()).analyze(data.teamId));
+  .inputValidator(z.object({ teamId: z.string(), focusItem: z.string().optional() }))
+  .handler(async ({ data }) => (await srv()).analyze(data.teamId, data.focusItem));
 
 export const getEligible = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ teamId: z.string() }))
+  .inputValidator(z.object({ teamId: z.string(), focusItem: z.string().optional() }))
   .handler(async ({ data }) => {
     const s = await srv();
-    const r = await s.recommendCore(data.teamId, "Manager");
+    const r = await s.recommendCore(data.teamId, "Manager", data.focusItem);
     return r.eligible.map((b) => b.block_id);
   });
 
 /** analyze -> eligible -> recommend -> validators. Saves the plan only if every validator passes. */
 export const recommendPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ teamId: z.string(), role, dryRun: z.boolean().optional() }))
+  .inputValidator(z.object({ teamId: z.string(), role, dryRun: z.boolean().optional(), focusItem: z.string().optional() }))
   .handler(async ({ data: input, context }) => {
     const team = await managerTeam(context);
     if (input.teamId !== team) throw new Error("You can only plan for your own team.");
     const data = { ...input, role: "Manager" as const };
     const s = await srv();
-    const r = await s.recommendCore(data.teamId, data.role);
+    const r = await s.recommendCore(data.teamId, data.role, data.focusItem);
     const ok = r.validators.every((v) => v.pass);
     let planId: string | null = null;
     if (ok && !data.dryRun && !r.analysis.refused) {
