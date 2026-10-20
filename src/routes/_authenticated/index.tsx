@@ -42,7 +42,7 @@ function ManagerHome() {
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   const rec = useMutation({
-    mutationFn: () => recommendPlan({ data: { teamId, role } }),
+    mutationFn: () => recommendPlan({ data: { teamId } }),
     onSuccess: (r) => {
       if (!r.ok) {
         const failed = r.validators.filter((v) => !v.pass).map((v) => v.name).join(", ");

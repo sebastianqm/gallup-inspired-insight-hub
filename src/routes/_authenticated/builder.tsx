@@ -1,133 +1,351 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
-import { ArrowDown, Check, RefreshCw, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { AlertTriangle, ArrowDown, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, GripVertical, Plus, RotateCcw, Save, Sparkles, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
-import { decideBlock, getReplaceOptions } from "@/lib/huddle.functions";
+import { getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
 import { blocksQ, edgesQ, plansQ } from "@/lib/queries";
+import { MAX_PLAN_BLOCKS, checkManagerSequence, isEdge } from "@/lib/engine";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Empty, PageTitle, Panel, Pill, fmt } from "@/components/hu/kit";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
   head: () => ({
     meta: [
-      { title: "Block Sequence Builder — HuddleUp" },
-      { name: "description", content: "Review, accept, replace or remove each recommended action block." },
-      { property: "og:title", content: "Block Sequence Builder — HuddleUp" },
-      { property: "og:description", content: "Accept, replace or remove approved action blocks in your plan." },
+      { title: "Action Plan Builder — HuddleUp" },
+      { name: "description", content: "Drag approved action blocks into a plan, reorder them, and schedule each step." },
+      { property: "og:title", content: "Action Plan Builder — HuddleUp" },
+      { property: "og:description", content: "Build and adjust your team's action plan from approved blocks." },
     ],
   }),
   component: Builder,
 });
 
+type Step = { uid: string; block_id: string; due_date: string; owner: string; note: string };
+type BlockRow = { block_id: string; name: string; actor: string | null; duration_minutes: number | null; q12_item: string; measurement: string | null };
+
+const addDays = (d: number) => {
+  const t = new Date();
+  t.setDate(t.getDate() + d);
+  return t.toISOString().slice(0, 10);
+};
+const uid = () => Math.random().toString(36).slice(2, 10);
+
 function Builder() {
-  const { teamId, role } = useApp();
+  const { teamId } = useApp();
   const qc = useQueryClient();
   const plans = useQuery(plansQ(teamId));
   const { data: blocks } = useQuery(blocksQ);
-  const { data: edges } = useQuery(edgesQ);
-  const [replacing, setReplacing] = useState<number | null>(null);
+  const { data: edges = [] } = useQuery(edgesQ);
+  const eligible = useQuery({ queryKey: ["eligible", teamId], queryFn: () => getEligible({ data: { teamId } }) });
   const plan = plans.data?.[0];
 
-  const decide = useMutation({
-    mutationFn: (v: { position: number; decision: "accepted" | "replaced" | "removed"; replacementId?: string }) =>
-      decideBlock({ data: { planId: plan!.plan_id, role, ...v } }),
-    onSuccess: () => {
+  const saved: Step[] = useMemo(
+    () =>
+      plan
+        ? [...plan.plan_blocks]
+            .filter((p) => p.decision !== "removed")
+            .sort((a, b) => a.position - b.position)
+            .map((p, i) => ({
+              uid: `${p.plan_id}-${p.position}`,
+              block_id: p.replaced_by_block_id ?? p.block_id,
+              due_date: p.due_date ?? addDays(7 * (i + 1)),
+              owner: p.owner ?? "",
+              note: p.note ?? "",
+            }))
+        : [],
+    [plan],
+  );
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  useEffect(() => {
+    setSteps(saved);
+    setDirty(false);
+  }, [saved]);
+
+  const update = (next: Step[]) => {
+    setSteps(next);
+    setDirty(true);
+  };
+  const byId = (id: string) => blocks?.find((b) => b.block_id === id) as BlockRow | undefined;
+  const eligIds = eligible.data ?? [];
+  const seq = steps.map((s) => s.block_id);
+  const checks = checkManagerSequence(seq, eligIds, edges);
+  const hardOk = checks.filter((c) => c.hard).every((c) => c.pass);
+  const last = seq[seq.length - 1];
+  const library = (blocks ?? []).filter((b) => eligIds.includes(b.block_id)) as BlockRow[];
+  const totalMin = steps.reduce((a, s) => a + (byId(s.block_id)?.duration_minutes ?? 0), 0);
+
+  function addBlock(id: string, at = steps.length) {
+    if (steps.length >= MAX_PLAN_BLOCKS) return toast.error(`A plan holds up to ${MAX_PLAN_BLOCKS} blocks. Remove one first.`);
+    if (seq.includes(id)) return toast.error("That block is already in the plan.");
+    const next = [...steps];
+    next.splice(at, 0, { uid: uid(), block_id: id, due_date: addDays(7 * (at + 1)), owner: "", note: "" });
+    update(next);
+  }
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  function onDragStart(e: DragStartEvent) {
+    setDragging(String(e.active.id));
+  }
+  function onDragEnd(e: DragEndEvent) {
+    setDragging(null);
+    const a = String(e.active.id);
+    const o = e.over ? String(e.over.id) : null;
+    if (!o) return;
+    if (a.startsWith("lib:")) {
+      const idx = steps.findIndex((s) => s.uid === o);
+      addBlock(a.slice(4), idx === -1 ? steps.length : idx);
+      return;
+    }
+    const from = steps.findIndex((s) => s.uid === a);
+    const to = steps.findIndex((s) => s.uid === o);
+    if (from !== -1 && to !== -1 && from !== to) update(arrayMove(steps, from, to));
+  }
+  const move = (i: number, d: -1 | 1) => update(arrayMove(steps, i, i + d));
+
+  const save = useMutation({
+    mutationFn: (accept: boolean) =>
+      savePlan({ data: { planId: plan!.plan_id, accept, steps: steps.map((s) => ({ block_id: s.block_id, due_date: s.due_date || null, owner: s.owner || null, note: s.note || null })) } }),
+    onSuccess: (_r, accept) => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
-      setReplacing(null);
-      toast.success("Decision recorded.");
+      toast.success(accept ? "Action plan accepted. Your team can start." : "Draft saved.");
     },
     onError: (e) => toast.error(e.message),
   });
-  const options = useQuery({
-    queryKey: ["replace", plan?.plan_id, replacing],
-    queryFn: () => getReplaceOptions({ data: { planId: plan!.plan_id, position: replacing! } }),
-    enabled: replacing !== null && !!plan,
+  const recommend = useMutation({
+    mutationFn: () => recommendPlan({ data: { teamId } }),
+    onSuccess: (r) => {
+      if (!r.ok) return toast.error(r.refused ? "Not enough responses to recommend a plan." : "The recommendation did not pass its checks.");
+      qc.invalidateQueries({ queryKey: ["plans", teamId] });
+      toast.success("Recommended plan ready. Adjust it as you like.");
+    },
+    onError: (e) => toast.error(e.message),
   });
 
-  const seq = plan ? [...plan.plan_blocks].sort((a, b) => a.position - b.position) : [];
-  const live = seq.filter((p) => p.decision !== "removed");
+  const draggingBlock = dragging ? byId(dragging.startsWith("lib:") ? dragging.slice(4) : steps.find((s) => s.uid === dragging)?.block_id ?? "") : undefined;
 
   return (
     <div>
-      <PageTitle title="Block Sequence Builder" sub="Blocks come only from the approved library and follow the Action Graph. Every decision is logged." />
-      {!plan && <Empty>No plan for this team yet. Go to Manager Home and choose “Get recommended plan”.</Empty>}
-      {plan && (
-        <div className="mx-auto max-w-2xl">
-          <div className="mb-4 flex items-center justify-between text-sm">
-            <span className="font-mono text-muted-foreground">Plan {plan.plan_id} · {plan.recommender_version}</span>
-            <Pill tone="navy">{plan.status.replace("_", " ")}</Pill>
+      <PageTitle
+        title="Action Plan Builder"
+        sub="Drag approved blocks into your plan, reorder them, and schedule each step. HuddleUp checks every change against the Action Graph."
+        right={
+          plan && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!dirty}><RotateCcw /> Undo changes</Button>
+              <Button variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>
+              <Button size="sm" onClick={() => save.mutate(true)} disabled={!hardOk || save.isPending}><Check /> Accept plan</Button>
+            </div>
+          )
+        }
+      />
+
+      {plans.isLoading ? (
+        <div className="h-40 animate-pulse rounded-xl bg-muted" />
+      ) : !plan ? (
+        <Panel tint className="text-center">
+          <Sparkles className="mx-auto size-8 text-primary" />
+          <h2 className="mt-2 text-lg font-bold">Start your action plan</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">HuddleUp suggests a starting sequence from your team's focus area. You can then drag, reorder and schedule every step.</p>
+          <Button className="mt-4" onClick={() => recommend.mutate()} disabled={recommend.isPending}><Sparkles /> Get recommended plan</Button>
+        </Panel>
+      ) : (
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+          <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+            {/* Library */}
+            <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved blocks for your team</div>
+              {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
+              {library.map((b) => (
+                <LibraryCard key={b.block_id} b={b} used={seq.includes(b.block_id)} suggested={!!last && isEdge(edges, last, b.block_id) && !seq.includes(b.block_id)} onAdd={() => addBlock(b.block_id)} />
+              ))}
+              {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
+              <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
+            </aside>
+
+            {/* Plan canvas */}
+            <div>
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+                <span className="font-mono text-muted-foreground">Plan {plan.plan_id}</span>
+                <Pill tone="navy">{plan.status.replace("_", " ")}</Pill>
+                {dirty && <Pill tone="warn">unsaved changes</Pill>}
+                <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{MAX_PLAN_BLOCKS} blocks</span>
+              </div>
+
+              <PlanDrop empty={steps.length === 0}>
+                <SortableContext items={steps.map((s) => s.uid)} strategy={verticalListSortingStrategy}>
+                  {steps.map((s, i) => {
+                    const b = byId(s.block_id);
+                    const next = steps[i + 1];
+                    const linked = next ? isEdge(edges, s.block_id, next.block_id) : true;
+                    return (
+                      <Fragment key={s.uid}>
+                        <StepCard
+                          step={s}
+                          index={i}
+                          b={b}
+                          eligible={eligIds.includes(s.block_id)}
+                          open={open === s.uid}
+                          onToggle={() => setOpen(open === s.uid ? null : s.uid)}
+                          onChange={(p) => update(steps.map((x) => (x.uid === s.uid ? { ...x, ...p } : x)))}
+                          onRemove={() => update(steps.filter((x) => x.uid !== s.uid))}
+                          onUp={i > 0 ? () => move(i, -1) : undefined}
+                          onDown={i < steps.length - 1 ? () => move(i, 1) : undefined}
+                        />
+                        {next && (
+                          <div className={cn("flex items-center justify-center gap-2 py-1.5 text-xs", linked ? "text-primary" : "text-destructive")}>
+                            <ArrowDown className="size-4" />
+                            {linked ? "Linked on the Action Graph" : "These two steps are not linked — reorder or swap a block"}
+                          </div>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </SortableContext>
+              </PlanDrop>
+
+              <Panel className="mt-5">
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan checks</div>
+                <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+                  {checks.map((c) => (
+                    <li key={c.name} className="flex items-start gap-2">
+                      {c.pass ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", c.hard ? "text-destructive" : "text-warning")} />}
+                      <span>{c.detail}{!c.pass && !c.hard && <span className="text-muted-foreground"> (recommended)</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            </div>
           </div>
-          {seq.map((pb, i) => {
-            const id = pb.replaced_by_block_id ?? pb.block_id;
-            const b = blocks?.find((x) => x.block_id === id);
-            const nextLive = live[live.indexOf(pb) + 1];
-            const nextId = nextLive ? nextLive.replaced_by_block_id ?? nextLive.block_id : null;
-            const linked = nextId && edges?.some((e) => e.from_block_id === id && e.to_block_id === nextId);
-            const removed = pb.decision === "removed";
-            return (
-              <Fragment key={pb.position}>
-                <Panel tint className={removed ? "opacity-50" : ""}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{pb.position}</span>
-                        <span className="font-mono text-sm font-semibold text-primary">{id}</span>
-                        <Pill tone={removed ? "bad" : pb.decision === "pending" ? "soft" : "navy"}>{pb.decision}</Pill>
-                      </div>
-                      <Link to="/blocks/$blockId" params={{ blockId: id }} className="mt-2 block text-lg font-bold hover:underline">{b?.name}</Link>
-                      {pb.replaced_by_block_id && <div className="text-xs text-muted-foreground">Replaced {pb.block_id}</div>}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xs text-muted-foreground">score_final</div>
-                      <div className="text-2xl font-extrabold tabular-nums text-primary">{fmt(pb.score_final, 3)}</div>
-                    </div>
-                  </div>
-                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-                    <div><dt className="text-xs text-muted-foreground">Actor</dt><dd className="font-medium">{b?.actor}</dd></div>
-                    <div><dt className="text-xs text-muted-foreground">Duration</dt><dd className="font-medium">{b?.duration_minutes} min</dd></div>
-                    <div className="col-span-2"><dt className="text-xs text-muted-foreground">Measurement</dt><dd className="font-medium">{b?.measurement}</dd></div>
-                    <div className="col-span-2 sm:col-span-4"><dt className="text-xs text-muted-foreground">Sources</dt><dd className="font-mono text-xs">{b?.evidence_source_ids.length ? b.evidence_source_ids.join(", ") : "None cited"}</dd></div>
-                  </dl>
-                  {role === "Manager" && !removed && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <Button size="sm" onClick={() => decide.mutate({ position: pb.position, decision: "accepted" })} disabled={decide.isPending || pb.decision === "accepted"}><Check /> Accept</Button>
-                      <Button size="sm" variant="outline" onClick={() => setReplacing(pb.position)} disabled={decide.isPending}><RefreshCw /> Replace</Button>
-                      <Button size="sm" variant="ghost" onClick={() => decide.mutate({ position: pb.position, decision: "removed" })} disabled={decide.isPending}><Trash2 /> Remove</Button>
-                    </div>
-                  )}
-                </Panel>
-                {i < seq.length - 1 && (
-                  <div className="flex flex-col items-center py-2 text-xs text-muted-foreground">
-                    <ArrowDown className={linked ? "text-primary" : "text-muted-foreground"} />
-                    {!removed && nextId && !linked && <span>Not linked on the Action Graph</span>}
-                  </div>
-                )}
-              </Fragment>
-            );
-          })}
+          <DragOverlay>{draggingBlock ? <div className="rounded-lg border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
+        </DndContext>
+      )}
+    </div>
+  );
+}
+
+function PlanDrop({ children, empty }: { children: ReactNode; empty: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: "plan" });
+  return (
+    <div ref={setNodeRef} className={cn("min-h-40 rounded-xl border-2 border-dashed p-3 transition", isOver ? "border-primary bg-secondary" : "border-border")}>
+      {empty && <div className="grid h-36 place-items-center text-sm text-muted-foreground">Drop blocks here to build your plan</div>}
+      {children}
+    </div>
+  );
+}
+
+function LibraryCard({ b, used, suggested, onAdd }: { b: BlockRow; used: boolean; suggested: boolean; onAdd: () => void }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `lib:${b.block_id}`, disabled: used });
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className={cn(
+        "flex items-start gap-2 rounded-lg border bg-card p-3 transition",
+        used ? "opacity-50" : "cursor-grab hover:border-primary active:cursor-grabbing",
+        suggested && "border-primary ring-1 ring-primary",
+        isDragging && "opacity-30",
+      )}
+    >
+      <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
+          {suggested && <Pill tone="ok">Fits next</Pill>}
+          {used && <Pill>in plan</Pill>}
+        </div>
+        <div className="text-sm font-semibold leading-snug">{b.name}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{b.actor} · {b.duration_minutes} min</div>
+      </div>
+      {!used && (
+        <Button size="icon" variant="ghost" className="size-7" onPointerDown={(e) => e.stopPropagation()} onClick={onAdd} aria-label={`Add ${b.name}`}>
+          <Plus />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function StepCard(props: {
+  step: Step;
+  index: number;
+  b: BlockRow | undefined;
+  eligible: boolean;
+  open: boolean;
+  onToggle: () => void;
+  onChange: (p: Partial<Step>) => void;
+  onRemove: () => void;
+  onUp?: (() => void) | undefined;
+  onDown?: (() => void) | undefined;
+}) {
+  const { step, index, b, eligible, open, onToggle, onChange, onRemove, onUp, onDown } = props;
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.uid });
+  return (
+    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("rounded-xl border bg-card shadow-[var(--shadow-card)]", isDragging && "z-10 opacity-60", !eligible && "border-destructive")}>
+      <div className="flex items-center gap-3 p-4">
+        <button {...attributes} {...listeners} className="cursor-grab touch-none text-muted-foreground hover:text-primary active:cursor-grabbing" aria-label="Drag to reorder">
+          <GripVertical />
+        </button>
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{index + 1}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs font-semibold text-primary">{step.block_id}</span>
+            {!eligible && <Pill tone="bad">not eligible</Pill>}
+          </div>
+          <Link to="/blocks/$blockId" params={{ blockId: step.block_id }} className="block truncate font-bold hover:underline">{b?.name ?? step.block_id}</Link>
+          <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1"><CalendarDays className="size-3" /> {step.due_date || "no date"}</span>
+            <span className="flex items-center gap-1"><User className="size-3" /> {step.owner || b?.actor}</span>
+            <span className="flex items-center gap-1"><Clock className="size-3" /> {b?.duration_minutes} min</span>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center">
+          <Button size="icon" variant="ghost" className="size-8" onClick={onUp} disabled={!onUp} aria-label="Move up"><ChevronUp /></Button>
+          <Button size="icon" variant="ghost" className="size-8" onClick={onDown} disabled={!onDown} aria-label="Move down"><ChevronDown /></Button>
+          <Button size="sm" variant="ghost" onClick={onToggle}>{open ? "Done" : "Adjust"}</Button>
+          <Button size="icon" variant="ghost" className="size-8 text-destructive" onClick={onRemove} aria-label="Remove step"><Trash2 /></Button>
+        </div>
+      </div>
+      {open && (
+        <div className="grid gap-3 border-t p-4 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-muted-foreground">
+            Due date
+            <Input type="date" className="mt-1" value={step.due_date} onChange={(e) => onChange({ due_date: e.target.value })} />
+          </label>
+          <label className="text-xs font-semibold text-muted-foreground">
+            Owner
+            <Input className="mt-1" placeholder={b?.actor ?? "Who leads this step"} value={step.owner} maxLength={80} onChange={(e) => onChange({ owner: e.target.value })} />
+          </label>
+          <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
+            Notes for this step
+            <Textarea className="mt-1" rows={2} maxLength={500} placeholder="e.g. Run it in the Monday stand-up" value={step.note} onChange={(e) => onChange({ note: e.target.value })} />
+          </label>
+          {b?.measurement && <div className="text-xs text-muted-foreground sm:col-span-2">How it's measured: {b.measurement}</div>}
         </div>
       )}
-      <Dialog open={replacing !== null} onOpenChange={(o) => !o && setReplacing(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Replace block</DialogTitle>
-            <DialogDescription>Only active, eligible blocks that stay valid on the Action Graph are listed.</DialogDescription>
-          </DialogHeader>
-          {options.isLoading && <div className="h-16 animate-pulse rounded bg-muted" />}
-          {options.data?.length === 0 && <Empty>No eligible replacement for this position.</Empty>}
-          <div className="space-y-2">
-            {options.data?.map((o) => (
-              <button key={o.block_id} onClick={() => decide.mutate({ position: replacing!, decision: "replaced", replacementId: o.block_id })} className="flex w-full items-center justify-between rounded-lg border bg-card px-3 py-2 text-left hover:bg-secondary">
-                <span><span className="font-mono text-sm font-semibold text-primary">{o.block_id}</span> {o.name}</span>
-                <RefreshCw className="size-4 text-muted-foreground" />
-              </button>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
