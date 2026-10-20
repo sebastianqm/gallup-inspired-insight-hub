@@ -1,0 +1,114 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Send } from "lucide-react";
+import { toast } from "sonner";
+import { useApp } from "@/lib/app-state";
+import { getBlockEffects, logEvent } from "@/lib/huddle.functions";
+import { blocksQ, plansQ } from "@/lib/queries";
+import { Button } from "@/components/ui/button";
+import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
+
+export const Route = createFileRoute("/followup")({
+  head: () => ({
+    meta: [
+      { title: "Follow-up and Learning — HuddleUp" },
+      { name: "description", content: "Track plan outcomes and which blocks are associated with better results." },
+      { property: "og:title", content: "Follow-up and Learning — HuddleUp" },
+      { property: "og:description", content: "Plan outcomes and block associations." },
+    ],
+  }),
+  component: FollowUp,
+});
+
+function FollowUp() {
+  const { teamId, role } = useApp();
+  const qc = useQueryClient();
+  const plans = useQuery({ ...plansQ(teamId), enabled: role !== "HR Leader" });
+  const { data: blocks } = useQuery(blocksQ);
+  const effects = useQuery({ queryKey: ["effects"], queryFn: () => getBlockEffects() });
+  const ev = useMutation({
+    mutationFn: (v: { planId: string; blockId: string; type: "completed" | "followup_sent" }) => logEvent({ data: { ...v, role } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["plans", teamId] });
+      qc.invalidateQueries({ queryKey: ["effects"] });
+      toast.success("Event recorded.");
+    },
+  });
+  const name = (id: string) => blocks?.find((b) => b.block_id === id)?.name ?? id;
+
+  return (
+    <div>
+      <PageTitle title="Follow-up and Learning" sub="Results are associations from synthetic data. They do not show that a block caused a change." />
+      {role !== "HR Leader" && (
+        <div className="space-y-5">
+          {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
+          {plans.data?.map((p) => {
+            const o = p.outcomes[0];
+            const live = p.plan_blocks.filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position);
+            return (
+              <Panel key={p.plan_id} tint>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-sm font-semibold text-primary">Plan {p.plan_id}</span>
+                  <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
+                </div>
+                {o ? (
+                  <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
+                    <Stat label="Baseline" value={`${fmt(o.baseline)}%`} />
+                    <Stat label="Follow-up" value={`${fmt(o.followup)}%`} />
+                    <Stat label="Delta" value={signed(o.delta)} tone={Number(o.delta) > 0 ? "up" : "flat"} />
+                    <Stat label="Window" value={`${o.window_days} d`} />
+                    <div><Label>Comparable</Label><div className="mt-2"><Pill tone={o.comparable_flag ? "ok" : "warn"}>{o.comparable_flag ? "Yes" : "No"}</Pill></div></div>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-muted-foreground">No follow-up result yet. Metric: {o === undefined ? "pending pulse" : ""}</p>
+                )}
+                <div className="mt-5 space-y-2">
+                  {live.map((pb) => {
+                    const id = pb.replaced_by_block_id ?? pb.block_id;
+                    const done = p.events.some((e) => e.block_id === id && e.event_type === "completed");
+                    const sent = p.events.some((e) => e.block_id === id && e.event_type === "followup_sent");
+                    return (
+                      <div key={pb.position} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2">
+                        <span className="font-mono text-xs font-semibold text-primary">{id}</span>
+                        <span className="flex-1 text-sm">{name(id)}</span>
+                        {done ? <Pill tone="ok">completed</Pill> : (
+                          role === "Manager" && <Button size="sm" variant="outline" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "completed" })}><CheckCircle2 /> Mark block completed</Button>
+                        )}
+                        {id.startsWith("FUP") && (sent ? <Pill>pulse sent</Pill> : role === "Manager" && (
+                          <Button size="sm" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "followup_sent" })}><Send /> Send follow-up pulse</Button>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </Panel>
+            );
+          })}
+        </div>
+      )}
+      <Panel className="mt-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label>Block associations</Label>
+          <Pill tone="warn">Illustrative only. Not enough cycles for a reliable estimate.</Pill>
+        </div>
+        <table className="mt-3 w-full text-sm">
+          <thead>
+            <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+              <th className="py-2">Block</th><th className="text-right">Cycles</th><th className="text-right">Mean delta associated with completion</th><th className="text-right">Reportable</th>
+            </tr>
+          </thead>
+          <tbody>
+            {effects.data?.map((e) => (
+              <tr key={e.block_id} className="border-b last:border-0">
+                <td className="py-2"><span className="font-mono font-semibold">{e.block_id}</span> {name(e.block_id)}</td>
+                <td className="text-right tabular-nums">{e.cycles}</td>
+                <td className="text-right tabular-nums">{signed(e.mean_delta)} pts</td>
+                <td className="text-right">{e.reportable ? <Pill tone="ok">yes</Pill> : <Pill>no (&lt;10 cycles)</Pill>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
+  );
+}

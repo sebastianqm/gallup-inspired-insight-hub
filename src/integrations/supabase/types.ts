@@ -1,0 +1,755 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.18"
+  }
+  public: {
+    Tables: {
+      block_edges: {
+        Row: {
+          from_block_id: string
+          to_block_id: string
+        }
+        Insert: {
+          from_block_id: string
+          to_block_id: string
+        }
+        Update: {
+          from_block_id?: string
+          to_block_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "block_edges_from_block_id_fkey"
+            columns: ["from_block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "block_edges_to_block_id_fkey"
+            columns: ["to_block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+        ]
+      }
+      blocks: {
+        Row: {
+          actor: string | null
+          block_id: string
+          cadence: string | null
+          duration_minutes: number | null
+          eligibility_rules: Json
+          engagement_need: string | null
+          evidence_source_ids: string[]
+          exclusion_rules: Json
+          instructions: string | null
+          measurement: string | null
+          name: string
+          objective: string | null
+          q12_item: string
+          risk_notes: string | null
+          status: string
+          version: number
+        }
+        Insert: {
+          actor?: string | null
+          block_id: string
+          cadence?: string | null
+          duration_minutes?: number | null
+          eligibility_rules?: Json
+          engagement_need?: string | null
+          evidence_source_ids?: string[]
+          exclusion_rules?: Json
+          instructions?: string | null
+          measurement?: string | null
+          name: string
+          objective?: string | null
+          q12_item: string
+          risk_notes?: string | null
+          status?: string
+          version?: number
+        }
+        Update: {
+          actor?: string | null
+          block_id?: string
+          cadence?: string | null
+          duration_minutes?: number | null
+          eligibility_rules?: Json
+          engagement_need?: string | null
+          evidence_source_ids?: string[]
+          exclusion_rules?: Json
+          instructions?: string | null
+          measurement?: string | null
+          name?: string
+          objective?: string | null
+          q12_item?: string
+          risk_notes?: string | null
+          status?: string
+          version?: number
+        }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: {
+          agent: string | null
+          content: string
+          created_at: string
+          id: number
+          role: string
+          session_id: string
+          team_id: string | null
+          trace_id: string | null
+        }
+        Insert: {
+          agent?: string | null
+          content: string
+          created_at?: string
+          id?: number
+          role: string
+          session_id: string
+          team_id?: string | null
+          trace_id?: string | null
+        }
+        Update: {
+          agent?: string | null
+          content?: string
+          created_at?: string
+          id?: number
+          role?: string
+          session_id?: string
+          team_id?: string | null
+          trace_id?: string | null
+        }
+        Relationships: []
+      }
+      employees: {
+        Row: {
+          employee_id: string
+          role_level: string
+          team_id: string
+          tenure_band: string
+        }
+        Insert: {
+          employee_id: string
+          role_level: string
+          team_id: string
+          tenure_band: string
+        }
+        Update: {
+          employee_id?: string
+          role_level?: string
+          team_id?: string
+          tenure_band?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employees_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
+      events: {
+        Row: {
+          actor_role: string
+          block_id: string | null
+          created_at: string
+          event_id: number
+          event_type: string
+          plan_id: string
+        }
+        Insert: {
+          actor_role: string
+          block_id?: string | null
+          created_at?: string
+          event_id?: number
+          event_type: string
+          plan_id: string
+        }
+        Update: {
+          actor_role?: string
+          block_id?: string | null
+          created_at?: string
+          event_id?: number
+          event_type?: string
+          plan_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "events_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "events_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+        ]
+      }
+      outcomes: {
+        Row: {
+          baseline: number | null
+          comparable_flag: boolean
+          delta: number | null
+          followup: number | null
+          metric_id: string
+          outcome_id: number
+          plan_id: string
+          window_days: number | null
+        }
+        Insert: {
+          baseline?: number | null
+          comparable_flag?: boolean
+          delta?: number | null
+          followup?: number | null
+          metric_id: string
+          outcome_id?: number
+          plan_id: string
+          window_days?: number | null
+        }
+        Update: {
+          baseline?: number | null
+          comparable_flag?: boolean
+          delta?: number | null
+          followup?: number | null
+          metric_id?: string
+          outcome_id?: number
+          plan_id?: string
+          window_days?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "outcomes_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+        ]
+      }
+      plan_blocks: {
+        Row: {
+          block_id: string
+          decision: string
+          plan_id: string
+          position: number
+          replaced_by_block_id: string | null
+          score_effort: number | null
+          score_evidence: number | null
+          score_final: number | null
+          score_learned: number | null
+          score_relevance: number | null
+        }
+        Insert: {
+          block_id: string
+          decision?: string
+          plan_id: string
+          position: number
+          replaced_by_block_id?: string | null
+          score_effort?: number | null
+          score_evidence?: number | null
+          score_final?: number | null
+          score_learned?: number | null
+          score_relevance?: number | null
+        }
+        Update: {
+          block_id?: string
+          decision?: string
+          plan_id?: string
+          position?: number
+          replaced_by_block_id?: string | null
+          score_effort?: number | null
+          score_evidence?: number | null
+          score_final?: number | null
+          score_learned?: number | null
+          score_relevance?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_blocks_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "plan_blocks_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+          {
+            foreignKeyName: "plan_blocks_replaced_by_block_id_fkey"
+            columns: ["replaced_by_block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+        ]
+      }
+      plans: {
+        Row: {
+          created_at: string
+          plan_id: string
+          recommender_version: string
+          signal_id: string | null
+          status: string
+          team_id: string
+        }
+        Insert: {
+          created_at?: string
+          plan_id?: string
+          recommender_version?: string
+          signal_id?: string | null
+          status?: string
+          team_id: string
+        }
+        Update: {
+          created_at?: string
+          plan_id?: string
+          recommender_version?: string
+          signal_id?: string | null
+          status?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plans_signal_id_fkey"
+            columns: ["signal_id"]
+            isOneToOne: false
+            referencedRelation: "signals"
+            referencedColumns: ["signal_id"]
+          },
+          {
+            foreignKeyName: "plans_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
+      q12_items: {
+        Row: {
+          item_id: string
+          level: string
+          short_label: string
+        }
+        Insert: {
+          item_id: string
+          level: string
+          short_label: string
+        }
+        Update: {
+          item_id?: string
+          level?: string
+          short_label?: string
+        }
+        Relationships: []
+      }
+      signals: {
+        Row: {
+          baseline_value: number | null
+          computed_at: string
+          confidence: string | null
+          current_value: number | null
+          delta: number | null
+          metric_id: string
+          segment_definition: string | null
+          signal_id: string
+          team_id: string
+        }
+        Insert: {
+          baseline_value?: number | null
+          computed_at?: string
+          confidence?: string | null
+          current_value?: number | null
+          delta?: number | null
+          metric_id: string
+          segment_definition?: string | null
+          signal_id?: string
+          team_id: string
+        }
+        Update: {
+          baseline_value?: number | null
+          computed_at?: string
+          confidence?: string | null
+          current_value?: number | null
+          delta?: number | null
+          metric_id?: string
+          segment_definition?: string | null
+          signal_id?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signals_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
+      sources: {
+        Row: {
+          citation: string
+          read_in_full: boolean
+          source_id: string
+          summary: string | null
+          url: string | null
+        }
+        Insert: {
+          citation: string
+          read_in_full?: boolean
+          source_id: string
+          summary?: string | null
+          url?: string | null
+        }
+        Update: {
+          citation?: string
+          read_in_full?: boolean
+          source_id?: string
+          summary?: string | null
+          url?: string | null
+        }
+        Relationships: []
+      }
+      survey_responses: {
+        Row: {
+          employee_id: string
+          q01: number
+          q02: number
+          q03: number
+          q04: number
+          q05: number
+          q06: number
+          q07: number
+          q08: number
+          q09: number
+          q10: number
+          q11: number
+          q12: number
+          response_id: number
+          team_id: string
+          wave_id: string
+        }
+        Insert: {
+          employee_id: string
+          q01: number
+          q02: number
+          q03: number
+          q04: number
+          q05: number
+          q06: number
+          q07: number
+          q08: number
+          q09: number
+          q10: number
+          q11: number
+          q12: number
+          response_id?: number
+          team_id: string
+          wave_id: string
+        }
+        Update: {
+          employee_id?: string
+          q01?: number
+          q02?: number
+          q03?: number
+          q04?: number
+          q05?: number
+          q06?: number
+          q07?: number
+          q08?: number
+          q09?: number
+          q10?: number
+          q11?: number
+          q12?: number
+          response_id?: number
+          team_id?: string
+          wave_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_responses_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+          {
+            foreignKeyName: "survey_responses_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "survey_responses_wave_id_fkey"
+            columns: ["wave_id"]
+            isOneToOne: false
+            referencedRelation: "survey_waves"
+            referencedColumns: ["wave_id"]
+          },
+        ]
+      }
+      survey_waves: {
+        Row: {
+          wave_date: string
+          wave_id: string
+          wave_type: string
+        }
+        Insert: {
+          wave_date: string
+          wave_id: string
+          wave_type: string
+        }
+        Update: {
+          wave_date?: string
+          wave_id?: string
+          wave_type?: string
+        }
+        Relationships: []
+      }
+      teams: {
+        Row: {
+          function: string
+          headcount: number
+          manager_name: string
+          name: string
+          team_id: string
+        }
+        Insert: {
+          function: string
+          headcount: number
+          manager_name: string
+          name: string
+          team_id: string
+        }
+        Update: {
+          function?: string
+          headcount?: number
+          manager_name?: string
+          name?: string
+          team_id?: string
+        }
+        Relationships: []
+      }
+      traces: {
+        Row: {
+          created_at: string
+          inputs: Json
+          model_version: string | null
+          module_calls: Json
+          plan_id: string | null
+          request_type: string
+          trace_id: string
+          validator_results: Json
+        }
+        Insert: {
+          created_at?: string
+          inputs?: Json
+          model_version?: string | null
+          module_calls?: Json
+          plan_id?: string | null
+          request_type: string
+          trace_id?: string
+          validator_results?: Json
+        }
+        Update: {
+          created_at?: string
+          inputs?: Json
+          model_version?: string | null
+          module_calls?: Json
+          plan_id?: string | null
+          request_type?: string
+          trace_id?: string
+          validator_results?: Json
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      team_q12_scores: {
+        Row: {
+          favorable_pct: number | null
+          item_id: string | null
+          mean_score: number | null
+          respondents: number | null
+          suppressed: boolean | null
+          team_id: string | null
+          wave_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_responses_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "survey_responses_wave_id_fkey"
+            columns: ["wave_id"]
+            isOneToOne: false
+            referencedRelation: "survey_waves"
+            referencedColumns: ["wave_id"]
+          },
+        ]
+      }
+    }
+    Functions: {
+      run_readonly_query: { Args: { sql: string }; Returns: Json }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

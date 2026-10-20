@@ -1,0 +1,140 @@
+// Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
+
+export type Rules = { focus_item?: string; min_respondents?: number; team_size_below?: number };
+export type Block = {
+  block_id: string;
+  name: string;
+  q12_item: string;
+  duration_minutes: number | null;
+  evidence_source_ids: string[];
+  eligibility_rules: Rules;
+  exclusion_rules: Rules;
+  status: string;
+  actor?: string | null;
+  measurement?: string | null;
+};
+export type Edge = { from_block_id: string; to_block_id: string };
+export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean };
+export type Scored = {
+  block_id: string;
+  score_relevance: number;
+  score_evidence: number;
+  score_effort: number;
+  score_learned: number;
+  score_final: number;
+};
+export type ValidatorResult = { name: string; pass: boolean; detail?: string };
+
+export const WEIGHTS = { relevance: 0.4, evidence: 0.3, effort: 0.2, learned: 0.1 } as const;
+export const VALIDATOR_ORDER = ["schema", "access", "eligibility", "graph", "evidence", "claim", "privacy"] as const;
+export const MIN_RESPONDENTS = 5;
+export const REPORTABLE_CYCLES = 10;
+
+const onGraph = (id: string, edges: Edge[]) => edges.some((e) => e.from_block_id === id || e.to_block_id === id);
+
+export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext): Block[] {
+  return blocks.filter((b) => {
+    if (b.status !== "active") return false;
+    if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
+    const el = b.eligibility_rules ?? {};
+    if (typeof el.focus_item === "string" && el.focus_item !== ctx.focusItem) return false;
+    if (typeof el.min_respondents === "number" && ctx.respondents < el.min_respondents) return false;
+    const ex = b.exclusion_rules ?? {};
+    if (typeof ex.team_size_below === "number" && ctx.headcount < ex.team_size_below) return false;
+    return onGraph(b.block_id, edges);
+  });
+}
+
+export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], learned = 0): Scored {
+  const r = b.q12_item === focusItem ? 1 : 0;
+  const ids = b.evidence_source_ids ?? [];
+  const e = ids.length ? ids.filter((i) => sourceIds.includes(i)).length / ids.length : 0;
+  const f = Math.max(0, 1 - (b.duration_minutes ?? 60) / 60);
+  const final = WEIGHTS.relevance * r + WEIGHTS.evidence * e + WEIGHTS.effort * f + WEIGHTS.learned * learned;
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    block_id: b.block_id,
+    score_relevance: round(r),
+    score_evidence: round(e),
+    score_effort: round(f),
+    score_learned: round(learned),
+    score_final: round(final),
+  };
+}
+
+/** Build a 1 to 3 block sequence that follows the Action Graph and ends with FUP_01 when possible. */
+export function buildSequence(scored: Scored[], edges: Edge[]): string[] {
+  const ids = new Set(scored.map((s) => s.block_id));
+  const byScore = [...scored].sort((a, b) => b.score_final - a.score_final || a.block_id.localeCompare(b.block_id));
+  const start = byScore.find((s) => s.score_relevance === 1) ?? byScore[0];
+  if (!start) return [];
+  const seq = [start.block_id];
+  while (seq.length < 3) {
+    const last = seq[seq.length - 1]!;
+    if (last === "FUP_01") break;
+    const next = edges.filter((e) => e.from_block_id === last && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id);
+    if (!next.length) break;
+    if (next.includes("FUP_01")) {
+      seq.push("FUP_01");
+      break;
+    }
+    const best = byScore.find((s) => next.includes(s.block_id))!;
+    seq.push(best.block_id);
+  }
+  return seq;
+}
+
+export function isEdge(edges: Edge[], a: string, b: string) {
+  return edges.some((e) => e.from_block_id === a && e.to_block_id === b);
+}
+
+/** Active, eligible blocks that keep the sequence valid on the graph at this position. */
+export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[]): Block[] {
+  const prev = seq[position - 1];
+  const next = seq[position + 1];
+  return eligible.filter(
+    (b) =>
+      b.block_id !== seq[position] &&
+      !seq.includes(b.block_id) &&
+      (!prev || isEdge(edges, prev, b.block_id)) &&
+      (!next || isEdge(edges, b.block_id, next)),
+  );
+}
+
+const CAUSAL = /\b(causes?|caused|causing|guarantees?|proves?)\b/i;
+
+export function runValidators(input: {
+  seq: string[];
+  role: string;
+  blocks: Block[];
+  eligible: Block[];
+  edges: Edge[];
+  sourceIds: string[];
+  rationale: string;
+  ctx: TeamContext;
+}): ValidatorResult[] {
+  const { seq, role, blocks, eligible, edges, sourceIds, rationale, ctx } = input;
+  const known = new Set(blocks.map((b) => b.block_id));
+  const elig = new Set(eligible.map((b) => b.block_id));
+  const res: ValidatorResult[] = [];
+  res.push({ name: "schema", pass: seq.length >= 1 && seq.length <= 3 && seq.every((s) => known.has(s)), detail: `${seq.length} blocks` });
+  res.push({ name: "access", pass: role === "Manager", detail: `role ${role}` });
+  res.push({ name: "eligibility", pass: seq.every((s) => elig.has(s)) });
+  res.push({ name: "graph", pass: seq.every((s, i) => i === 0 || isEdge(edges, seq[i - 1]!, s)) });
+  const cited = seq.flatMap((s) => blocks.find((b) => b.block_id === s)?.evidence_source_ids ?? []);
+  res.push({ name: "evidence", pass: cited.every((c) => sourceIds.includes(c)), detail: cited.join(", ") || "no citations" });
+  res.push({ name: "claim", pass: !CAUSAL.test(rationale), detail: "no causal wording" });
+  res.push({ name: "privacy", pass: !ctx.suppressed && ctx.respondents >= MIN_RESPONDENTS, detail: `${ctx.respondents} respondents` });
+  return res;
+}
+
+export function blockEffects(rows: { block_id: string; delta: number }[]) {
+  const map = new Map<string, number[]>();
+  for (const r of rows) map.set(r.block_id, [...(map.get(r.block_id) ?? []), r.delta]);
+  return [...map.entries()].map(([block_id, ds]) => ({
+    block_id,
+    cycles: ds.length,
+    mean_delta: Math.round((ds.reduce((a, b) => a + b, 0) / ds.length) * 10) / 10,
+    reportable: ds.length >= REPORTABLE_CYCLES,
+  }));
+}
