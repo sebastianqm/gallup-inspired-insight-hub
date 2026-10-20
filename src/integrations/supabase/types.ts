@@ -308,6 +308,9 @@ export type Database = {
         Row: {
           block_id: string
           decision: string
+          due_date: string | null
+          note: string | null
+          owner: string | null
           plan_id: string
           position: number
           replaced_by_block_id: string | null
@@ -320,6 +323,9 @@ export type Database = {
         Insert: {
           block_id: string
           decision?: string
+          due_date?: string | null
+          note?: string | null
+          owner?: string | null
           plan_id: string
           position: number
           replaced_by_block_id?: string | null
@@ -332,6 +338,9 @@ export type Database = {
         Update: {
           block_id?: string
           decision?: string
+          due_date?: string | null
+          note?: string | null
+          owner?: string | null
           plan_id?: string
           position?: number
           replaced_by_block_id?: string | null
@@ -369,6 +378,7 @@ export type Database = {
         Row: {
           block_sequence: string | null
           created_at: string
+          created_by: string | null
           decided_by: string | null
           decision: string | null
           focus_item: string | null
@@ -381,6 +391,7 @@ export type Database = {
         Insert: {
           block_sequence?: string | null
           created_at?: string
+          created_by?: string | null
           decided_by?: string | null
           decision?: string | null
           focus_item?: string | null
@@ -393,6 +404,7 @@ export type Database = {
         Update: {
           block_sequence?: string | null
           created_at?: string
+          created_by?: string | null
           decided_by?: string | null
           decision?: string | null
           focus_item?: string | null
@@ -412,6 +424,35 @@ export type Database = {
           },
           {
             foreignKeyName: "plans_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          full_name: string | null
+          id: string
+          team_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          full_name?: string | null
+          id: string
+          team_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_team_id_fkey"
             columns: ["team_id"]
             isOneToOne: false
             referencedRelation: "teams"
@@ -739,6 +780,24 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       team_q12_scores: {
@@ -777,10 +836,17 @@ export type Database = {
       }
     }
     Functions: {
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       run_readonly_query: { Args: { sql: string }; Returns: Json }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "manager"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -907,6 +973,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["manager"],
+    },
   },
 } as const
