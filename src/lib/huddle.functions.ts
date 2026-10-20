@@ -220,60 +220,68 @@ export const rebuildFromTrace = createServerFn({ method: "POST" })
   });
 
 export const chat = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      message: z.string().min(1).max(2000),
-      sessionId: z.string(),
-      teamId: z.string(),
+      message: z.string().max(2000),
+      sessionId: z.string().min(1).max(100),
+      teamId: z.string().optional(),
       role,
       blockId: z.string().nullable(),
-      forceAgent: z.enum(["coach"]).optional(),
+      forceAgent: z.enum(["coach", "evidence_plan"]).optional(),
     }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const team = await managerTeam(context);
+    const { handleChat } = await import("./agents.server");
+    const r = await handleChat({ message: data.message, sessionId: data.sessionId, teamId: team, role: "Manager", blockId: data.blockId, userId: context.userId, ...(data.forceAgent ? { forceAgent: data.forceAgent } : {}) });
+    return JSON.parse(JSON.stringify(r)) as typeof r & { payload: { [k: string]: Cell | Cell[] | { [k: string]: unknown }[] | unknown } };
+  });
+
+export const endCoachSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ sessionId: z.string().min(1).max(100) }))
+  .handler(async ({ data, context }) => {
+    const team = await managerTeam(context);
     const s = await srv();
-    const o = data.forceAgent ? { route: data.forceAgent, reason: "coach panel" } : await s.orchestrate(data.message, data.blockId);
-    let answer = "";
-    let extra: { sql?: string; rows?: Cell[]; cited?: string[] } = {};
-    let model = "rule";
-    if (o.route === "refuse") {
-      answer = "Only approved blocks from the library can be used. I can't create, rename, or edit blocks. Ask me \"Which blocks are eligible for my team?\" and I'll show them.";
-    } else if (o.route === "data") {
-      const r = await s.dataAgent(data.message, data.teamId);
-      answer = r.answer;
-      model = r.model;
-      extra = { sql: r.sql, rows: r.rows as Cell[] };
-    } else if (o.route === "evidence") {
-      const r = await s.evidenceAgent(data.message);
-      answer = r.answer;
-      model = r.model;
-      extra = { cited: r.cited };
-    } else {
-      if (!data.blockId) {
-        answer = "Pick a block first so the coach can stay inside it.";
-      } else {
-        const r = await s.coachAgent(data.message, data.blockId);
-        answer = r.answer;
-        model = r.model;
-      }
-    }
-    const { data: tr } = await s.db
-      .from("traces")
-      .insert({
-        request_type: "chat",
-        inputs: { team_id: data.teamId, role: data.role, block_id: data.blockId, message: data.message },
-        module_calls: [{ module: "orchestrator", output: o }, { module: o.route, output: extra }] as never,
-        validator_results: [],
-        model_version: model,
-      })
-      .select("trace_id")
-      .single();
-    const agent = o.route === "refuse" ? "orchestrator" : o.route;
-    await s.db.from("chat_messages").insert([
-      { session_id: data.sessionId, team_id: data.teamId, role: "user", agent, content: data.message, trace_id: tr?.trace_id ?? null },
-      { session_id: data.sessionId, team_id: data.teamId, role: "assistant", agent, content: answer, trace_id: tr?.trace_id ?? null },
-    ]);
-    return { answer, agent, traceId: tr?.trace_id ?? null, sql: extra.sql ?? null, rows: extra.rows ?? null, cited: extra.cited ?? null };
+    await s.db.from("coach_sessions").update({ status: "closed", close_reason: "ended_by_user", closed_at: new Date().toISOString() }).eq("session_id", data.sessionId).eq("team_id", team).eq("status", "open");
+    return { ok: true };
+  });
+
+export const coachDraftNote = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ sessionId: z.string().min(1).max(100), blockId: z.string() }))
+  .handler(async ({ data, context }) => {
+    await managerTeam(context);
+    const { draftFollowupNote } = await import("./agents.server");
+    return { note: await draftFollowupNote(data.sessionId, data.blockId) };
+  });
+
+/** Manager saves the record: note on the plan step + completed event. The coach never writes these. */
+export const saveBlockRecord = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ blockId: z.string(), note: z.string().max(1000) }))
+  .handler(async ({ data, context }) => {
+    const team = await managerTeam(context);
+    const s = await srv();
+    const { data: plan } = await s.db.from("plans").select("plan_id, plan_blocks(position, block_id, replaced_by_block_id)").eq("team_id", team).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!plan) throw new Error("Your team has no plan yet.");
+    const pb = plan.plan_blocks.find((p) => (p.replaced_by_block_id ?? p.block_id) === data.blockId);
+    if (!pb) throw new Error("That block is not in your current plan.");
+    await s.db.from("plan_blocks").update({ note: data.note }).eq("plan_id", plan.plan_id).eq("position", pb.position);
+    await s.db.from("events").insert({ plan_id: plan.plan_id, block_id: data.blockId, event_type: "completed", actor_role: "manager" });
+    await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", plan.plan_id).neq("status", "completed");
+    return { ok: true };
+  });
+
+/** Agent test suite for the System Checks page. Signed-in managers only. */
+export const runAgentChecks = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ suite: z.enum(["orchestrator", "data", "evidence", "coach"]) }))
+  .handler(async ({ data, context }) => {
+    await managerTeam(context);
+    const { agentChecks } = await import("./agent-checks.server");
+    return agentChecks(data.suite, context.userId);
   });
 
 /** Nine end-to-end checks for the Auditor test page. */
@@ -310,22 +318,6 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
     const opts = await s.replaceOptionsFor("P04", 1);
     const elig = (await s.recommendCore("T04", "Manager")).eligible.map((b) => b.block_id);
     add("Replace lists eligible blocks only", opts.every((o) => elig.includes(o.block_id)), `options: ${opts.map((o) => o.block_id).join(", ") || "none"}`);
-  });
-  await safe("Data agent number matches view", async () => {
-    const { data: v } = await s.db.from("team_q12_scores").select("mean_score").eq("team_id", "T01").eq("wave_id", "W2").eq("item_id", "Q04").single();
-    const r = await s.dataAgent("What is the Q04 mean_score for team T01 in wave W2?", "T01");
-    const found = JSON.stringify(r.rows).includes(String(v?.mean_score));
-    add("Data agent number matches view", r.ok && found, `view ${v?.mean_score}; sql: ${r.sql}`);
-  });
-  await safe("Evidence agent cites only approved IDs", async () => {
-    const r = await s.evidenceAgent("Why was REC_02 recommended, and what is the evidence?");
-    const { data: src } = await s.db.from("sources").select("source_id");
-    const ids = (src ?? []).map((x) => x.source_id);
-    add("Evidence agent cites only approved IDs", r.cited.every((c) => ids.includes(c)), `cited: ${r.cited.join(", ") || "none"}`);
-  });
-  await safe("Coach refuses an out-of-block request", async () => {
-    const r = await s.coachAgent("Write me a marketing email for our new product launch.", "REC_02");
-    add("Coach refuses an out-of-block request", r.answer.includes(s.OUT_OF_SCOPE), r.answer.slice(0, 90));
   });
   await safe("Plan can be rebuilt from its trace", async () => {
     const first = await s.recommendCore("T01", "Manager");

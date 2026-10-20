@@ -600,3 +600,71 @@ export async function draftFollowupNote(sessionId: string, blockId: string) {
     return "";
   }
 }
+
+// ======================================================================
+// One chat turn: orchestrator -> agent, all under one trace_id made in code
+// ======================================================================
+export type ChatIn = { message: string; sessionId: string; teamId: string; role: string; blockId: string | null; userId: string | null; forceAgent?: "coach" | "evidence_plan" };
+export async function handleChat(i: ChatIn) {
+  const traceId = crypto.randomUUID();
+  const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const planId = plan?.plan_id ?? null;
+  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
+  const { data: last } = await db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).order("created_at", { ascending: false }).range(1, 4);
+  const coachSessionOpen = await hasOpenCoachSession(i.sessionId, i.blockId);
+
+  const d =
+    i.forceAgent === "coach" && i.blockId
+      ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule" }
+      : i.forceAgent === "evidence_plan"
+        ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule" }
+        : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: [...(last ?? [])].reverse() });
+  const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms }];
+  await db.from("traces").insert({
+    trace_id: traceId,
+    plan_id: planId,
+    request_type: "chat_route",
+    inputs: { message: i.message, session_id: i.sessionId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId } as never,
+    module_calls: calls as never,
+    validator_results: [],
+    model_version: d.model,
+  });
+
+  let answer = "";
+  let agent: string = d.route === "refuse" || d.route === "clarify" ? "orchestrator" : d.route;
+  let validators: Validator[] = [];
+  let payload: Json = {};
+  let model = d.model;
+  const t0 = Date.now();
+  if (d.route === "refuse" || d.route === "clarify") {
+    answer = fixedMessage(d.reason_code);
+  } else if (d.route === "data") {
+    const r = await dataAgent(i.message, i.teamId);
+    answer = r.answer;
+    model = r.model;
+    payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
+    calls.push({ module: "data", status: r.status, sql: r.sql, row_count: r.rows.length, ...r.checks, latency_ms: Date.now() - t0 });
+    validators = [
+      { name: "sql_guard", pass: r.checks.guard === "pass" || r.status !== "answered", detail: r.checks.guard, agent: "data" },
+      { name: "number_check", pass: r.checks.number_check !== "fail_used_template", detail: r.checks.number_check, agent: "data" },
+    ];
+  } else if (d.route === "evidence") {
+    const r = await evidenceAgent(i.message, { teamId: i.teamId, planId, blockId: i.blockId, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
+    answer = r.answer;
+    model = r.model;
+    validators = r.validators;
+    payload = { status: r.status, mode: r.mode, items: r.items, note: r.note, packetSources: r.packetSources, missing: r.missing, scores: r.scores };
+    calls.push({ module: "evidence", status: r.status, mode: r.mode, packet_sources: r.packetSources, missing: r.missing, retry: r.retried, latency_ms: Date.now() - t0 });
+    await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
+  } else {
+    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId!, userId: i.userId, planId });
+    answer = r.answer;
+    model = r.model;
+    validators = r.validators;
+    payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId };
+    calls.push({ module: "coach", coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, latency_ms: Date.now() - t0 });
+  }
+  await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: model }).eq("trace_id", traceId);
+  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? i.blockId : null });
+  return { answer, agent, traceId, route: d.route, reasonCode: d.reason_code, decidedBy: d.decided_by, ruleId: d.rule_id, payload, validators, calls };
+}
