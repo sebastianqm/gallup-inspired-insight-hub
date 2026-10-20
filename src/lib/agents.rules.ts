@@ -27,7 +27,7 @@ export const FIXED: Record<string, string> = {
     "Can you say a bit more? For example: Which Q12 item is lowest for my team this quarter? Why was REC_02 recommended? Help me prepare the Specific Recognition 1:1.",
 };
 export function fixedMessage(code: ReasonCode): string {
-  return FIXED[code] ?? FIXED.clarify!;
+  return FIXED[code] ?? FIXED["clarify"]!;
 }
 
 const BLOCK_EDIT = /\b(create|new|add|rename|edit|change|delete|make|invent|design)\b[^.?!]{0,40}\bblocks?\b|\bnew blocks?\b/i;

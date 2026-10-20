@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-type Cell = { [k: string]: string | number | boolean | null };
 const role = z.enum(["Manager", "HR Leader", "Auditor"]).optional();
 const srv = () => import("./huddle.server");
 
@@ -235,7 +234,7 @@ export const chat = createServerFn({ method: "POST" })
     const team = await managerTeam(context);
     const { handleChat } = await import("./agents.server");
     const r = await handleChat({ message: data.message, sessionId: data.sessionId, teamId: team, role: "Manager", blockId: data.blockId, userId: context.userId, ...(data.forceAgent ? { forceAgent: data.forceAgent } : {}) });
-    return JSON.parse(JSON.stringify(r)) as typeof r & { payload: { [k: string]: Cell | Cell[] | { [k: string]: unknown }[] | unknown } };
+    return { json: JSON.stringify(r) };
   });
 
 export const endCoachSession = createServerFn({ method: "POST" })
