@@ -14,4 +14,5 @@
 - The spec's "edge functions" are implemented as TanStack server functions in `src/lib/huddle.functions.ts`; DB/AI work lives in `src/lib/huddle.server.ts` (dynamically imported) because this stack forbids new Supabase Edge Functions.
 - Browser reads only views/tables with anon SELECT policies; `survey_responses` and `employees` have no client grants and are reached only through the `team_q12_scores` view (suppresses n<5).
 - The data agent runs SQL only through `public.run_readonly_query` (allowlist, read-only, 3s timeout, 200 rows).
-- Roles are demo app state (no login); writes go through server functions that check the role passed in.
+- Auth is real: only the `manager` role exists (public.user_roles, assigned by the signup trigger) and each manager's team lives in public.profiles; write server functions use requireSupabaseAuth and verify has_role + team ownership server-side.
+- Manager-edited plan sequences are checked by `checkManagerSequence` in engine.ts on both client (live) and server (on save).

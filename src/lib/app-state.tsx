@@ -1,28 +1,40 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 
+/** Only the Manager role exists for now. It is a real role stored on the server (user_roles). */
 export type Role = "Manager" | "HR Leader" | "Auditor";
 type State = {
   teamId: string;
   role: Role;
+  userId: string;
+  fullName: string;
+  email: string;
   blockId: string | null;
   sessionId: string;
-  setTeamId: (t: string) => void;
-  setRole: (r: Role) => void;
   setBlockId: (b: string | null) => void;
 };
 const Ctx = createContext<State | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [teamId, setTeamId] = useState("T01");
-  const [role, setRole] = useState<Role>("Manager");
   const [blockId, setBlockId] = useState<string | null>("REC_02");
   const [sessionId, setSessionId] = useState("ssr");
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: async () => {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) throw new Error("Not signed in");
+      const [{ data: p }, { data: r }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", u.user.id),
+      ]);
+      return { user: u.user, profile: p, isManager: (r ?? []).some((x) => x.role === "manager") };
+    },
+  });
 
   useEffect(() => {
     try {
       const s = JSON.parse(localStorage.getItem("huddleup") ?? "{}");
-      if (s.teamId && /^T\d\d$/.test(s.teamId)) setTeamId(s.teamId);
-      if (s.role) setRole(s.role);
       if (s.blockId !== undefined) setBlockId(s.blockId);
       setSessionId(s.sessionId ?? crypto.randomUUID());
     } catch {
@@ -31,10 +43,37 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (sessionId === "ssr") return;
-    localStorage.setItem("huddleup", JSON.stringify({ teamId, role, blockId, sessionId }));
-  }, [teamId, role, blockId, sessionId]);
+    localStorage.setItem("huddleup", JSON.stringify({ blockId, sessionId }));
+  }, [blockId, sessionId]);
 
-  return <Ctx.Provider value={{ teamId, role, blockId, sessionId, setTeamId, setRole, setBlockId }}>{children}</Ctx.Provider>;
+  if (me.isLoading) return <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your workspace…</div>;
+  if (!me.data?.isManager || !me.data.profile?.team_id)
+    return (
+      <div className="grid min-h-screen place-items-center px-4 text-center">
+        <div>
+          <p className="font-semibold">This account does not have the Manager role.</p>
+          <button className="mt-3 text-sm text-primary underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
+      </div>
+    );
+
+  const { user, profile } = me.data;
+  return (
+    <Ctx.Provider
+      value={{
+        teamId: profile.team_id!,
+        role: "Manager" as Role,
+        userId: user.id,
+        fullName: profile.full_name ?? user.email ?? "Manager",
+        email: user.email ?? "",
+        blockId,
+        sessionId,
+        setBlockId,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export function useApp() {

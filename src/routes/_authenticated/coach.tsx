@@ -6,7 +6,7 @@ import { ChatPanel } from "@/components/hu/ChatPanel";
 import { Label, PageTitle, Panel } from "@/components/hu/kit";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export const Route = createFileRoute("/coach")({
+export const Route = createFileRoute("/_authenticated/coach")({
   head: () => ({
     meta: [
       { title: "Conversation Coach — HuddleUp" },

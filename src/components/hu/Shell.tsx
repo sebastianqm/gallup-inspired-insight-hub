@@ -1,30 +1,37 @@
 import { useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Boxes, ClipboardCheck, Home, LineChart, MessageCircle, MessagesSquare, ScrollText, X } from "lucide-react";
-import { useApp, type Role } from "@/lib/app-state";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { BarChart3, Boxes, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { useApp } from "@/lib/app-state";
 import { teamsQ } from "@/lib/queries";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "./ChatPanel";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { to: "/", label: "Manager Home", icon: Home, roles: ["Manager", "HR Leader", "Auditor"] },
-  { to: "/insights", label: "Insight Explorer", icon: BarChart3, roles: ["Manager", "Auditor"] },
-  { to: "/builder", label: "Block Sequence Builder", icon: Boxes, roles: ["Manager", "Auditor"] },
-  { to: "/coach", label: "Conversation Coach", icon: MessagesSquare, roles: ["Manager"] },
-  { to: "/followup", label: "Follow-up and Learning", icon: LineChart, roles: ["Manager", "HR Leader", "Auditor"] },
-  { to: "/audit", label: "Audit Trace", icon: ScrollText, roles: ["Auditor"] },
-  { to: "/tests", label: "System Checks", icon: ClipboardCheck, roles: ["Auditor"] },
+  { to: "/", label: "Manager Home", icon: Home },
+  { to: "/insights", label: "Insight Explorer", icon: BarChart3 },
+  { to: "/builder", label: "Action Plan Builder", icon: Boxes },
+  { to: "/coach", label: "Conversation Coach", icon: MessagesSquare },
+  { to: "/followup", label: "Follow-up and Learning", icon: LineChart },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { teamId, setTeamId, role, setRole } = useApp();
+  const { teamId, fullName, email } = useApp();
   const { data: teams } = useQuery(teamsQ);
+  const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [chatOpen, setChatOpen] = useState(false);
-  const items = NAV.filter((n) => (n.roles as readonly string[]).includes(role));
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const items = NAV;
+  async function signOut() {
+    await qc.cancelQueries();
+    qc.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
 
   return (
     <div className="min-h-screen md:flex">
@@ -52,26 +59,19 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-muted-foreground">Team</span>
-            <Select value={teamId} onValueChange={setTeamId} disabled={role === "HR Leader"}>
-              <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {teams?.map((t) => <SelectItem key={t.team_id} value={t.team_id}>{t.name} · {t.function}</SelectItem>)}
-              </SelectContent>
-            </Select>
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-8">
+          <div className="text-sm">
+            <span className="text-xs font-semibold text-muted-foreground">Your team </span>
+            <span className="font-semibold">{team?.name ?? teamId}</span>
+            {team && <span className="text-muted-foreground"> · {team.function}</span>}
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-muted-foreground">Role</span>
-            <Select value={role} onValueChange={(v) => setRole(v as Role)}>
-              <SelectTrigger className="h-9 w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {(["Manager", "HR Leader", "Auditor"] as Role[]).map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <div className="flex items-center gap-3">
+            <div className="text-right text-xs leading-tight">
+              <div className="font-semibold">{fullName}</div>
+              <div className="text-muted-foreground">Manager · {email}</div>
+            </div>
+            <Button variant="ghost" size="sm" onClick={signOut}><LogOut /> Sign out</Button>
           </div>
-          {role === "HR Leader" && <span className="text-xs text-muted-foreground">HR Leaders see aggregates across teams only.</span>}
         </header>
 
         <main className="flex-1 px-4 py-8 sm:px-8">

@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 
-export const Route = createFileRoute("/tests")({
+export const Route = createFileRoute("/_authenticated/tests")({
   head: () => ({
     meta: [
       { title: "System Checks — HuddleUp" },

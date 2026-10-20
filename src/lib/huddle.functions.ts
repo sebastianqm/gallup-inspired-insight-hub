@@ -1,9 +1,83 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 type Cell = { [k: string]: string | number | boolean | null };
-const role = z.enum(["Manager", "HR Leader", "Auditor"]);
+const role = z.enum(["Manager", "HR Leader", "Auditor"]).optional();
 const srv = () => import("./huddle.server");
+
+type AuthCtx = { supabase: import("@supabase/supabase-js").SupabaseClient<import("@/integrations/supabase/types").Database>; userId: string };
+/** Verifies the caller holds the manager role and returns the team they manage. */
+async function managerTeam(ctx: AuthCtx) {
+  const [{ data: ok }, { data: p }] = await Promise.all([
+    ctx.supabase.rpc("has_role", { _user_id: ctx.userId, _role: "manager" }),
+    ctx.supabase.from("profiles").select("team_id").eq("id", ctx.userId).maybeSingle(),
+  ]);
+  if (!ok || !p?.team_id) throw new Error("Only managers can change a plan.");
+  return p.team_id;
+}
+async function assertPlanOwner(ctx: AuthCtx, planId: string) {
+  const team = await managerTeam(ctx);
+  const s = await srv();
+  const { data: plan } = await s.db.from("plans").select("team_id").eq("plan_id", planId).single();
+  if (!plan || plan.team_id !== team) throw new Error("You can only change plans for your own team.");
+  return team;
+}
+
+/** Manager edits the whole sequence (reorder, add, remove) plus per-step schedule. */
+export const savePlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      planId: z.string(),
+      accept: z.boolean().default(false),
+      steps: z
+        .array(z.object({ block_id: z.string(), due_date: z.string().nullable(), owner: z.string().max(80).nullable(), note: z.string().max(500).nullable() }))
+        .max(10),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const team = await assertPlanOwner(context, data.planId);
+    const s = await srv();
+    const { checkManagerSequence } = await import("./engine");
+    const r = await s.recommendCore(team, "Manager");
+    const seq = data.steps.map((x) => x.block_id);
+    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges);
+    const failed = checks.filter((c) => c.hard && !c.pass);
+    if (failed.length) throw new Error(failed.map((c) => c.detail).join("; "));
+    const scoreOf = (id: string) => {
+      const f = r.scored.find((x) => x.block_id === id);
+      if (!f) return {};
+      const { block_id: _b, ...sc } = f;
+      return sc;
+    };
+    await s.db.from("plan_blocks").delete().eq("plan_id", data.planId);
+    await s.db.from("plan_blocks").insert(
+      data.steps.map((st, i) => ({
+        plan_id: data.planId,
+        position: i + 1,
+        block_id: st.block_id,
+        decision: data.accept ? "accepted" : "pending",
+        due_date: st.due_date || null,
+        owner: st.owner || null,
+        note: st.note || null,
+        ...scoreOf(st.block_id),
+      })),
+    );
+    const { data: cur } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
+    const keep = cur && ["in_progress", "completed"].includes(cur.status);
+    await s.db.from("plans").update({ block_sequence: seq.join(" > "), ...(keep ? {} : { status: data.accept ? "accepted" : "proposed" }), created_by: context.userId, decided_by: "Manager" }).eq("plan_id", data.planId);
+    if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
+    await s.db.from("traces").insert({
+      plan_id: data.planId,
+      request_type: data.accept ? "manager_accept" : "manager_edit",
+      inputs: { team_id: team, user_id: context.userId, steps: data.steps },
+      module_calls: [{ module: "manager_edit", output: seq }] as never,
+      validator_results: checks as never,
+      model_version: "rec-v1 (deterministic)",
+    });
+    return { ok: true, checks };
+  });
 
 export const analyzeTeam = createServerFn({ method: "POST" })
   .inputValidator(z.object({ teamId: z.string() }))
@@ -19,8 +93,12 @@ export const getEligible = createServerFn({ method: "POST" })
 
 /** analyze -> eligible -> recommend -> validators. Saves the plan only if every validator passes. */
 export const recommendPlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ teamId: z.string(), role, dryRun: z.boolean().optional() }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data: input, context }) => {
+    const team = await managerTeam(context);
+    if (input.teamId !== team) throw new Error("You can only plan for your own team.");
+    const data = { ...input, role: "Manager" as const };
     const s = await srv();
     const r = await s.recommendCore(data.teamId, data.role);
     const ok = r.validators.every((v) => v.pass);
@@ -75,6 +153,7 @@ export const getReplaceOptions = createServerFn({ method: "POST" })
   .handler(async ({ data }) => (await srv()).replaceOptionsFor(data.planId, data.position));
 
 export const decideBlock = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
       planId: z.string(),
@@ -84,9 +163,9 @@ export const decideBlock = createServerFn({ method: "POST" })
       role,
     }),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await assertPlanOwner(context, data.planId);
     const s = await srv();
-    if (data.role !== "Manager") throw new Error("Only managers can change a plan.");
     const { data: pb } = await s.db.from("plan_blocks").select("*").eq("plan_id", data.planId).eq("position", data.position).single();
     if (!pb) throw new Error("Plan block not found");
     const patch: { decision: string; replaced_by_block_id?: string | null } = { decision: data.decision };
@@ -96,17 +175,19 @@ export const decideBlock = createServerFn({ method: "POST" })
       patch.replaced_by_block_id = data.replacementId ?? null;
     }
     await s.db.from("plan_blocks").update(patch).eq("plan_id", data.planId).eq("position", data.position);
-    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.replacementId ?? pb.block_id, event_type: data.decision, actor_role: data.role });
+    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.replacementId ?? pb.block_id, event_type: data.decision, actor_role: "Manager" });
     const { data: all } = await s.db.from("plan_blocks").select("decision").eq("plan_id", data.planId);
     if (all?.every((x) => x.decision !== "pending")) await s.db.from("plans").update({ status: "accepted" }).eq("plan_id", data.planId);
     return { ok: true };
   });
 
 export const logEvent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), role }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await assertPlanOwner(context, data.planId);
     const s = await srv();
-    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: data.role });
+    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
     if (data.type === "completed") await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId).neq("status", "completed");
     return { ok: true };
   });
