@@ -64,7 +64,7 @@ function Insights() {
                   <XAxis dataKey="item" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
                   <YAxis domain={[1, 5]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
                   <Tooltip formatter={(v) => [v, "Mean"]} labelFormatter={(l) => `${l} ${label(String(l))}`} />
-                  <Bar dataKey="mean" fill="var(--chart-1)" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="mean" fill="var(--chart-1)" radius={[8, 8, 0, 0]} maxBarSize={56} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
