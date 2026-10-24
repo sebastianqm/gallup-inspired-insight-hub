@@ -1,5 +1,12 @@
 # Roadmap
 
+## AI Agents Management
+- [ ] Review and approve incremental implementation plan for developer-only management
+- [ ] Add durable registry, configuration/prompt versions, scoped execution history, memory and audit
+- [ ] Build management console, guarded provider adapters and draft test execution
+- [ ] Add validated portable export/import, retention/redaction and truthful backup status
+- [ ] Verify developer workflows, unauthorized access, persistence, provider switching and package integrity
+
 ## System Checks diagnostic flow
 - [x] Show new sanitized Coach/browser reports separately from agent checks; isolated reproduction of the previous cleanup error, current production helper regression verified. Historical worker logs are not imported.
 - [x] Persist real check-step starts/results and show descriptions/details with the active step highlighted; interrupted runs never count as passes
