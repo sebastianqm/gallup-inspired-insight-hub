@@ -8,6 +8,7 @@ import { createLovableAiGatewayProvider } from './agent-gateway/gateway-helpers.
 import { createLovableAiGatewayRunIdFetch } from './agent-gateway/run-id.server';
 import { agentRecord, details, appendEvent, audit } from './agent-management.server';
 import { creditEstimate } from './usage.server';
+import { resolveProviderCredential } from './provider-account.server';
 import { configurationSchema, promptSchema, validateCapabilities, assertNoSecrets, type AgentConfiguration } from './agent-management.rules';
 
 export type ExecutionKeys = {lovable?:string|undefined;openai?:string|undefined;anthropic?:string|undefined;google?:string|undefined};
@@ -31,7 +32,7 @@ export async function executeDraft(actor:string,input:{agentId:string;conversati
   const cv=d.versions.find(v=>v.kind==='configuration'&&(!input.configVersionId||v.id===input.configVersionId));
   if(!pv||!cv)throw new Error('Select saved prompt and configuration versions.');
   const config=validateCapabilities(configurationSchema.parse(cv.content));const prompt=promptSchema.parse(pv.content);
-  const key=configuredKey(config,keys);
+  const key=config.credential.startsWith('account:') ? await resolveProviderCredential(config) : configuredKey(config,keys);
   const completed=d.events.filter(e=>['execution_completed','execution_started'].includes(e.kind));
   if(completed.filter(e=>e.kind==='execution_started').length>=config.executionLimit) throw new Error('Agent execution limit reached.');
   const used=d.events.filter(e=>e.kind==='execution_completed').reduce((n,e)=>n+Number(e.payload['inputTokens']??0)+Number(e.payload['outputTokens']??0),0);

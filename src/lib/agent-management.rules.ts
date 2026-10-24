@@ -7,7 +7,7 @@ export const modelCatalog = {
 } as const;
 export const configurationSchema = z.object({
   provider: z.enum(['openai', 'anthropic', 'google']), model: z.string().min(1),
-  credential: z.enum(['lovable', 'openai-primary', 'anthropic-primary', 'google-primary']),
+  credential: z.union([z.enum(['lovable', 'openai-primary', 'anthropic-primary', 'google-primary']), z.string().regex(/^account:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)]),
   temperature: z.number().min(0).max(1).nullable().default(null),
   maxOutputTokens: z.number().int().min(512).max(16000).default(4096),
   timeoutSeconds: z.number().int().min(10).max(300).default(120),
@@ -24,7 +24,7 @@ export const agentSchema = z.object({ identifier: z.string().regex(/^[a-z][a-z0-
 export function validateCapabilities(config: AgentConfiguration) {
   const models: readonly string[] = modelCatalog[config.provider];
   if (!models.includes(config.model)) throw new Error('Choose a supported model for this provider.');
-  if (config.credential !== 'lovable' && config.credential !== `${config.provider}-primary`) throw new Error('Credential does not match the selected provider.');
+  if (config.credential !== 'lovable' && !config.credential.startsWith('account:') && config.credential !== `${config.provider}-primary`) throw new Error('Credential does not match the selected provider.');
   if (config.provider === 'openai' && config.temperature !== null) throw new Error('Temperature is not supported by this OpenAI configuration.');
   return config;
 }

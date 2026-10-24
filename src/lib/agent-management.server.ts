@@ -107,7 +107,7 @@ export async function redactEvent(actor:string,id:string,eventId:number) {
   if(!['user_message','assistant_message','execution_completed'].includes(e.data.kind))throw new Error('This event cannot be redacted.');
   await appendEvent(actor,id,'redaction',{eventId,reason:'developer_requested'});await audit(actor,id,'history_redacted',{eventId});
 }
-export type CredentialState={id:string;label:string;configured:boolean};
+export type CredentialState={id:string;label:string;configured:boolean;provider?:string;accountType?:string;managed?:boolean};
 export async function overview(actor:string,credentials:CredentialState[]) {
   const [agents,usage,changes,sources]=await Promise.all([listAgents(),db.from('agent_usage').select('agent,status,input_tokens,output_tokens,cost,currency,provider,model,created_at').gte('created_at',new Date(Date.now()-30*86400000).toISOString()).limit(1000),db.from('ai_agent_audit').select('*').order('id',{ascending:false}).limit(100),db.from('sources').select('source_id,citation').limit(100)]);
   const events=await db.from('ai_agent_events').select('agent_id,kind,payload,created_at').eq('owner_id',actor).in('kind',['execution_completed','execution_failed']).limit(10000);
