@@ -1,0 +1,10 @@
+ALTER TABLE public.block_costs ADD COLUMN format text CHECK (format IN ('one_on_one','team_meeting','individual_task','manager_task')), ADD COLUMN sessions integer CHECK (sessions > 0), ADD COLUMN materials_cost numeric NOT NULL DEFAULT 0 CHECK (materials_cost >= 0);
+COMMENT ON COLUMN public.block_costs.cost_per_team IS 'DEPRECATED: manual cost, no longer used; replaced by time-based cost drivers.';
+ALTER TABLE public.finance_assumptions ADD COLUMN annual_hours integer NOT NULL DEFAULT 2080 CHECK (annual_hours > 0), ADD COLUMN labor_cost_multiplier numeric NOT NULL DEFAULT 1.0 CHECK (labor_cost_multiplier BETWEEN 1 AND 3), ADD COLUMN program_overhead_per_team numeric NOT NULL DEFAULT 0 CHECK (program_overhead_per_team >= 0);
+COMMENT ON COLUMN public.finance_assumptions.labor_cost_multiplier IS '1.0 = salary only; about 1.3 includes benefits';
+COMMENT ON COLUMN public.finance_assumptions.program_overhead_per_team IS 'PLACEHOLDER: platform license and HR admin time per team per cycle, not included unless set';
+UPDATE public.block_costs b SET format = d.format, sessions = d.sessions, materials_cost = 0 FROM (VALUES ('CARE_01','one_on_one',4),('CLR_01','one_on_one',1),('CLR_02','team_meeting',3),('DEV_01','one_on_one',1),('FUP_01','individual_task',1),('FUP_02','team_meeting',1),('GRO_01','one_on_one',1),('GRO_02','one_on_one',1),('PRG_01','one_on_one',6),('PUR_01','team_meeting',4),('QLT_01','team_meeting',1),('QLT_02','team_meeting',4),('REC_01','individual_task',1),('REC_02','one_on_one',1),('REC_03','team_meeting',4),('REL_01','team_meeting',4),('RES_01','team_meeting',1),('RES_02','manager_task',4),('STR_01','manager_task',1),('VOI_01','team_meeting',3)) AS d(block_id,format,sessions) WHERE b.block_id = d.block_id;
+REVOKE ALL ON public.block_costs, public.finance_assumptions FROM anon;
+GRANT SELECT, INSERT, UPDATE ON public.block_costs TO authenticated;
+GRANT SELECT, UPDATE ON public.finance_assumptions TO authenticated;
+GRANT ALL ON public.block_costs, public.finance_assumptions TO service_role;
