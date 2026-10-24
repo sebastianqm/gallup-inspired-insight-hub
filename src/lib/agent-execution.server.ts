@@ -16,10 +16,9 @@ export function configuredKey(config:AgentConfiguration,keys:ExecutionKeys) {
 }
 function providerModel(config:AgentConfiguration,key:string) {
   const managed=config.credential==='lovable';const run=createLovableAiGatewayRunIdFetch();
-  const headers=managed?{'Lovable-API-Key':key,'X-Lovable-AIG-SDK':'vercel-ai-sdk'}:undefined;
-  const baseURL=managed?'https://ai.gateway.lovable.dev/v1':undefined;
-  if(config.provider==='openai')return {model:createOpenAI({apiKey:key,baseURL,headers,fetch:managed?run.fetch:undefined}).responses(managed?config.model:config.model.replace(/^openai\//,'')),run};
-  if(config.provider==='anthropic')return {model:createAnthropic({apiKey:key,baseURL,headers,fetch:managed?run.fetch:undefined})(managed?config.model:config.model.replace(/^anthropic\//,'')),run};
+  const options={apiKey:key,...(managed?{baseURL:'https://ai.gateway.lovable.dev/v1',headers:{'Lovable-API-Key':key,'X-Lovable-AIG-SDK':'vercel-ai-sdk'},fetch:run.fetch}:{})};
+  if(config.provider==='openai')return {model:createOpenAI(options).responses(managed?config.model:config.model.replace(/^openai\//,'')),run};
+  if(config.provider==='anthropic')return {model:createAnthropic(options)(managed?config.model:config.model.replace(/^anthropic\//,'')),run};
   if(managed) return {model:createLovableAiGatewayProvider(key,undefined,{baseURL:'https://ai.gateway.lovable.dev/v1'})(config.model),run};
   return {model:createGoogleGenerativeAI({apiKey:key})(config.model.replace(/^google\//,'')),run};
 }

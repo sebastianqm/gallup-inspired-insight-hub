@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Route as RouteIcon } from "lucide-react";
+import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon } from "lucide-react";
 import { moduleFromPath } from "@/lib/access.rules";
 import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
@@ -26,6 +26,7 @@ const navHelp: Record<string, string> = {
   "/my-plan": "See your team's action plan and mark the activities you have done.",
   "/library": "Manage blocks, pending reviews, capacity and permanent change history.",
   "/financial": "Review estimated financial impact, team inputs, block costs and coefficient history.",
+  "/agents": "Manage versioned agent prompts, provider settings, your test history and portable packages.",
 };
 
 const NAV = [
@@ -43,6 +44,7 @@ const DEV_NAV = [
   { to: "/journey", label: "User journeys", icon: RouteIcon },
   { to: "/library", label: "Block library", icon: Boxes },
   { to: "/financial", label: "Financial impact", icon: DollarSign },
+  { to: "/agents", label: "AI Agents Management", icon: Bot },
 ] as const;
 const EMP_NAV = [
   { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },

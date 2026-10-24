@@ -41,7 +41,7 @@ export async function saveVersion(actor: string,id: string,kind: 'prompt'|'confi
 }
 export async function appendEvent(actor: string,id: string,kind: string,payload: Record<string,Json|undefined>,opts: {conversationId?:string;executionId?:string;versionId?:string;key?:string}={}) {
   assertNoSecrets(payload);
-  const { data, error } = await db.from('ai_agent_events').insert({agent_id:id,owner_id:actor,kind,payload:payload as Json,conversation_id:opts.conversationId,execution_id:opts.executionId,version_id:opts.versionId,idempotency_key:opts.key ?? crypto.randomUUID()}).select().single();
+  const { data, error } = await db.from('ai_agent_events').insert({agent_id:id,owner_id:actor,kind,payload:payload as Json,conversation_id:opts.conversationId ?? null,execution_id:opts.executionId ?? null,version_id:opts.versionId ?? null,idempotency_key:opts.key ?? crypto.randomUUID()}).select().single();
   if(error) throw new Error('Could not persist the agent event.');
   return data;
 }
@@ -58,7 +58,7 @@ export async function details(actor: string,id: string) {
   ]);
   if ([versions,ownEvents,publication,conversations,memory,jobs,changes].some(r=>r.error)) throw new Error('Could not load agent details.');
   if((ownEvents.data?.length ?? 0)>10000 || (memory.data?.length ?? 0)>1000 || (conversations.data?.length ?? 0)>1000) throw new Error('History exceeds the bounded console limit. Use a narrower export scope.');
-  const events = visibleEvents((ownEvents.data ?? []).map(e=>({...e,payload:e.payload as Record<string,unknown>})));
+  const events = visibleEvents((ownEvents.data ?? []).map(e=>({...e,payload:e.payload as Record<string,Json>}))).map(e=>({...e,payload:e.payload as Record<string,Json>}));
   const removed=new Set(events.filter(e=>['memory_invalidated','memory_redacted'].includes(e.kind)).map(e=>String(e.payload['memoryId'])));
   return {agent,versions:versions.data ?? [],publications:publication.data ?? [],events,conversations:conversations.data ?? [],memory:(memory.data ?? []).map(m=>removed.has(m.id)?{...m,content:'[Invalidated or redacted]',confidence:'invalidated'}:m),jobs:jobs.data ?? [],audit:changes.data ?? []};
 }
