@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Insight Explorer — HuddleUp" },
       { name: "description", content: "Explore your team's Q12 scores by wave, with privacy protection for small teams." },
       { property: "og:title", content: "Insight Explorer — HuddleUp" },

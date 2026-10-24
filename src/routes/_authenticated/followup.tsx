@@ -12,6 +12,8 @@ import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/compo
 export const Route = createFileRoute("/_authenticated/followup")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Follow-up and Learning — HuddleUp" },
       { name: "description", content: "Track plan outcomes and which blocks are associated with better results." },
       { property: "og:title", content: "Follow-up and Learning — HuddleUp" },
