@@ -493,19 +493,25 @@ export type Database = {
       library_settings: {
         Row: {
           id: boolean
+          manual_selection_snapshot: string | null
           max_active_blocks: number
+          performance_snapshot: string | null
           updated_at: string
           updated_by: string | null
         }
         Insert: {
           id?: boolean
+          manual_selection_snapshot?: string | null
           max_active_blocks?: number
+          performance_snapshot?: string | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           id?: boolean
+          manual_selection_snapshot?: string | null
           max_active_blocks?: number
+          performance_snapshot?: string | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -1250,6 +1256,17 @@ export type Database = {
         }
         Returns: Json
       }
+      ranked_block_portfolio: {
+        Args: never
+        Returns: {
+          avg_delta: number
+          block_id: string
+          observations: number
+          performance_rank: number
+          protected: boolean
+        }[]
+      }
+      reconcile_block_performance: { Args: never; Returns: Json }
       run_readonly_query: { Args: { sql: string }; Returns: Json }
       search_sources: {
         Args: { k?: number; q: string }
