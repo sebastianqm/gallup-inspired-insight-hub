@@ -7,6 +7,7 @@ import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { createLovableAiGatewayProvider } from './agent-gateway/gateway-helpers.server';
 import { createLovableAiGatewayRunIdFetch } from './agent-gateway/run-id.server';
 import { agentRecord, details, appendEvent, audit } from './agent-management.server';
+import { creditEstimate } from './usage.server';
 import { configurationSchema, promptSchema, validateCapabilities, assertNoSecrets, type AgentConfiguration } from './agent-management.rules';
 
 export type ExecutionKeys = {lovable?:string|undefined;openai?:string|undefined;anthropic?:string|undefined;google?:string|undefined};
@@ -59,8 +60,10 @@ export async function executeDraft(actor:string,input:{agentId:string;conversati
     const answer=await result.text;const usage=await result.totalUsage;const response=await result.response;
     if(!answer.trim())throw new Error('The provider returned no text or refused this request.');
     assertNoSecrets(answer);
-    await appendEvent(actor,input.agentId,'assistant_message',{role:'assistant',content:answer},opts);
-    await appendEvent(actor,input.agentId,'execution_completed',{provider:config.provider,credentialId:config.credential,model:response.modelId ?? config.model,promptVersionId:pv.id,configVersionId:cv.id,inputTokens:usage.inputTokens ?? null,outputTokens:usage.outputTokens ?? null,cost:null,currency:null,latencyMs:Date.now()-started,runId:provider.run.getRunId() ?? null,traceId:executionId},opts);
+    const cost=config.credential==='lovable'?await creditEstimate(config.model,{input:usage.inputTokens ?? null,output:usage.outputTokens ?? null,cached:usage.inputTokenDetails?.cacheReadTokens ?? null}):null;
+    const payload={provider:config.provider,credentialId:config.credential,model:response.modelId ?? config.model,promptVersionId:pv.id,configVersionId:cv.id,inputTokens:usage.inputTokens ?? null,outputTokens:usage.outputTokens ?? null,cost,currency:cost===null?null:'credits',costKind:cost===null?'unknown':'estimate',latencyMs:Date.now()-started,runId:provider.run.getRunId() ?? null,traceId:executionId};
+    const completed=await db.rpc('ai_agent_finish_turn',{p_actor:actor,p_agent:input.agentId,p_conversation:conversationId,p_execution:executionId,p_prompt:pv.id,p_answer:answer,p_usage:payload});
+    if(completed.error)throw new Error('The response could not be persisted.');
     return {conversationId,executionId,answer};
   } catch(error) {
     const status=error&&typeof error==='object'&&'statusCode' in error?Number(error.statusCode):0;

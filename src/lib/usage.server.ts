@@ -3,7 +3,7 @@ import { llm } from "./huddle.server";
 export type UsageContext = { userId: string; sessionId: string; traceId?: string };
 export type ModelUsage = { input: number | null; output: number | null; cached: number | null; cacheWrite?: number | null; cacheWrite1h?: number | null };
 type Tier = { min?: number; max?: number; cost: string };
-async function creditEstimate(model: string, usage: ModelUsage) {
+export async function creditEstimate(model: string, usage: ModelUsage) {
   const key = process.env["LOVABLE_API_KEY"];
   if (!key || usage.input === null || usage.output === null) return null;
   try {
