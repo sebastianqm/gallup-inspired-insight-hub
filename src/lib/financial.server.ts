@@ -1,0 +1,263 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// Deterministic financial impact runs. No AI model computes any figure.
+// Financial results never feed block ranking, selection, maturity or trials.
+import { createHash } from "node:crypto";
+import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import {
+  attributeImpact,
+  computeTeamImpact,
+  isIllustrative,
+  mapAssumptions,
+  plansInWindow,
+  roi,
+  type Mix,
+} from "./financial.rules";
+
+export type FinancialRunStatus = "ok" | "no_followup" | "missing_inputs" | "suppressed";
+
+const ok = (r: { error: { message: string } | null }, what: string) => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+};
+
+/** md5 of the ordered ranked_block_portfolio() output, used to prove a run never disturbs ranking. */
+async function portfolioHash(): Promise<string> {
+  const { data, error } = await (db.rpc as any)("ranked_block_portfolio");
+  if (error) throw new Error(`ranked_block_portfolio: ${error.message}`);
+  const ordered = (data ?? [])
+    .map((r: any) => ({ block_id: r.block_id, performance_rank: r.performance_rank, protected: r.protected }))
+    .sort((a: any, b: any) => a.performance_rank - b.performance_rank || String(a.block_id).localeCompare(String(b.block_id)));
+  return createHash("md5").update(JSON.stringify(ordered)).digest("hex");
+}
+
+const toMix = (m: any): Mix => ({
+  grandMean: Number(m.grand_mean),
+  pctEngaged: Number(m.pct_engaged),
+  pctNotEngaged: Number(m.pct_not_engaged),
+  pctActivelyDisengaged: Number(m.pct_actively_disengaged),
+});
+
+export async function runFinancialImpact(
+  teamId: string,
+  opts: { baselineWave?: string; followupWave?: string; actor?: string | null } = {},
+) {
+  const actor = opts.actor ?? null;
+
+  // Waves
+  const { data: waves, error: wErr } = await db.from("survey_waves").select("wave_id, wave_date");
+  if (wErr) throw new Error(`survey_waves: ${wErr.message}`);
+  const byId = new Map((waves ?? []).map((w) => [w.wave_id, w.wave_date as string]));
+  const baseline = opts.baselineWave ?? "W0";
+  const baseDate = byId.get(baseline);
+  if (!baseDate) throw new Error(`unknown baseline wave ${baseline}`);
+
+  let followup = opts.followupWave;
+  if (!followup) {
+    const { data: ansWaves, error: aErr } = await db.from("survey_answers").select("wave_id").eq("team_id", teamId).limit(10000);
+    if (aErr) throw new Error(`survey_answers: ${aErr.message}`);
+    const present = new Set((ansWaves ?? []).map((r) => r.wave_id as string));
+    followup = (waves ?? [])
+      .filter((w) => present.has(w.wave_id) && (w.wave_date as string) > baseDate)
+      .sort((a, b) => String(b.wave_date).localeCompare(String(a.wave_date)))[0]?.wave_id;
+  }
+  if (!followup) return { status: "no_followup" as FinancialRunStatus };
+  const followDate = byId.get(followup);
+  if (!followDate || followDate <= baseDate) return { status: "no_followup" as FinancialRunStatus };
+
+  // Inputs
+  const [{ data: aRow, error: asErr }, { data: fin, error: fErr }, { data: team, error: tErr }] = await Promise.all([
+    db.from("finance_assumptions").select("*").eq("id", true).single(),
+    db.from("team_financials").select("*").eq("team_id", teamId).maybeSingle(),
+    db.from("teams").select("headcount").eq("team_id", teamId).single(),
+  ]);
+  if (asErr) throw new Error(`finance_assumptions: ${asErr.message}`);
+  if (fErr) throw new Error(`team_financials: ${fErr.message}`);
+  if (tErr) throw new Error(`teams: ${tErr.message}`);
+  if (!fin) return { status: "missing_inputs" as FinancialRunStatus }; // never fall back to a default salary
+  const assumptions = mapAssumptions(aRow as Record<string, unknown>);
+  const headcount = Number(team.headcount);
+
+  const { data: cmp, error: cErr } = await (db.rpc as any)("team_engagement_comparison", { p_team: teamId, p_base: baseline, p_follow: followup });
+  if (cErr) throw new Error(`team_engagement_comparison: ${cErr.message}`);
+
+  // Comparable cycles across ALL teams (same "reportable" definition as the Follow-up associations table)
+  const { count: comparableCycles, error: ccErr } = await db
+    .from("outcomes")
+    .select("outcome_id", { count: "exact", head: true })
+    .eq("comparable_flag", true)
+    .eq("window_days", 84)
+    .gte("n_baseline", 5)
+    .gte("n_followup", 5)
+    .not("delta", "is", null);
+  if (ccErr) throw new Error(`outcomes: ${ccErr.message}`);
+  const illustrative = isIllustrative(comparableCycles ?? 0);
+
+  const inputsBase = {
+    assumptions: aRow,
+    team_financials: fin,
+    headcount,
+    waves: { baseline: { id: baseline, date: baseDate }, followup: { id: followup, date: followDate } },
+  };
+
+  if (cmp?.suppressed) {
+    const runId = `FIR_${crypto.randomUUID()}`;
+    ok(
+      await db.from("financial_impact_runs").insert({
+        run_id: runId,
+        team_id: teamId,
+        baseline_wave: baseline,
+        followup_wave: followup,
+        inputs: inputsBase,
+        results: { n: cmp.n ?? 0, suppressed: true },
+        attribution: {},
+        suppressed: true,
+        illustrative,
+        trace_id: null,
+        created_by: actor,
+      } as any),
+      "financial_impact_runs",
+    );
+    return { status: "suppressed" as FinancialRunStatus, run_id: runId, n: cmp.n ?? 0 };
+  }
+
+  // Plans in the window with their live blocks
+  const { data: planRows, error: pErr } = await db
+    .from("plans")
+    .select("plan_id, status, created_at, focus_item")
+    .eq("team_id", teamId)
+    .in("status", ["accepted", "in_progress", "completed"]);
+  if (pErr) throw new Error(`plans: ${pErr.message}`);
+  const { data: blockRows, error: pbErr } = await db
+    .from("plan_blocks")
+    .select("plan_id, position, block_id, decision, replaced_by_block_id")
+    .eq("plan_id", (planRows ?? []).length ? (planRows ?? []).map((p) => p.plan_id) : ["__none__"]) as any;
+  // fetch blocks per plan set (supabase .in with empty list matches nothing; guard above)
+  if (pbErr) throw new Error(`plan_blocks: ${pbErr.message}`);
+  const windowPlans = plansInWindow(planRows ?? [], (blockRows as any) ?? [], baseDate, followDate);
+
+  // Impact and attribution
+  const items: Record<string, { base: number; follow: number }> = {};
+  for (const [k, v] of Object.entries((cmp.items ?? {}) as Record<string, any>)) {
+    items[k] = { base: Number((v as any).base), follow: Number((v as any).follow) };
+  }
+  const impact = computeTeamImpact({
+    headcount,
+    avgSalary: Number(fin.avg_salary),
+    annualTurnover: Number(fin.annual_turnover),
+    absenceDays: Number(fin.absence_days_per_employee),
+    revenuePerEmployee: fin.revenue_per_employee == null ? null : Number(fin.revenue_per_employee),
+    base: toMix(cmp.base),
+    follow: toMix(cmp.follow),
+    suppressed: false,
+    a: assumptions,
+  });
+  const attribution = attributeImpact(impact.total ?? 0, items, windowPlans);
+
+  // Implementation cost across ALL live blocks of window plans (FUP blocks included: no credit, real cost)
+  const liveBlockIds = [...new Set(windowPlans.flatMap((p) => p.blockIds))];
+  let implementationCost: number | null = 0;
+  let missingCostBlocks: string[] = [];
+  if (liveBlockIds.length) {
+    const { data: costRows, error: costErr } = await db.from("block_costs").select("block_id, cost_per_team").in("block_id", liveBlockIds);
+    if (costErr) throw new Error(`block_costs: ${costErr.message}`);
+    const costById = new Map((costRows ?? []).map((c) => [c.block_id, c.cost_per_team as number | null]));
+    missingCostBlocks = liveBlockIds.filter((id) => !costById.has(id) || costById.get(id) == null);
+    if (missingCostBlocks.length) implementationCost = null;
+    else implementationCost = liveBlockIds.reduce((s, id) => s + Number(costById.get(id)), 0);
+  }
+  const netImpact = implementationCost == null ? null : (impact.total ?? 0) - implementationCost;
+  const roiValue = netImpact == null ? null : roi(netImpact, implementationCost);
+
+  // Validators
+  const hashBefore = await portfolioHash();
+  const attributedSum = attribution.blocks.reduce((s, b) => s + b.impact, 0);
+  const validators: { name: string; pass: boolean; detail: string }[] = [
+    { name: "suppression", pass: cmp.suppressed === false, detail: `n=${cmp.n}` },
+    { name: "inputs_present", pass: !!aRow && !!fin && headcount > 0, detail: `assumptions=${!!aRow} team_financials=${!!fin} headcount=${headcount}` },
+    {
+      name: "attribution_sums_to_total",
+      pass: Math.abs(attributedSum + attribution.unattributed - (impact.total ?? 0)) <= 0.01,
+      detail: `attributed=${attributedSum.toFixed(4)} unattributed=${attribution.unattributed.toFixed(4)} total=${(impact.total ?? 0).toFixed(4)}`,
+    },
+  ];
+
+  const results = {
+    n: cmp.n,
+    suppressed: false,
+    grand_mean_change: impact.grandMeanChange,
+    ad_pct_change: impact.adPctChange,
+    total_impact: impact.total,
+    implementation_cost: implementationCost,
+    net_impact: netImpact,
+    roi: roiValue,
+    measured_items: cmp.measured_items ?? [],
+    carried_items: cmp.carried_items ?? [],
+    cost_baseline: impact.costBaseline,
+    cost_followup: impact.costFollowup,
+    lens_a: impact.lensA,
+    impact_fraction: impact.impactFraction,
+    turnover_gap: impact.turnoverGap,
+    exits_avoided: impact.exitsAvoided,
+    turnover_savings: impact.turnoverSavings,
+    days_saved: impact.daysSaved,
+    absence_savings: impact.absenceSavings,
+    productivity_reference: impact.productivityReference,
+    missing_cost_blocks: missingCostBlocks,
+    comparable_cycles: comparableCycles ?? 0,
+    headcount,
+  };
+
+  // Trace first so the run can reference it
+  const traceId = `TRC_FIN_${crypto.randomUUID()}`;
+  const hashAfter = await portfolioHash();
+  validators.push({
+    name: "no_ranking_side_effects",
+    pass: hashBefore === hashAfter,
+    detail: hashBefore === hashAfter ? `md5 ${hashBefore} unchanged` : `md5 changed ${hashBefore} -> ${hashAfter}`,
+  });
+  ok(
+    await db.from("traces").insert({
+      trace_id: traceId,
+      plan_id: null,
+      request_type: "financial_impact",
+      inputs: { ...inputsBase, plans: windowPlans },
+      module_calls: [
+        { module: "team_engagement_comparison", output: cmp },
+        { module: "computeTeamImpact", output: impact },
+        { module: "attributeImpact", output: attribution },
+      ],
+      validator_results: validators,
+      model_version: "financial-v1 (deterministic)",
+    } as any),
+    "traces",
+  );
+
+  const runId = `FIR_${crypto.randomUUID()}`;
+  ok(
+    await db.from("financial_impact_runs").insert({
+      run_id: runId,
+      team_id: teamId,
+      baseline_wave: baseline,
+      followup_wave: followup,
+      inputs: { ...inputsBase, plans: windowPlans },
+      results,
+      attribution,
+      suppressed: false,
+      illustrative,
+      trace_id: traceId,
+      created_by: actor,
+    } as any),
+    "financial_impact_runs",
+  );
+
+  return { status: "ok" as FinancialRunStatus, run_id: runId, trace_id: traceId, results, attribution, validators };
+}
+
+export async function runFinancialImpactAll(actor: string | null = null) {
+  const { data: teams, error } = await db.from("teams").select("team_id").order("team_id");
+  if (error) throw new Error(`teams: ${error.message}`);
+  const out: Record<string, unknown> = {};
+  for (const t of teams ?? []) {
+    out[t.team_id] = await runFinancialImpact(t.team_id, { actor });
+  }
+  return out;
+}
