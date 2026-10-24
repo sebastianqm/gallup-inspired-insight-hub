@@ -169,6 +169,13 @@
       "when": 1792878317633,
       "tag": "0023_financial_impact_stage1",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792878797428,
+      "tag": "0024_block_costs_table",
+      "breakpoints": true
     }
   ]
 }

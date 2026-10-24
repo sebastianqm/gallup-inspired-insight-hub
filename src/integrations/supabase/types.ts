@@ -113,6 +113,38 @@ export type Database = {
         }
         Relationships: []
       }
+      block_costs: {
+        Row: {
+          block_id: string
+          cost_per_team: number | null
+          note: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          block_id: string
+          cost_per_team?: number | null
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          block_id?: string
+          cost_per_team?: number | null
+          note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "block_costs_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: true
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+        ]
+      }
       block_edges: {
         Row: {
           from_block_id: string
