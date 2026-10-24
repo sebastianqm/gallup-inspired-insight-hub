@@ -120,6 +120,13 @@
       "when": 1792874903392,
       "tag": "0016_automatic_performance_portfolio",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792875078602,
+      "tag": "0017_fix_performance_record_alias",
+      "breakpoints": true
     }
   ]
 }
