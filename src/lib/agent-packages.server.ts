@@ -44,6 +44,6 @@ export async function readPackage(actor:string,base64:string) {
 }
 export async function importPackage(actor:string,base64:string,identifier:string,restoreId?:string) {
  const {pkg}=await readPackage(actor,base64);agentSchema.parse({...pkg.agent,identifier});
- const result=await db.rpc('ai_agent_import_package',{p_actor:actor,p_package:pkg as unknown as Json,p_identifier:identifier,p_restore:restoreId ?? '00000000-0000-0000-0000-000000000000'});
+ const result=await db.rpc('ai_agent_import_package',{p_actor:actor,p_package:pkg as unknown as Json,p_identifier:identifier,p_restore:restoreId ?? (null as unknown as string)});
  if(result.error)throw new Error('Import failed. Use a unique identifier or your own Testing agent.');return{agentId:String(result.data)};
 }
