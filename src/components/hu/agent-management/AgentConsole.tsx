@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { PageTitle, Pill, Empty } from '@/components/hu/kit';
 import { HelpLabel } from '@/components/hu/Hint';
+import { ProviderAccounts } from './ProviderAccounts';
 
 type Detail=Awaited<ReturnType<typeof api.getAgentDetails>>;
 const tabs=[{id:'overview',label:'Overview',icon:Activity},{id:'agents',label:'Agents',icon:Bot},{id:'prompts',label:'Prompt Studio',icon:FileText},{id:'models',label:'Model Settings',icon:Cpu},{id:'memory',label:'Memory',icon:Database},{id:'history',label:'History',icon:History},{id:'exports',label:'Exports & Backups',icon:Download},{id:'audit',label:'Audit Logs',icon:ShieldCheck}];
