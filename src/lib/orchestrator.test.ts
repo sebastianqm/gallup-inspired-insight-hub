@@ -57,6 +57,12 @@ describe("Agent 1 provider selection", () => {
     expect((await pending).provider).toBe("lovable_gateway");
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("routes a dollar question to the data agent with financial_question", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply("anthropic/claude-haiku-4-5", { route: "data", reason_code: "financial_question", confidence: 0.92 })));
+    const result = await orchestrator({ ...input, message: "How much did my team recover this cycle in dollars?" });
+    expect(result).toMatchObject({ route: "data", reason_code: "financial_question", provider: "lovable_gateway" });
+  });
   it("records rule without calling a model for block edits", async () => {
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
     expect(await orchestrator({ ...input, message: "Create a new block for remote teams" })).toMatchObject({ route: "refuse", provider: "rule", model: "rule" });
