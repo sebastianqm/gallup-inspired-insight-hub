@@ -358,7 +358,7 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
 /** Agent test suite for the System Checks page. Managers or developers. */
 export const runAgentChecks = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ suite: z.enum(["orchestrator", "data", "evidence", "coach"]) }))
+  .inputValidator(z.object({ suite: z.enum(["orchestrator", "data", "evidence", "coach"]),runId:z.string().uuid().optional() }))
   .handler(async ({ data, context }) => {
     const { requireAccess } = await import("./access.server");
     await requireAccess(context, "module:tests");
@@ -370,21 +370,28 @@ export const runAgentChecks = createServerFn({ method: "POST" })
     ]);
     if (!m && !d) throw new Error("Only managers or developers can run checks.");
     const { agentChecks } = await import("./agent-checks.server");
-    return agentChecks(data.suite, context.userId);
+    const progress=data.runId?(await import('./checks.server')).progressWriter(data.runId,context.userId,data.suite):undefined;
+    return agentChecks(data.suite, context.userId,progress);
   });
 
 /** Nine end-to-end checks for the Auditor test page. */
-export const runChecks = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+export const runChecks = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({runId:z.string().uuid().optional()}).optional()).handler(async ({ context,data }) => {
   await (await import("./access.server")).requireAccess(context, "module:tests");
   const s = await srv();
+  const progress=data?.runId?(await import('./checks.server')).progressWriter(data.runId,context.userId,'engine'):undefined;
+  const {checkDescription}=await import('./checks.rules');
   const out: { name: string; pass: boolean; detail: string }[] = [];
   const add = (name: string, pass: boolean, detail: string) => out.push({ name, pass, detail });
   const safe = async (name: string, fn: () => Promise<void>) => {
+    const position=out.length;
+    await progress?.({phase:'running',position,name,description:checkDescription('engine',name)});
     try {
       await fn();
     } catch (e) {
       add(name, false, e instanceof Error ? e.message : String(e));
     }
+    const result=out[position];
+    if(result)await progress?.({phase:'finished',position,name,description:checkDescription('engine',name),pass:result.pass,detail:result.detail});
   };
   await safe("Signal computed", async () => {
     const a = await s.analyze("T01");
