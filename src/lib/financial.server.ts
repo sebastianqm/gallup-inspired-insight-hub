@@ -10,10 +10,38 @@ import {
   mapAssumptions,
   plansInWindow,
   roi,
+  type AttributionResult,
   type Mix,
 } from "./financial.rules";
 
 export type FinancialRunStatus = "ok" | "no_followup" | "missing_inputs" | "suppressed";
+
+/** Exact top-level keys the team_financial_impact_public view reads, plus diagnostic detail. */
+export interface FinancialResults {
+  n: number;
+  suppressed: boolean;
+  grand_mean_change: number | null;
+  ad_pct_change: number | null;
+  total_impact: number | null;
+  implementation_cost: number | null;
+  net_impact: number | null;
+  roi: number | null;
+  measured_items: string[];
+  carried_items: string[];
+  cost_baseline: number | null;
+  cost_followup: number | null;
+  lens_a: number | null;
+  impact_fraction: number | null;
+  turnover_gap: number | null;
+  exits_avoided: number | null;
+  turnover_savings: number | null;
+  days_saved: number | null;
+  absence_savings: number | null;
+  productivity_reference: number | null;
+  missing_cost_blocks: string[];
+  comparable_cycles: number;
+  headcount: number;
+}
 
 export interface FinancialRunResult {
   status: FinancialRunStatus;
@@ -21,8 +49,8 @@ export interface FinancialRunResult {
   run_id?: string | undefined;
   trace_id?: string | undefined;
   n?: number | undefined;
-  results?: Record<string, unknown> | undefined;
-  attribution?: unknown;
+  results?: FinancialResults | undefined;
+  attribution?: AttributionResult | undefined;
   validators?: { name: string; pass: boolean; detail: string }[] | undefined;
 }
 
@@ -190,27 +218,27 @@ export async function runFinancialImpact(
     },
   ];
 
-  const results = {
+  const results: FinancialResults = {
     n: cmp.n,
     suppressed: false,
-    grand_mean_change: impact.grandMeanChange,
-    ad_pct_change: impact.adPctChange,
-    total_impact: impact.total,
+    grand_mean_change: impact.grandMeanChange ?? null,
+    ad_pct_change: impact.adPctChange ?? null,
+    total_impact: impact.total ?? null,
     implementation_cost: implementationCost,
     net_impact: netImpact,
     roi: roiValue,
     measured_items: cmp.measured_items ?? [],
     carried_items: cmp.carried_items ?? [],
-    cost_baseline: impact.costBaseline,
-    cost_followup: impact.costFollowup,
-    lens_a: impact.lensA,
-    impact_fraction: impact.impactFraction,
-    turnover_gap: impact.turnoverGap,
-    exits_avoided: impact.exitsAvoided,
-    turnover_savings: impact.turnoverSavings,
-    days_saved: impact.daysSaved,
-    absence_savings: impact.absenceSavings,
-    productivity_reference: impact.productivityReference,
+    cost_baseline: impact.costBaseline ?? null,
+    cost_followup: impact.costFollowup ?? null,
+    lens_a: impact.lensA ?? null,
+    impact_fraction: impact.impactFraction ?? null,
+    turnover_gap: impact.turnoverGap ?? null,
+    exits_avoided: impact.exitsAvoided ?? null,
+    turnover_savings: impact.turnoverSavings ?? null,
+    days_saved: impact.daysSaved ?? null,
+    absence_savings: impact.absenceSavings ?? null,
+    productivity_reference: impact.productivityReference ?? null,
     missing_cost_blocks: missingCostBlocks,
     comparable_cycles: comparableCycles ?? 0,
     headcount,
