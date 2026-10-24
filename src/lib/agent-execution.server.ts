@@ -9,7 +9,7 @@ import { createLovableAiGatewayRunIdFetch } from './agent-gateway/run-id.server'
 import { agentRecord, details, appendEvent, audit } from './agent-management.server';
 import { configurationSchema, promptSchema, validateCapabilities, assertNoSecrets, type AgentConfiguration } from './agent-management.rules';
 
-export type ExecutionKeys = {lovable?:string;openai?:string;anthropic?:string;google?:string};
+export type ExecutionKeys = {lovable?:string|undefined;openai?:string|undefined;anthropic?:string|undefined;google?:string|undefined};
 export function configuredKey(config:AgentConfiguration,keys:ExecutionKeys) {
   const key=config.credential==='lovable'?keys.lovable:keys[config.provider];
   if(!key) throw new Error('Selected provider credential is not configured.');return key;
@@ -22,7 +22,7 @@ function providerModel(config:AgentConfiguration,key:string) {
   if(managed) return {model:createLovableAiGatewayProvider(key,undefined,{baseURL:'https://ai.gateway.lovable.dev/v1'})(config.model),run};
   return {model:createGoogleGenerativeAI({apiKey:key})(config.model.replace(/^google\//,'')),run};
 }
-export async function executeDraft(actor:string,input:{agentId:string;conversationId?:string;promptVersionId?:string;configVersionId?:string;message:string;requestId:string},keys:ExecutionKeys) {
+export async function executeDraft(actor:string,input:{agentId:string;conversationId?:string|undefined;promptVersionId?:string|undefined;configVersionId?:string|undefined;message:string;requestId:string},keys:ExecutionKeys) {
   assertNoSecrets(input.message);
   const d=await details(actor,input.agentId);
   if(d.agent.status==='archived'||d.agent.status==='paused')throw new Error('This agent is archived or paused.');

@@ -78,7 +78,7 @@ export async function cloneAgent(actor:string,id:string,identifier:string) {
   for(const kind of ['prompt','configuration'] as const) {const v=d.versions.find(v=>v.kind===kind);if(v) await saveVersion(actor,out.agentId,kind,v.content,'Cloned as a testing draft');}
   await audit(actor,out.agentId,'clone',{sourceAgentId:id});return out;
 }
-export async function memoryAction(actor:string,id:string,action:'add'|'invalidate'|'redact'|'rebuild'|'retention',input:{sourceEventId?:number;content?:string;memoryId?:string;days?:number}) {
+export async function memoryAction(actor:string,id:string,action:'add'|'invalidate'|'redact'|'rebuild'|'retention',input:{sourceEventId?:number|undefined;content?:string|undefined;memoryId?:string|undefined;days?:number|undefined}) {
   await agentRecord(id);
   if(action==='add') {
     const e=await db.from('ai_agent_events').select('*').eq('id',input.sourceEventId ?? 0).eq('agent_id',id).eq('owner_id',actor).single();
