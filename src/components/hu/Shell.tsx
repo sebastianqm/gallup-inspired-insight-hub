@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, Route as RouteIcon } from "lucide-react";
+import { moduleFromPath } from "@/lib/access.rules";
+import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
 import { teamsQ } from "@/lib/queries";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,10 +22,12 @@ const NAV = [
 const DEV_NAV = [
   { to: "/tests", label: "System Checks", icon: ClipboardCheck },
   { to: "/audit", label: "Trace detail", icon: Search },
+  { to: "/admin", label: "User management", icon: Users },
+  { to: "/journey", label: "User journeys", icon: RouteIcon },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { teamId, fullName, email, role } = useApp();
+  const { teamId, fullName, email, role, sessionId, canAccess } = useApp();
   const isDev = role === "Developer";
   const { data: teams } = useQuery(teamsQ);
   const team = teams?.find((t) => t.team_id === teamId);
@@ -37,10 +41,21 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const items = isDev ? DEV_NAV : NAV;
-  const devBlocked = isDev && !path.startsWith("/tests") && !path.startsWith("/audit");
-  useEffect(() => { if (devBlocked) navigate({ to: "/tests", replace: true }); }, [devBlocked, navigate]);
+  const items = (isDev ? DEV_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
+  const module = moduleFromPath(path);
+  const devBlocked = !module || !canAccess(`module:${module}`);
+  useEffect(() => {
+    if (devBlocked && items[0]) void navigate({ to: items[0].to, replace: true });
+  }, [devBlocked, navigate, items[0]?.to]);
+  useEffect(() => {
+    if (!module || devBlocked || sessionId === "ssr") return;
+    const visit = { sessionId, module, kind: "module_view" as const };
+    void recordJourney({ data: visit }).catch(() => undefined);
+    const timer = setInterval(() => { void recordJourney({ data: { ...visit, kind: "heartbeat" } }).catch(() => { void qc.invalidateQueries({ queryKey: ["me"] }); }); }, 30000);
+    return () => clearInterval(timer);
+  }, [module, devBlocked, sessionId, qc]);
   async function signOut() {
+    if (module) await recordJourney({ data: { sessionId, module, kind: "sign_out" } }).catch(() => undefined);
     await qc.cancelQueries();
     qc.clear();
     await supabase.auth.signOut();
@@ -76,7 +91,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
           <div className="text-sm">
             {isDev ? (
-              <span className="font-semibold">Developer view · System checks and traces</span>
+              <span className="font-semibold">Developer workspace</span>
             ) : (
               <>
                 <span className="text-xs font-semibold text-muted-foreground">Your team </span>
@@ -95,14 +110,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="flex-1 px-4 py-10 sm:px-10">
-          {devBlocked ? null : <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>}
+          {devBlocked ? <div className="text-center text-muted-foreground">No access to this module. Contact a developer.</div> : <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>}
         </main>
         <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground sm:px-8">
           Synthetic demo data. Not Gallup data.
         </footer>
       </div>
 
-      {path !== "/coach" && !isDev && (
+      {path !== "/coach" && !isDev && canAccess("agent:orchestrator") && (
         <>
           {chatOpen && (
             <div className="fixed bottom-24 right-4 z-40 flex h-[560px] max-h-[75vh] w-[min(420px,calc(100vw-2rem))] flex-col rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
