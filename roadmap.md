@@ -1,5 +1,9 @@
 # Roadmap
 
+## Automatic performance selection
+- [ ] Automatically select by observed performance, protect the top 15 against HR/Dev modifications and allow tail overrides
+- [ ] Notify HR/Dev about performance differences at the selection boundary; test protected actions and automatic ranking
+
 ## Notifications and block maturity
 - [x] Add top-right persistent notification bell for relevant team insights/data, plans and library changes, read state and scoped live updates
 - [x] Separate origin labels from maturity; add time-limited trials and awaiting-decision state; expiry excludes new recommendations even before library reconciliation
