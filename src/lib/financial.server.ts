@@ -85,6 +85,9 @@ export async function runFinancialImpact(
 ): Promise<FinancialRunResult> {
   const actor = opts.actor ?? null;
 
+  // Ranking hash before ANY read or write, so no_ranking_side_effects covers the whole run.
+  const hashBefore = await portfolioHash();
+
   // Waves
   const { data: waves, error: wErr } = await db.from("survey_waves").select("wave_id, wave_date");
   if (wErr) throw new Error(`survey_waves: ${wErr.message}`);
@@ -220,8 +223,7 @@ export async function runFinancialImpact(
   const netImpact = implementationCost == null ? null : (impact.total ?? 0) - implementationCost;
   const roiValue = netImpact == null ? null : roi(netImpact, implementationCost);
 
-  // Validators
-  const hashBefore = await portfolioHash();
+  // Validators (no_ranking_side_effects is appended after the writes, below)
   const attributedSum = attribution.blocks.reduce((s, b) => s + b.impact, 0);
   const validators: { name: string; pass: boolean; detail: string }[] = [
     { name: "suppression", pass: cmp.suppressed === false, detail: `n=${cmp.n}` },
