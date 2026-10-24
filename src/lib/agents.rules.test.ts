@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coachPreRule, coachValidators, numbersIn, nextStage, postRoute, preRoute, unsupportedNumbers } from "./agents.rules";
+import { coachPreRule, coachValidators, evidenceChecks, numbersIn, nextStage, postRoute, preRoute, unsupportedNumbers } from "./agents.rules";
 
 describe("orchestrator rules", () => {
   it("refuses block edits by rule before the model", () => expect(preRoute("Create a new block for remote teams.", "Manager")?.reason_code).toBe("block_edit_request"));
@@ -26,6 +26,29 @@ describe("number check", () => {
   it("accepts $1,450.45 when 1450.45 is in the rows", () => expect(unsupportedNumbers("Estimated impact is $1,450.45.", [1450.45])).toEqual([]));
   it("rejects $1,450 when only 1450.45 is allowed (no silent money rounding)", () => expect(unsupportedNumbers("Estimated impact is $1,450.", [1450.45])).toEqual(["1450"]));
   it("accepts 1,450 when 1450 is in the rows", () => expect(unsupportedNumbers("Cost is 1,450 USD.", [1450])).toEqual([]));
+});
+
+describe("evidence checks", () => {
+  it("accepts the absenteeism answer citing SRC_002 with no causal wording", () => {
+    const out = {
+      mode: "question",
+      items: [{
+        block_id: null,
+        insight: "The 78% figure comes from the Gallup Q12 meta-analysis.",
+        evidence: "Top-quartile business units show 78% lower absenteeism than bottom-quartile units [SRC_002].",
+        source_ids: ["SRC_002"],
+        explanation: "It is a reported association, not proof of cause, and the figure comes from the source summary.",
+        coverage: "supported",
+      }],
+    };
+    const checks = evidenceChecks(out, { packetSourceIds: ["SRC_002"], tableSourceIds: ["SRC_001", "SRC_002", "SRC_003", "SRC_004"], packetValues: [78], mode: "question", planOrder: [] });
+    expect(checks.every((c) => c.pass)).toBe(true);
+  });
+  it("rejects causal wording about the same figure", () => {
+    const out = { mode: "question", items: [{ block_id: null, insight: "x", evidence: "Engagement causes 78% lower absenteeism.", source_ids: ["SRC_002"], explanation: "x", coverage: "supported" }] };
+    const checks = evidenceChecks(out, { packetSourceIds: ["SRC_002"], tableSourceIds: ["SRC_002"], packetValues: [78], mode: "question", planOrder: [] });
+    expect(checks.find((c) => c.name === "claim")!.pass).toBe(false);
+  });
 });
 
 describe("coach rules", () => {
