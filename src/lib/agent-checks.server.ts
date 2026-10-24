@@ -28,6 +28,12 @@ export async function agentChecks(suite: "orchestrator" | "data" | "evidence" | 
   const chat = (message: string, blockId: string | null, role = "Manager", sessionId = sid(), teamId = TEAM) => handleChat({ message, sessionId, teamId, role, blockId, userId });
 
   if (suite === "orchestrator") {
+    await run("Router uses Anthropic key", async () => {
+      const { data: trace, error } = await db.from("traces").select("module_calls, model_version").eq("request_type", "chat_route").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      const call = (trace?.module_calls as { module?: string; provider?: string }[] | null)?.find((c) => c.module === "orchestrator");
+      return [call?.provider === "anthropic", `Last chat route: provider ${call?.provider ?? "none"}, model ${trace?.model_version ?? "none"}`];
+    });
     const cases: [string, string | null, string, string, string | null, string?][] = [
       ["Which Q12 item is lowest for my team this quarter?", null, "Manager", "data", null],
       ["Why was REC_02 recommended?", null, "Manager", "evidence", null],

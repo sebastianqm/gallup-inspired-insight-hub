@@ -24,7 +24,7 @@ export type ModuleCall = Json & { module: string };
 export type Validator = { name: string; pass: boolean; detail?: string; agent?: string };
 
 // ======================================================================
-// Claude (Lovable AI Gateway, native Messages API, streamed) for routing
+// Claude routing only: optional own key, then the existing gateway.
 // ======================================================================
 export const ROUTER_MODEL = "anthropic/claude-haiku-4-5";
 const ROUTER_SYSTEM = `You are the router for HuddleUp, a tool that helps managers act on Q12 engagement results.
@@ -60,13 +60,25 @@ const ROUTE_TOOL = {
   },
 };
 
-async function claudeRoute(userText: string): Promise<{ input: unknown; model: string }> {
+type RouterProvider = "anthropic" | "lovable_gateway" | "rule";
+class RouterTerminalError extends Error {}
+
+async function claudeRoute(userText: string, gatewayOnly = false): Promise<{ input: unknown; model: string; provider: RouterProvider }> {
+  const ownKey = gatewayOnly ? undefined : process.env["ANTHROPIC_API_KEY"];
+  const provider = ownKey ? "anthropic" : "lovable_gateway";
+  const requestedModel = ownKey ? process.env["ANTHROPIC_MODEL"] || "claude-haiku-5-5" : ROUTER_MODEL;
   const key = process.env["LOVABLE_API_KEY"] ?? "";
-  const r = await fetch("https://ai.gateway.lovable.dev/v1/messages", {
+  const controller = ownKey ? new AbortController() : undefined;
+  const timer = controller ? setTimeout(() => controller.abort(), 8000) : undefined;
+  try {
+  const r = await fetch(ownKey ? "https://api.anthropic.com/v1/messages" : "https://ai.gateway.lovable.dev/v1/messages", {
     method: "POST",
-    headers: { authorization: `Bearer ${key}`, "X-Lovable-AIG-SDK": "fetch", "content-type": "application/json", "anthropic-version": "2023-06-01" },
+    headers: ownKey
+      ? { "x-api-key": ownKey, "anthropic-version": "2023-06-01", "content-type": "application/json" }
+      : { authorization: `Bearer ${key}`, "X-Lovable-AIG-SDK": "fetch", "content-type": "application/json", "anthropic-version": "2023-06-01" },
+    ...(controller ? { signal: controller.signal } : {}),
     body: JSON.stringify({
-      model: ROUTER_MODEL,
+      model: requestedModel,
       max_tokens: 200,
       temperature: 0,
       stream: true,
@@ -76,12 +88,15 @@ async function claudeRoute(userText: string): Promise<{ input: unknown; model: s
       messages: [{ role: "user", content: userText }],
     }),
   });
+  if ([401, 402, 403, 404].includes(r.status)) {
+    throw new RouterTerminalError(`Router ${provider} access/configuration error (${r.status}). Check the configured key and model.`);
+  }
   if (!r.ok || !r.body) throw new Error(`router ${r.status}`);
   const reader = r.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
   let json = "";
-  let model = ROUTER_MODEL;
+  let model = requestedModel;
   let refused = false;
   for (;;) {
     const { done, value } = await reader.read();
@@ -96,14 +111,24 @@ async function claudeRoute(userText: string): Promise<{ input: unknown; model: s
         if (ev.type === "message_start" && ev.message?.model) model = ev.message.model;
         if (ev.type === "content_block_delta" && ev.delta?.type === "input_json_delta") json += ev.delta.partial_json ?? "";
         if (ev.type === "message_delta" && ev.delta?.stop_reason === "refusal") refused = true;
-        if (ev.type === "error") throw new Error(ev.error?.message ?? "router error");
+        if (ev.type === "error") {
+          if (ev.error?.type === "permission_error") throw new RouterTerminalError("Router provider denied access.");
+          throw new Error("router stream error");
+        }
       } catch (e) {
+        if (e instanceof RouterTerminalError) throw e;
         if (e instanceof Error && e.message.startsWith("router")) throw e;
       }
     }
   }
-  if (refused) throw new Error("router refusal");
-  return { input: json ? JSON.parse(json) : null, model };
+  if (refused) throw new RouterTerminalError("Router provider refused this request.");
+  return { input: json ? JSON.parse(json) : null, model, provider };
+  } catch (error) {
+    if (ownKey && !(error instanceof RouterTerminalError)) return await claudeRoute(userText, true);
+    throw error;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 // ======================================================================
@@ -115,18 +140,19 @@ export async function orchestrator(input: {
   blockId: string | null;
   coachSessionOpen: boolean;
   lastMessages: { role: string; content: string }[];
-}): Promise<RouteDecision & { latency_ms: number; model: string }> {
+}): Promise<RouteDecision & { latency_ms: number; model: string; provider: RouterProvider }> {
   const t0 = Date.now();
   const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
-  if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule" };
+  if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
   const ctx = input.lastMessages.length ? `Recent messages (context only):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 300)}`).join("\n")}\n\n` : "";
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
   try {
     const r = await claudeRoute(`${ctx}${sel}\nNew message: ${input.message}`);
-    return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model };
-  } catch {
+    return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model, provider: r.provider };
+  } catch (error) {
+    if (error instanceof RouterTerminalError) throw error;
     const d = postRoute(null, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen });
-    return { ...d, latency_ms: Date.now() - t0, model: "rule" };
+    return { ...d, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
   }
 }
 
@@ -615,11 +641,11 @@ export async function handleChat(i: ChatIn) {
 
   const d =
     i.forceAgent === "coach" && i.blockId
-      ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule" }
+      ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule", provider: "rule" as const }
       : i.forceAgent === "evidence_plan"
-        ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule" }
+        ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule", provider: "rule" as const }
         : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: [...(last ?? [])].reverse() });
-  const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms }];
+  const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms, provider: d.provider, model: d.model }];
   await db.from("traces").insert({
     trace_id: traceId,
     plan_id: planId,
@@ -664,7 +690,7 @@ export async function handleChat(i: ChatIn) {
     payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId };
     calls.push({ module: "coach", coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, latency_ms: Date.now() - t0 });
   }
-  await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: model }).eq("trace_id", traceId);
+  await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: d.model }).eq("trace_id", traceId);
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? i.blockId : null });
   return { answer, agent, traceId, route: d.route, reasonCode: d.reason_code, decidedBy: d.decided_by, ruleId: d.rule_id, payload, validators, calls };
 }
