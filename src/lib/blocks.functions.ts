@@ -17,8 +17,15 @@ export const blockInputSchema = z.object({
 });
 export type BlockInput = z.infer<typeof blockInputSchema>;
 
-/** Every field a manager may propose; HR/dev review the wording before approval. */
-export const proposalSchema = blockInputSchema.omit({ block_id: true });
+/** Managers must choose a real Q12 area for similarity review. */
+export const proposalSchema = blockInputSchema.omit({ block_id: true }).extend({ q12_item: z.string().regex(/^Q(0[1-9]|1[0-2])$/), objective: z.string().trim().min(3).max(500), instructions: z.string().trim().min(10).max(2000) });
+
+export const setActiveBlockLimit = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ limit: z.number().int().min(1).max(10000) }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./blocks.server")).setLimit(context, data.limit);
+  });
 
 export const getLibraryOverview = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await (await import("./access.server")).requireLibraryManager(context);
@@ -33,10 +40,10 @@ export const saveLibraryBlock = createServerFn({ method: "POST" }).middleware([r
   });
 
 export const setLibraryBlockStatus = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ block_id: z.string().min(1).max(30), action: z.enum(["approve", "suspend", "activate"]) }))
+  .inputValidator(z.object({ block_id: z.string().min(1).max(30), action: z.enum(["approve", "suspend", "activate"]), reason: z.enum(["manual", "poor_performance"]).optional() }))
   .handler(async ({ context, data }) => {
     await (await import("./access.server")).requireLibraryManager(context);
-    return (await import("./blocks.server")).setStatus(context, data.block_id, data.action);
+    return (await import("./blocks.server")).setStatus(context, data.block_id, data.action, data.reason);
   });
 
 export const deleteLibraryBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
@@ -53,10 +60,12 @@ export const importLibraryBlocks = createServerFn({ method: "POST" }).middleware
     return (await import("./blocks.server")).importBlocks(context, data.rows);
   });
 
-/** Managers propose new blocks from the action plan builder; they stay drafts until HR or a developer approves them. */
+/** Only managers propose; AI review may approve a unique block within capacity. */
 export const proposeBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(proposalSchema)
   .handler(async ({ context, data }) => {
     await (await import("./access.server")).requireAccess(context, "module:builder");
+    const { data: manager } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "manager" });
+    if (!manager) throw new Error("Only managers can propose from the builder.");
     return (await import("./blocks.server")).propose(context, data);
   });
