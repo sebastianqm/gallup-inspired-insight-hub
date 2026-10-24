@@ -170,7 +170,7 @@ function Library() {
                     <td className="px-3 py-4">
                       <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
                       <div className="font-bold">{b.name}</div>
-                      {b.review_state === "pending" && <div className="text-xs text-warning">Pending · similar blocks or capacity / review unavailable</div>}
+                      {["pending", "reviewing"].includes(b.review_state) && <details className="mt-2 max-w-md text-xs"><summary className="cursor-pointer font-semibold text-warning">{b.review_state === "reviewing" ? "AI reviewing…" : "Pending · review details"}</summary><pre className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{JSON.stringify(b.review_details, null, 2)}</pre></details>}
                       {b.objective && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground">{b.objective}</div>}
                     </td>
                     <td className="px-3 py-4"><Pill tone="navy">{b.q12_item}</Pill></td>
