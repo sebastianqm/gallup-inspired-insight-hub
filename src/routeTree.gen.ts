@@ -19,6 +19,7 @@ import { Route as AuthenticatedCoachRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedFollowupRouteImport } from './routes/_authenticated/followup'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedJourneyRouteImport } from './routes/_authenticated/journey'
+import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
 import { Route as AuthenticatedTestsRouteImport } from './routes/_authenticated/tests'
 import { Route as AuthenticatedBlocksBlockIdRouteImport } from './routes/_authenticated/blocks.$blockId'
 import { Route as ApiPublicClientErrorsRouteImport } from './routes/api/public/client-errors'
@@ -72,6 +73,11 @@ const AuthenticatedJourneyRoute = AuthenticatedJourneyRouteImport.update({
   path: '/journey',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLibraryRoute = AuthenticatedLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTestsRoute = AuthenticatedTestsRouteImport.update({
   id: '/tests',
   path: '/tests',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/followup': typeof AuthenticatedFollowupRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/journey': typeof AuthenticatedJourneyRoute
+  '/library': typeof AuthenticatedLibraryRoute
   '/tests': typeof AuthenticatedTestsRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/followup': typeof AuthenticatedFollowupRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/journey': typeof AuthenticatedJourneyRoute
+  '/library': typeof AuthenticatedLibraryRoute
   '/tests': typeof AuthenticatedTestsRoute
   '/': typeof AuthenticatedIndexRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/_authenticated/followup': typeof AuthenticatedFollowupRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/journey': typeof AuthenticatedJourneyRoute
+  '/_authenticated/library': typeof AuthenticatedLibraryRoute
   '/_authenticated/tests': typeof AuthenticatedTestsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/followup'
     | '/insights'
     | '/journey'
+    | '/library'
     | '/tests'
     | '/blocks/$blockId'
     | '/api/public/client-errors'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/followup'
     | '/insights'
     | '/journey'
+    | '/library'
     | '/tests'
     | '/'
     | '/blocks/$blockId'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/_authenticated/followup'
     | '/_authenticated/insights'
     | '/_authenticated/journey'
+    | '/_authenticated/library'
     | '/_authenticated/tests'
     | '/_authenticated/'
     | '/_authenticated/blocks/$blockId'
@@ -257,6 +269,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedJourneyRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/library': {
+      id: '/_authenticated/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof AuthenticatedLibraryRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/tests': {
       id: '/_authenticated/tests'
       path: '/tests'
@@ -289,6 +308,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFollowupRoute: typeof AuthenticatedFollowupRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedJourneyRoute: typeof AuthenticatedJourneyRoute
+  AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
   AuthenticatedTestsRoute: typeof AuthenticatedTestsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedBlocksBlockIdRoute: typeof AuthenticatedBlocksBlockIdRoute
@@ -302,6 +322,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFollowupRoute: AuthenticatedFollowupRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedJourneyRoute: AuthenticatedJourneyRoute,
+  AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
   AuthenticatedTestsRoute: AuthenticatedTestsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedBlocksBlockIdRoute: AuthenticatedBlocksBlockIdRoute,

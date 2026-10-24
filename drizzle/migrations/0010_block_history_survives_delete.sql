@@ -1,0 +1,2 @@
+ALTER TABLE public.block_history DROP CONSTRAINT block_history_block_id_fkey;
+COMMENT ON COLUMN public.block_history.block_id IS 'Text copy of the block id; no FK so the history survives block deletion.';

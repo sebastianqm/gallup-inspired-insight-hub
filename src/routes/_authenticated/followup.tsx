@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/followup")({
 function FollowUp() {
   const { teamId, role } = useApp();
   const qc = useQueryClient();
-  const plans = useQuery({ ...plansQ(teamId), enabled: role !== "HR Leader" });
+  const plans = useQuery({ ...plansQ(teamId), enabled: role !== "HR" });
   const { data: blocks } = useQuery(blocksQ);
   const effects = useQuery({ queryKey: ["effects"], queryFn: () => getBlockEffects() });
   const ev = useMutation({
@@ -42,7 +42,7 @@ function FollowUp() {
   return (
     <div>
       <PageTitle title="Follow-up and Learning" sub="Results are associations from synthetic data. They do not show that a block caused a change." />
-      {role !== "HR Leader" && (
+      {role !== "HR" && (
         <div className="space-y-5">
           {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
           {plans.data?.map((p) => {

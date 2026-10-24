@@ -1,0 +1,62 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+export const blockInputSchema = z.object({
+  block_id: z.string().trim().min(2).max(30).regex(/^[A-Z][A-Z0-9_]*$/, "Use uppercase letters, numbers and underscores, starting with a letter"),
+  name: z.string().trim().min(3).max(120),
+  q12_item: z.string().trim().min(1).max(12),
+  actor: z.string().trim().max(60).nullable(),
+  objective: z.string().trim().max(500).nullable(),
+  instructions: z.string().trim().max(2000).nullable(),
+  duration_minutes: z.number().int().min(5).max(240).nullable(),
+  cadence: z.string().trim().max(60).nullable(),
+  measurement: z.string().trim().max(300).nullable(),
+  risk_notes: z.string().trim().max(500).nullable(),
+  engagement_need: z.string().trim().max(120).nullable(),
+});
+export type BlockInput = z.infer<typeof blockInputSchema>;
+
+/** Every field a manager may propose; HR/dev review the wording before approval. */
+export const proposalSchema = blockInputSchema.omit({ block_id: true });
+
+export const getLibraryOverview = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  await (await import("./access.server")).requireLibraryManager(context);
+  return (await import("./blocks.server")).overview();
+});
+
+export const saveLibraryBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ block: blockInputSchema, isNew: z.boolean() }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./blocks.server")).saveBlock(context, data.block, data.isNew);
+  });
+
+export const setLibraryBlockStatus = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ block_id: z.string().min(1).max(30), action: z.enum(["approve", "suspend", "activate"]) }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./blocks.server")).setStatus(context, data.block_id, data.action);
+  });
+
+export const deleteLibraryBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ block_id: z.string().min(1).max(30), confirmation: z.string() }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./blocks.server")).deleteBlock(context, data.block_id, data.confirmation);
+  });
+
+export const importLibraryBlocks = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ rows: z.array(blockInputSchema).min(1).max(100) }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./blocks.server")).importBlocks(context, data.rows);
+  });
+
+/** Managers propose new blocks from the action plan builder; they stay drafts until HR or a developer approves them. */
+export const proposeBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(proposalSchema)
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
+    return (await import("./blocks.server")).propose(context, data);
+  });

@@ -8,11 +8,12 @@ export const MODULES = [
   { id: "audit", label: "Trace detail", path: "/audit", devOnly: false },
   { id: "admin", label: "User management", path: "/admin", devOnly: true },
   { id: "journey", label: "User journeys", path: "/journey", devOnly: true },
+  { id: "library", label: "Block library", path: "/library", devOnly: false },
 ] as const;
 export const AGENTS = ["orchestrator", "data", "evidence", "coach"] as const;
 export type AgentId = typeof AGENTS[number];
 export type AccessMap = Record<string, boolean>;
-export type ManagedRole = "manager" | "developer";
+export type ManagedRole = "manager" | "developer" | "hr";
 export function hasAccess(role: ManagedRole, resource: string, overrides: AccessMap = {}, enabled = true) {
   if (!enabled) return false;
   const [kind, id] = resource.split(":");
@@ -20,10 +21,13 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
     const mod = MODULES.find(m => m.id === id);
     if (!mod) return false;
     if (mod.devOnly) return role === "developer";
-    if (role === "developer" && !["tests", "audit"].includes(id ?? "")) return false;
-    return overrides[resource] ?? (role === "developer" || id !== "audit");
+    // The block library is managed only by HR and developers; overrides cannot open it to managers.
+    if (id === "library") return role === "hr" || role === "developer";
+    if (role === "developer") return ["tests", "audit"].includes(id ?? "") ? overrides[resource] ?? true : false;
+    if (role === "hr") return overrides[resource] ?? false;
+    return overrides[resource] ?? id !== "audit";
   }
-  if (kind === "agent" && AGENTS.some(a => a === id)) return overrides[resource] ?? true;
+  if (kind === "agent" && AGENTS.some(a => a === id)) return role === "hr" ? false : overrides[resource] ?? true;
   return false;
 }
 export function moduleFromPath(path: string) {

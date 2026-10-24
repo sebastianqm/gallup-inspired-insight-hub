@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const role = z.enum(["Manager", "Developer", "HR Leader", "Auditor"]).optional();
+const role = z.enum(["Manager", "Developer", "HR"]).optional();
 const srv = () => import("./huddle.server");
 
 type AuthCtx = { supabase: import("@supabase/supabase-js").SupabaseClient<import("@/integrations/supabase/types").Database>; userId: string };

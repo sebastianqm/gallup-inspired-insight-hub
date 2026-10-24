@@ -1,0 +1,338 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp } from "lucide-react";
+import { toast } from "sonner";
+import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, type BlockInput } from "@/lib/blocks.functions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/library")({
+  head: () => ({
+    meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { title: "Block library — HuddleUp" },
+      { name: "description", content: "HR and developer management of the action block library: create, approve, suspend, delete, bulk import and performance." },
+      { property: "og:title", content: "Block library — HuddleUp" },
+      { property: "og:description", content: "Manage the approved action block library with a full change history." },
+    ],
+  }),
+  component: Library,
+});
+
+type Overview = Awaited<ReturnType<typeof getLibraryOverview>>;
+type BlockRow = Overview["blocks"][number];
+const time = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : "—");
+const originTone: Record<string, "soft" | "lavender" | "warn" | "ok"> = { library: "soft", bulk: "lavender", manual: "warn", ai: "ok" };
+const statusTone: Record<string, "ok" | "warn" | "bad" | "soft"> = { active: "ok", draft: "warn", suspended: "bad" };
+const emptyDraft: BlockInput = { block_id: "", name: "", q12_item: "Q04", actor: "Manager", objective: "", instructions: "", duration_minutes: 30, cadence: "", measurement: "", risk_notes: "", engagement_need: "" };
+
+const CSV_HEADER = "block_id,name,q12_item,actor,objective,instructions,duration_minutes,cadence,measurement,risk_notes";
+function parseCsv(text: string): BlockInput[] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(field); field = ""; if (row.some(v => v.trim())) rows.push(row); row = []; }
+    else field += c;
+  }
+  row.push(field);
+  if (row.some(v => v.trim())) rows.push(row);
+  if (!rows.length) return [];
+  const header = rows[0]!.map(h => h.trim());
+  if (header.join(",") !== CSV_HEADER) throw new Error(`The first row must be exactly: ${CSV_HEADER}`);
+  return rows.slice(1).map(r => ({
+    block_id: r[0]?.trim() ?? "", name: r[1]?.trim() ?? "", q12_item: r[2]?.trim() ?? "",
+    actor: r[3]?.trim() || null, objective: r[4]?.trim() || null, instructions: r[5]?.trim() || null,
+    duration_minutes: r[6]?.trim() ? Number(r[6]) : null, cadence: r[7]?.trim() || null,
+    measurement: r[8]?.trim() || null, risk_notes: r[9]?.trim() || null, engagement_need: null,
+  }));
+}
+
+function Library() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({ queryKey: ["library"], queryFn: () => getLibraryOverview() });
+  const [tab, setTab] = useState("blocks");
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState<{ block: BlockInput; isNew: boolean } | null>(null);
+  const [deleting, setDeleting] = useState<BlockRow | null>(null);
+  const [confirm, setConfirm] = useState("");
+  const [csv, setCsv] = useState("");
+  const [csvRows, setCsvRows] = useState<BlockInput[] | null>(null);
+  const [csvError, setCsvError] = useState("");
+  const [teamFilter, setTeamFilter] = useState("all");
+  const [itemFilter, setItemFilter] = useState("all");
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ["library"] });
+  const save = useMutation({
+    mutationFn: (d: { block: BlockInput; isNew: boolean }) => saveLibraryBlock({ data: d }),
+    onSuccess: () => { setDraft(null); void refresh(); toast.success("Block saved · history updated"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const status = useMutation({
+    mutationFn: (d: { block_id: string; action: "approve" | "suspend" | "activate" }) => setLibraryBlockStatus({ data: d }),
+    onSuccess: (_r, d) => { void refresh(); toast.success(d.action === "approve" ? "Block approved and linked to the Action Graph" : d.action === "suspend" ? "Block suspended" : "Block activated"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: () => { if (!deleting) throw new Error("Select a block"); return deleteLibraryBlock({ data: { block_id: deleting.block_id, confirmation: confirm } }); },
+    onSuccess: () => { setDeleting(null); void refresh(); toast.success("Block deleted · history retained"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const importer = useMutation({
+    mutationFn: (rows: BlockInput[]) => importLibraryBlocks({ data: { rows } }),
+    onSuccess: (r) => { setCsv(""); setCsvRows(null); void refresh(); toast.success(`${r.imported} blocks imported as drafts · review and approve them`); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const blocks = useMemo(() => (data?.blocks ?? []).filter(b => `${b.block_id} ${b.name}`.toLowerCase().includes(search.toLowerCase())), [data, search]);
+  const counts = useMemo(() => ({
+    total: data?.blocks.length ?? 0,
+    active: data?.blocks.filter(b => b.status === "active").length ?? 0,
+    draft: data?.blocks.filter(b => b.status === "draft").length ?? 0,
+    suspended: data?.blocks.filter(b => b.status === "suspended").length ?? 0,
+  }), [data]);
+  const perfRows = useMemo(() => (data?.blocks ?? [])
+    .filter(b => itemFilter === "all" || b.q12_item === itemFilter)
+    .map(b => {
+      const s = data!.stats[b.block_id];
+      const teams = (s?.teams ?? []).filter(t => teamFilter === "all" || t.team_id === teamFilter);
+      return { b, s, teams };
+    })
+    .filter(r => teamFilter === "all" || r.teams.length > 0)
+    .sort((a, z) => (z.s?.proposed ?? 0) - (a.s?.proposed ?? 0)), [data, teamFilter, itemFilter]);
+  const q12Items = useMemo(() => [...new Set((data?.blocks ?? []).map(b => b.q12_item))].sort(), [data]);
+
+  function previewCsv(text: string) {
+    setCsv(text);
+    setCsvRows(null);
+    setCsvError("");
+    if (!text.trim()) return;
+    try { setCsvRows(parseCsv(text)); } catch (e) { setCsvError(e instanceof Error ? e.message : "Could not parse the CSV."); }
+  }
+
+  return (
+    <div>
+      <PageTitle
+        title="Block library"
+        sub="Create, approve, suspend and delete action blocks. Every change is recorded with who, what and when. New blocks start as drafts and only reach managers once approved."
+        right={<Button onClick={() => setDraft({ block: { ...emptyDraft }, isNew: true })}><Plus /> New block</Button>}
+      />
+      <div className="mb-8 grid gap-4 sm:grid-cols-4">
+        {[
+          { label: "Blocks in library", value: counts.total },
+          { label: "Active", value: counts.active },
+          { label: "Drafts pending approval", value: counts.draft },
+          { label: "Suspended", value: counts.suspended },
+        ].map(s => (
+          <Panel key={s.label} className="!p-5">
+            <div className="text-sm text-muted-foreground">{s.label}</div>
+            <div className="mt-2 text-3xl font-bold">{s.value}</div>
+          </Panel>
+        ))}
+      </div>
+      <div className="mb-6 flex flex-wrap gap-2 border-b pb-4">
+        {[{ id: "blocks", label: "Blocks", icon: Boxes }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
+          <Button key={t.id} variant={tab === t.id ? "default" : "ghost"} onClick={() => setTab(t.id)}><t.icon />{t.label}</Button>
+        ))}
+      </div>
+
+      {isLoading && <div className="h-40 animate-pulse rounded-xl bg-muted" />}
+
+      {data && tab === "blocks" && (
+        <>
+          <Input aria-label="Search blocks" placeholder="Search blocks…" className="mb-5 max-w-sm" value={search} onChange={e => setSearch(e.target.value)} />
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b text-muted-foreground">
+                <tr>{["Block", "Area", "Origin", "Status", "Duration", "Last change", ""].map((h, i) => <th key={i} className="px-3 py-3 font-semibold">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {blocks.map(b => (
+                  <tr key={b.block_id} className="border-b">
+                    <td className="px-3 py-4">
+                      <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
+                      <div className="font-bold">{b.name}</div>
+                      {b.objective && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground">{b.objective}</div>}
+                    </td>
+                    <td className="px-3 py-4"><Pill tone="navy">{b.q12_item}</Pill></td>
+                    <td className="px-3 py-4"><Pill tone={originTone[b.origin ?? "library"] ?? "soft"}>{b.origin ?? "library"}</Pill></td>
+                    <td className="px-3 py-4"><Pill tone={statusTone[b.status] ?? "soft"}>{b.status}</Pill></td>
+                    <td className="px-3 py-4 text-xs text-muted-foreground">{b.duration_minutes ?? "—"} min</td>
+                    <td className="px-3 py-4 text-xs text-muted-foreground">{time(b.updated_at)}</td>
+                    <td className="px-3 py-4">
+                      <div className="flex items-center gap-1">
+                        {b.status === "draft" && <Button variant="ghost" size="icon" aria-label={`Approve ${b.block_id}`} title="Approve" onClick={() => status.mutate({ block_id: b.block_id, action: "approve" })}><Check className="text-success" /></Button>}
+                        {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} title="Suspend" onClick={() => status.mutate({ block_id: b.block_id, action: "suspend" })}><CirclePause className="text-warning" /></Button>}
+                        {b.status === "suspended" && <Button variant="ghost" size="icon" aria-label={`Activate ${b.block_id}`} title="Activate" onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
+                        <Button variant="ghost" size="icon" aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need }, isNew: false })}><Pencil /></Button>
+                        <Button variant="ghost" size="icon" aria-label={`Delete ${b.block_id}`} onClick={() => { setDeleting(b); setConfirm(""); }}><Trash2 className="text-destructive" /></Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {blocks.length === 0 && <Empty>No blocks match your search.</Empty>}
+          </div>
+        </>
+      )}
+
+      {data && tab === "performance" && (
+        <>
+          <div className="mb-5 flex flex-wrap gap-3">
+            <select aria-label="Filter by team" className="rounded-lg border bg-background p-2 text-sm" value={teamFilter} onChange={e => setTeamFilter(e.target.value)}>
+              <option value="all">All teams</option>
+              {data.teams.map(t => <option key={t.team_id} value={t.team_id}>{t.name} · {t.manager_name}</option>)}
+            </select>
+            <select aria-label="Filter by area" className="rounded-lg border bg-background p-2 text-sm" value={itemFilter} onChange={e => setItemFilter(e.target.value)}>
+              <option value="all">All Q12 areas</option>
+              {q12Items.map(q => <option key={q} value={q}>{q}</option>)}
+            </select>
+          </div>
+          <div className="space-y-3">
+            {perfRows.map(({ b, s, teams }) => (
+              <details key={b.block_id} className="rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer">
+                  <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span> <span className="font-bold">{b.name}</span> <Pill tone={statusTone[b.status] ?? "soft"}>{b.status}</Pill> <Pill tone="soft">{b.actor ?? "—"}</Pill>
+                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                    <span>Plans proposed: <b className="text-foreground">{s?.proposed ?? 0}</b></span>
+                    <span>Accepted: <b className="text-foreground">{s?.accepted ?? 0}</b></span>
+                    <span>Teams using it: <b className="text-foreground">{s?.teams.length ?? 0}</b></span>
+                    <span>Avg outcome delta: <b className={cn("text-foreground", (s?.avgDelta ?? 0) > 0 && "text-success", (s?.avgDelta ?? 0) < 0 && "text-destructive")}>{s?.avgDelta === null || s?.avgDelta === undefined ? "No data yet" : s.avgDelta}</b></span>
+                  </div>
+                </summary>
+                <table className="mt-4 w-full text-left text-sm">
+                  <thead className="border-b text-xs text-muted-foreground"><tr>{["Team", "Manager", "Plans", "Accepted"].map((h, i) => <th key={i} className="px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
+                  <tbody>
+                    {teams.map(t => {
+                      const team = data.teams.find(x => x.team_id === t.team_id);
+                      return (
+                        <tr key={t.team_id} className="border-b">
+                          <td className="px-2 py-2 font-semibold">{team?.name ?? t.team_id}</td>
+                          <td className="px-2 py-2">{team?.manager_name ?? "—"}</td>
+                          <td className="px-2 py-2 tabular-nums">{t.plans}</td>
+                          <td className="px-2 py-2 tabular-nums">{t.accepted}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {teams.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No team has used this block yet.</p>}
+              </details>
+            ))}
+            {perfRows.length === 0 && <Empty>No blocks match these filters.</Empty>}
+          </div>
+        </>
+      )}
+
+      {data && tab === "history" && (
+        <div className="space-y-3">
+          {data.history.length === 0 && <Empty>No changes recorded yet.</Empty>}
+          {data.history.map(h => (
+            <details key={h.id} className="rounded-xl border bg-card p-4">
+              <summary className="cursor-pointer">
+                <span className="font-mono text-xs font-semibold text-primary">{h.block_id}</span> <span className="font-bold">{h.action}</span>
+                <div className="mt-1 text-xs text-muted-foreground">{time(h.created_at)} · by {h.actor_label}</div>
+              </summary>
+              <pre className="mt-4 overflow-x-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(h.changes, null, 2)}</pre>
+            </details>
+          ))}
+        </div>
+      )}
+
+      {data && tab === "import" && (
+        <Panel>
+          <h3 className="font-display text-lg font-bold">Bulk import from CSV</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Upload up to 100 blocks at once. Imported blocks arrive as <b>drafts</b> with origin <b>bulk</b> — review and approve them in the Blocks tab before managers can use them. The first row must be exactly:</p>
+          <code className="mt-2 block overflow-x-auto rounded-lg bg-muted p-3 text-xs">{CSV_HEADER}</code>
+          <Textarea aria-label="CSV content" className="mt-4 font-mono text-xs" rows={8} placeholder={`${CSV_HEADER}\nRES_03,Weekly workload check-in,Q06,Manager,Spot overload early,Ask each person...`} value={csv} onChange={e => previewCsv(e.target.value)} />
+          <input
+            type="file" accept=".csv,text/csv" aria-label="Choose CSV file" className="mt-3 text-sm"
+            onChange={e => { const f = e.target.files?.[0]; if (f) void f.text().then(previewCsv); }}
+          />
+          {csvError && <p role="alert" className="mt-3 text-sm text-destructive">{csvError}</p>}
+          {csvRows && (
+            <div className="mt-4">
+              <div className="mb-2 text-sm font-semibold">Preview · {csvRows.length} blocks</div>
+              <div className="max-h-56 overflow-y-auto rounded-lg border">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b bg-muted"><tr>{["ID", "Name", "Area", "Min"].map((h, i) => <th key={i} className="px-2 py-2">{h}</th>)}</tr></thead>
+                  <tbody>{csvRows.map(r => <tr key={r.block_id} className="border-b"><td className="px-2 py-1.5 font-mono">{r.block_id}</td><td className="px-2 py-1.5">{r.name}</td><td className="px-2 py-1.5">{r.q12_item}</td><td className="px-2 py-1.5">{r.duration_minutes ?? "—"}</td></tr>)}</tbody>
+                </table>
+              </div>
+              <Button className="mt-4" disabled={importer.isPending} onClick={() => importer.mutate(csvRows)}><FileUp /> {importer.isPending ? "Importing…" : `Import ${csvRows.length} blocks as drafts`}</Button>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      <Dialog open={draft !== null} onOpenChange={open => { if (!open) setDraft(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader><DialogTitle>{draft?.isNew ? "New block" : `Edit ${draft?.block.block_id}`}</DialogTitle></DialogHeader>
+          {draft && (
+            <form className="space-y-4" onSubmit={e => { e.preventDefault(); save.mutate(draft); }}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold">Block ID
+                  <Input className="mt-1 font-mono" required disabled={!draft.isNew} placeholder="RES_03" value={draft.block.block_id} onChange={e => setDraft({ ...draft, block: { ...draft.block, block_id: e.target.value.toUpperCase() } })} />
+                </label>
+                <label className="text-sm font-semibold">Q12 area
+                  <Input className="mt-1" required placeholder="Q06" value={draft.block.q12_item} onChange={e => setDraft({ ...draft, block: { ...draft.block, q12_item: e.target.value.toUpperCase() } })} />
+                </label>
+                <label className="text-sm font-semibold sm:col-span-2">Name
+                  <Input className="mt-1" required value={draft.block.name} onChange={e => setDraft({ ...draft, block: { ...draft.block, name: e.target.value } })} />
+                </label>
+                <label className="text-sm font-semibold">Who leads it (role)
+                  <Input className="mt-1" placeholder="Manager" value={draft.block.actor ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, actor: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold">Duration (minutes)
+                  <Input className="mt-1" type="number" min={5} max={240} value={draft.block.duration_minutes ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, duration_minutes: e.target.value ? Number(e.target.value) : null } })} />
+                </label>
+                <label className="text-sm font-semibold">Cadence
+                  <Input className="mt-1" placeholder="Weekly" value={draft.block.cadence ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, cadence: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold">Engagement need
+                  <Input className="mt-1" value={draft.block.engagement_need ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, engagement_need: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold sm:col-span-2">Objective
+                  <Textarea className="mt-1" rows={2} value={draft.block.objective ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, objective: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold sm:col-span-2">Instructions
+                  <Textarea className="mt-1" rows={4} value={draft.block.instructions ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, instructions: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold sm:col-span-2">How it's measured
+                  <Textarea className="mt-1" rows={2} value={draft.block.measurement ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, measurement: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold sm:col-span-2">Risk notes
+                  <Textarea className="mt-1" rows={2} value={draft.block.risk_notes ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, risk_notes: e.target.value || null } })} />
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">{draft.isNew ? "The block is created as a draft with origin manual. Approve it to make it available to managers." : "Edits apply immediately; an active block stays active."} The change is recorded in the history.</p>
+              <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save block"}</Button>
+              {save.error && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleting !== null} onOpenChange={open => { if (!open) setDeleting(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete {deleting?.block_id}?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">The block and its graph links are removed; the change history is retained. Blocks already used in plans cannot be deleted — suspend them instead. Enter the block id to confirm.</p>
+          <Input aria-label="Deletion confirmation" value={confirm} onChange={e => setConfirm(e.target.value)} />
+          <Button variant="destructive" disabled={confirm !== deleting?.block_id || remove.isPending} onClick={() => remove.mutate()}><Trash2 />{remove.isPending ? "Deleting…" : "Delete block"}</Button>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

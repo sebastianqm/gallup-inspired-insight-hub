@@ -143,11 +143,42 @@ export type Database = {
           },
         ]
       }
+      block_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_label: string
+          block_id: string
+          changes: Json
+          created_at: string
+          id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_label: string
+          block_id: string
+          changes?: Json
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_label?: string
+          block_id?: string
+          changes?: Json
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
       blocks: {
         Row: {
           actor: string | null
           block_id: string
           cadence: string | null
+          created_by: string | null
           duration_minutes: number | null
           eligibility_rules: Json
           engagement_need: string | null
@@ -157,10 +188,13 @@ export type Database = {
           measurement: string | null
           name: string
           objective: string | null
+          origin: string
           q12_item: string
           q12_level: string | null
           risk_notes: string | null
           status: string
+          updated_at: string
+          updated_by: string | null
           version: number
           version_label: string | null
         }
@@ -168,6 +202,7 @@ export type Database = {
           actor?: string | null
           block_id: string
           cadence?: string | null
+          created_by?: string | null
           duration_minutes?: number | null
           eligibility_rules?: Json
           engagement_need?: string | null
@@ -177,10 +212,13 @@ export type Database = {
           measurement?: string | null
           name: string
           objective?: string | null
+          origin?: string
           q12_item: string
           q12_level?: string | null
           risk_notes?: string | null
           status?: string
+          updated_at?: string
+          updated_by?: string | null
           version?: number
           version_label?: string | null
         }
@@ -188,6 +226,7 @@ export type Database = {
           actor?: string | null
           block_id?: string
           cadence?: string | null
+          created_by?: string | null
           duration_minutes?: number | null
           eligibility_rules?: Json
           engagement_need?: string | null
@@ -197,10 +236,13 @@ export type Database = {
           measurement?: string | null
           name?: string
           objective?: string | null
+          origin?: string
           q12_item?: string
           q12_level?: string | null
           risk_notes?: string | null
           status?: string
+          updated_at?: string
+          updated_by?: string | null
           version?: number
           version_label?: string | null
         }
@@ -1108,7 +1150,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "manager" | "developer"
+      app_role: "manager" | "developer" | "hr"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1236,7 +1278,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["manager", "developer"],
+      app_role: ["manager", "developer", "hr"],
     },
   },
 } as const
