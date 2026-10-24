@@ -5,7 +5,7 @@ import { Pill } from "./kit";
 type Review = Awaited<ReturnType<typeof proposeBlock>>;
 export function ProposalReview({ review }: { review: Review }) {
   return <section className="space-y-4 border-t pt-4" aria-label="Proposal review result">
-    <div className="font-semibold">{review.decision === "auto_approved" ? "✓ Automatically approved" : review.decision === "auto_rejected" ? "Automatically rejected · previous HR / Dev decision" : "Pending HR / Dev review"}</div>
+    <div className="font-semibold">{review.decision === "auto_approved" ? "✓ Automatically approved for trial" : review.decision === "auto_rejected" ? "Automatically rejected · previous HR / Dev decision" : "Pending HR / Dev review"}</div>
     {review.learning && <div className="text-sm text-muted-foreground">Equivalent HR / Dev decisions: {review.learning.reasons.map(r => <p key={r.block_id}>{r.block_id}{r.reason ? ` · ${r.reason}` : ""}</p>)}</div>}
     {review.reviewError && <p className="text-sm text-warning">{review.reviewError}</p>}
     {review.capacityReached && <p className="text-sm text-muted-foreground">Activation is waiting for available capacity.</p>}
