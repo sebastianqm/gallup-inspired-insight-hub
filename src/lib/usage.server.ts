@@ -10,7 +10,7 @@ async function creditEstimate(model: string, usage: ModelUsage) {
     const r = await fetch("https://ai.gateway.lovable.dev/v1/models", { headers: { Authorization: `Bearer ${key}` } });
     if (!r.ok) return null;
     const catalog = await r.json();
-    const item = catalog.data?.find((m: { id: string }) => m.id === model || m.id === `anthropic/${model.replace(/-\d{8}$/, "")}`);
+    const item = catalog.data?.find((m: { id: string }) => m.id === model || m.id === `anthropic/${model.replace(/-\d{8}$/, "")}` || m.id === `openai/${model}`);
     const p = item?.pricing;
     if (p?.cost_currency !== "credits") return null;
     const tier = (tiers: Tier[] | undefined) => tiers?.find(t => usage.input !== null && usage.input >= (t.min ?? 0) && (t.max === undefined || usage.input < t.max));
