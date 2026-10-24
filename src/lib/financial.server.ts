@@ -15,6 +15,17 @@ import {
 
 export type FinancialRunStatus = "ok" | "no_followup" | "missing_inputs" | "suppressed";
 
+export interface FinancialRunResult {
+  status: FinancialRunStatus;
+  team_id?: string | undefined;
+  run_id?: string | undefined;
+  trace_id?: string | undefined;
+  n?: number | undefined;
+  results?: Record<string, unknown> | undefined;
+  attribution?: unknown;
+  validators?: { name: string; pass: boolean; detail: string }[] | undefined;
+}
+
 const ok = (r: { error: { message: string } | null }, what: string) => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
 };
@@ -39,7 +50,7 @@ const toMix = (m: any): Mix => ({
 export async function runFinancialImpact(
   teamId: string,
   opts: { baselineWave?: string; followupWave?: string; actor?: string | null } = {},
-) {
+): Promise<FinancialRunResult> {
   const actor = opts.actor ?? null;
 
   // Waves
@@ -251,22 +262,13 @@ export async function runFinancialImpact(
   return { status: "ok" as FinancialRunStatus, run_id: runId, trace_id: traceId, results, attribution, validators };
 }
 
-export interface FinancialRunResult {
-  status: FinancialRunStatus;
-  run_id?: string;
-  trace_id?: string;
-  n?: number;
-  results?: Record<string, unknown>;
-  attribution?: unknown;
-  validators?: { name: string; pass: boolean; detail: string }[];
-}
-
-export async function runFinancialImpactAll(actor: string | null = null): Promise<Record<string, FinancialRunResult>> {
+export async function runFinancialImpactAll(actor: string | null = null): Promise<FinancialRunResult[]> {
   const { data: teams, error } = await db.from("teams").select("team_id").order("team_id");
   if (error) throw new Error(`teams: ${error.message}`);
-  const out: Record<string, FinancialRunResult> = {};
+  const out: FinancialRunResult[] = [];
   for (const t of teams ?? []) {
-    out[t.team_id] = await runFinancialImpact(t.team_id, { actor });
+    const r = await runFinancialImpact(t.team_id, { actor });
+    out.push({ ...r, team_id: t.team_id });
   }
   return out;
 }
