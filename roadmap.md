@@ -3,7 +3,6 @@
 - [x] Add developer-only user administration, roles, module/agent permissions, access history and audited create/edit/delete
 - [x] Add live visual user journeys with per-agent tokens and accurately labeled consumption
 - [x] Verify permissions, user-management lifecycle and live journey end-to-end
-
 - [x] Implement optional own-key Agent 1 routing, provider/model provenance, and System Checks check
 - [ ] Verify direct Anthropic routing — awaiting ANTHROPIC_API_KEY (ANTHROPIC_MODEL optional); no direct-provider live request made
 - [x] Run router regression tests (21 passed) and verify three saved gateway/rule chat traces through signed-in UI
@@ -13,4 +12,12 @@
 - [x] Ruled out: server-side 500s in last hour, corrupt/expired/chunked auth tokens, blocked backend (repro: redirects to /auth, no crash)
 - [x] Approve the 15 draft activities (content filled, Action Graph linked); engine check "Every Q12 area has an approved, linked activity" passes and Emily built and accepted a Q02 plan
 - [ ] Review the approved activity wording — written by the AI as demo content, not by HR; evidence sources still only SRC_001 (recognition), so new areas show "no evidence yet"
-- [ ] Build the developer approval screen (who approved, when, reject/restore) — not requested yet, only the batch was applied
+
+## Block library management (Dev + HR)
+- [x] Migration: hr role, blocks origin/audit columns, block_history table
+- [ ] Access rules: hr role, module:library, server guards
+- [ ] Server functions: list + performance stats, create/edit, approve/suspend/activate, delete, CSV bulk import, manager proposal — all with history
+- [ ] New /library module UI (blocks, performance by manager/team/role, history, CSV import)
+- [ ] Manager "propose block" in action plan builder (draft, pending HR/Dev approval)
+- [ ] Admin user management supports hr role
+- [ ] Tests + end-to-end verification
