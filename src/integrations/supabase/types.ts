@@ -1161,6 +1161,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      apply_block_review_decision: {
+        Args: {
+          p_action: string
+          p_actor_id: string
+          p_actor_label: string
+          p_block_id: string
+          p_expected: Json
+          p_reason: string
+        }
+        Returns: Json
+      }
       block_review_metrics: {
         Args: { p_ids: string[]; p_item: string; p_team: string }
         Returns: Json
