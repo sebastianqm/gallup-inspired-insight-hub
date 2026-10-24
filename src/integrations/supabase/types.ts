@@ -178,6 +178,7 @@ export type Database = {
           actor: string | null
           block_id: string
           cadence: string | null
+          cost_per_team: number | null
           created_by: string | null
           duration_minutes: number | null
           eligibility_rules: Json
@@ -208,6 +209,7 @@ export type Database = {
           actor?: string | null
           block_id: string
           cadence?: string | null
+          cost_per_team?: number | null
           created_by?: string | null
           duration_minutes?: number | null
           eligibility_rules?: Json
@@ -238,6 +240,7 @@ export type Database = {
           actor?: string | null
           block_id?: string
           cadence?: string | null
+          cost_per_team?: number | null
           created_by?: string | null
           duration_minutes?: number | null
           eligibility_rules?: Json
@@ -484,6 +487,146 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "plans"
             referencedColumns: ["plan_id"]
+          },
+        ]
+      }
+      finance_assumption_history: {
+        Row: {
+          after: Json | null
+          before: Json | null
+          changed_by: string | null
+          created_at: string
+          id: number
+        }
+        Insert: {
+          after?: Json | null
+          before?: Json | null
+          changed_by?: string | null
+          created_at?: string
+          id?: number
+        }
+        Update: {
+          after?: Json | null
+          before?: Json | null
+          changed_by?: string | null
+          created_at?: string
+          id?: number
+        }
+        Relationships: []
+      }
+      finance_assumptions: {
+        Row: {
+          absence_gap: number
+          ad_coef: number
+          ad_cutoff: number
+          engaged_cutoff: number
+          gm_bottom: number
+          gm_top: number
+          id: boolean
+          include_turnover_absence: boolean
+          ne_coef: number
+          percentile_gap: number
+          productivity_gap: number
+          replacement_multiplier: number
+          turnover_gap_high: number
+          turnover_gap_low: number
+          turnover_split: number
+          updated_at: string
+          updated_by: string | null
+          working_days: number
+        }
+        Insert: {
+          absence_gap?: number
+          ad_coef?: number
+          ad_cutoff?: number
+          engaged_cutoff?: number
+          gm_bottom?: number
+          gm_top?: number
+          id?: boolean
+          include_turnover_absence?: boolean
+          ne_coef?: number
+          percentile_gap?: number
+          productivity_gap?: number
+          replacement_multiplier?: number
+          turnover_gap_high?: number
+          turnover_gap_low?: number
+          turnover_split?: number
+          updated_at?: string
+          updated_by?: string | null
+          working_days?: number
+        }
+        Update: {
+          absence_gap?: number
+          ad_coef?: number
+          ad_cutoff?: number
+          engaged_cutoff?: number
+          gm_bottom?: number
+          gm_top?: number
+          id?: boolean
+          include_turnover_absence?: boolean
+          ne_coef?: number
+          percentile_gap?: number
+          productivity_gap?: number
+          replacement_multiplier?: number
+          turnover_gap_high?: number
+          turnover_gap_low?: number
+          turnover_split?: number
+          updated_at?: string
+          updated_by?: string | null
+          working_days?: number
+        }
+        Relationships: []
+      }
+      financial_impact_runs: {
+        Row: {
+          attribution: Json
+          baseline_wave: string
+          created_at: string
+          created_by: string | null
+          followup_wave: string
+          illustrative: boolean
+          inputs: Json
+          results: Json
+          run_id: string
+          suppressed: boolean
+          team_id: string
+          trace_id: string | null
+        }
+        Insert: {
+          attribution: Json
+          baseline_wave: string
+          created_at?: string
+          created_by?: string | null
+          followup_wave: string
+          illustrative?: boolean
+          inputs: Json
+          results: Json
+          run_id?: string
+          suppressed?: boolean
+          team_id: string
+          trace_id?: string | null
+        }
+        Update: {
+          attribution?: Json
+          baseline_wave?: string
+          created_at?: string
+          created_by?: string | null
+          followup_wave?: string
+          illustrative?: boolean
+          inputs?: Json
+          results?: Json
+          run_id?: string
+          suppressed?: boolean
+          team_id?: string
+          trace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_impact_runs_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
           },
         ]
       }
@@ -1168,6 +1311,44 @@ export type Database = {
         }
         Relationships: []
       }
+      team_financials: {
+        Row: {
+          absence_days_per_employee: number
+          annual_turnover: number
+          avg_salary: number
+          revenue_per_employee: number | null
+          team_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          absence_days_per_employee: number
+          annual_turnover: number
+          avg_salary: number
+          revenue_per_employee?: number | null
+          team_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          absence_days_per_employee?: number
+          annual_turnover?: number
+          avg_salary?: number
+          revenue_per_employee?: number | null
+          team_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_financials_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: true
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
       teams: {
         Row: {
           company: string | null
@@ -1302,6 +1483,32 @@ export type Database = {
       }
     }
     Views: {
+      team_financial_impact_public: {
+        Row: {
+          ad_pct_change: number | null
+          baseline_wave: string | null
+          created_at: string | null
+          followup_wave: string | null
+          grand_mean_change: number | null
+          illustrative: boolean | null
+          implementation_cost: number | null
+          net_impact: number | null
+          roi: number | null
+          run_id: string | null
+          suppressed: boolean | null
+          team_id: string | null
+          total_impact: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_impact_runs_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
       team_q12_scores: {
         Row: {
           favorable_pct: number | null
@@ -1416,6 +1623,10 @@ export type Database = {
         }[]
       }
       start_due_plans: { Args: never; Returns: number }
+      team_engagement_comparison: {
+        Args: { p_base: string; p_follow: string; p_team: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "manager" | "developer" | "hr" | "employee"
