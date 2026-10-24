@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
 import { toast } from "sonner";
-import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, setActiveBlockLimit, type BlockInput } from "@/lib/blocks.functions";
+import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, setActiveBlockLimit, manageBlockMaturity, type BlockInput } from "@/lib/blocks.functions";
+import { availableBlock, maturityLabel, rankPortfolio, DEFAULT_TRIAL_DAYS } from "@/lib/maturity.rules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,7 +41,7 @@ function parseCsv(text: string): BlockInput[] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false;
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
+    const c = text[i] ?? "";
     if (quoted) {
       if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
       else field += c;
@@ -52,7 +53,7 @@ function parseCsv(text: string): BlockInput[] {
   row.push(field);
   if (row.some(v => v.trim())) rows.push(row);
   if (!rows.length) return [];
-  const header = rows[0]!.map(h => h.trim());
+  const header = (rows[0] ?? []).map(h => h.trim());
   if (header.join(",") !== CSV_HEADER) throw new Error(`The first row must be exactly: ${CSV_HEADER}`);
   return rows.slice(1).map(r => ({
     block_id: r[0]?.trim() ?? "", name: r[1]?.trim() ?? "", q12_item: r[2]?.trim() ?? "",
@@ -64,8 +65,14 @@ function parseCsv(text: string): BlockInput[] {
 
 function Library() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["library"], queryFn: () => getLibraryOverview() });
+  const { data, isLoading } = useQuery({ queryKey: ["library"], queryFn: () => getLibraryOverview(), refetchInterval:30000 });
   const [limit, setLimit] = useState(20);
+  useEffect(()=>{if(data)setLimit(data.maxActiveBlocks);},[data?.maxActiveBlocks]);
+  const [selected,setSelected]=useState<string[]>([]);
+  const [trialDays,setTrialDays]=useState(DEFAULT_TRIAL_DAYS);
+  const [trialBlock,setTrialBlock]=useState<BlockRow|null>(null);
+  useEffect(()=>{if(data)setSelected(data.blocks.filter(b=>availableBlock(b,Date.now())).map(b=>b.block_id));},[data]);
+  const maturity=useMutation({mutationFn:(d:{ids:string[];action:"select"|"trial"|"activate"|"pause";days?:number})=>manageBlockMaturity({data:{...d,days:d.days??trialDays}}),onSuccess:()=>{setTrialBlock(null);void refresh();void qc.invalidateQueries({queryKey:["blocks"]});void qc.invalidateQueries({queryKey:["eligible"]});void qc.invalidateQueries({queryKey:["notifications"]});toast.success("Maturity updated · history retained");},onError:e=>toast.error(e.message)});
   const limitSave = useMutation({ mutationFn: () => setActiveBlockLimit({ data: { limit } }), onSuccess: () => { void refresh(); toast.success("Active-block limit updated"); }, onError: e => toast.error(e.message) });
   const [tab, setTab] = useState("blocks");
   const [search, setSearch] = useState("");
@@ -80,7 +87,7 @@ function Library() {
   const [teamFilter, setTeamFilter] = useState("all");
   const [itemFilter, setItemFilter] = useState("all");
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ["library"] });
+  const refresh = () => {void qc.invalidateQueries({queryKey:["blocks"]});void qc.invalidateQueries({queryKey:["eligible"]});void qc.invalidateQueries({queryKey:["notifications"]});return qc.invalidateQueries({ queryKey: ["library"] });};
   const save = useMutation({
     mutationFn: (d: { block: BlockInput; isNew: boolean }) => saveLibraryBlock({ data: d }),
     onSuccess: () => { setDraft(null); void refresh(); toast.success("Block saved · history updated"); },
@@ -88,7 +95,7 @@ function Library() {
   });
   const status = useMutation({
     mutationFn: (d: { block_id: string; action: "approve" | "reject" | "suspend" | "activate"; reason?: "manual" | "poor_performance"; feedbackReason?: string }) => setLibraryBlockStatus({ data: d }),
-    onSuccess: (_r, d) => { setReviewing(null); void refresh(); toast.success(d.action === "approve" ? "Block approved · review decision recorded" : d.action === "reject" ? "Block rejected · review decision recorded" : d.action === "suspend" ? "Block suspended" : "Block activated"); },
+    onSuccess: (_r, d) => { setReviewing(null); void refresh(); toast.success(d.action === "approve" ? "Approved · ready for a trial or activation" : d.action === "reject" ? "Block rejected · review decision recorded" : d.action === "suspend" ? "Block suspended" : "Block activated"); },
     onError: (e) => toast.error(e.message),
   });
   const remove = useMutation({
@@ -105,14 +112,14 @@ function Library() {
   const blocks = useMemo(() => (data?.blocks ?? []).filter(b => `${b.block_id} ${b.name}`.toLowerCase().includes(search.toLowerCase())), [data, search]);
   const counts = useMemo(() => ({
     total: data?.blocks.length ?? 0,
-    active: data?.blocks.filter(b => b.status === "active").length ?? 0,
+    active: data?.blocks.filter(b => availableBlock(b,Date.now())).length ?? 0,
     draft: data?.blocks.filter(b => b.status === "draft").length ?? 0,
     suspended: data?.blocks.filter(b => b.status === "suspended").length ?? 0,
   }), [data]);
   const perfRows = useMemo(() => (data?.blocks ?? [])
     .filter(b => itemFilter === "all" || b.q12_item === itemFilter)
     .map(b => {
-      const s = data!.stats[b.block_id];
+      const s = data?.stats[b.block_id];
       const teams = (s?.teams ?? []).filter(t => teamFilter === "all" || t.team_id === teamFilter);
       return { b, s, teams };
     })
@@ -132,13 +139,14 @@ function Library() {
     <div>
       <PageTitle
         title="Block library"
-        sub="Create, approve, suspend and delete action blocks. Every change is recorded with who, what and when. New blocks start as drafts and only reach managers once approved."
+        sub="Action blocks, maturity and observed performance. Every change retains its history."
         right={<Button onClick={() => setDraft({ block: { ...emptyDraft }, isNew: true })}><Plus /> New block</Button>}
       />
       <div className="mb-6 flex flex-wrap items-end gap-3">
-        <label className="text-sm font-semibold"><HelpLabel help="Library-wide cap on active blocks, default 20. Only HR and developers can change it. Existing blocks are preserved if above the cap.">Maximum active blocks</HelpLabel><Input aria-label="Maximum active blocks" type="number" min={1} max={10000} value={limit} onChange={e => setLimit(Number(e.target.value))} className="mt-1 w-28" /></label>
+        <label className="text-sm font-semibold"><HelpLabel help="Maximum available blocks, including trials. Default 20. Only HR/Dev can change it; select fewer blocks before lowering it.">Maximum active blocks</HelpLabel><Input aria-label="Maximum active blocks" type="number" min={1} max={10000} value={limit} onChange={e => setLimit(Number(e.target.value))} className="mt-1 w-28" /></label>
         <Button help="Apply the entered active-block cap and record the change in history." variant="outline" disabled={limitSave.isPending} onClick={() => limitSave.mutate()}>Save limit</Button>
         <span className="text-sm text-muted-foreground">Current limit: {data?.maxActiveBlocks ?? 20} · Active: {counts.active}</span>
+        <span className="text-sm text-muted-foreground">Trials: {data?.blocks.filter(b=>b.maturity==="trial"&&availableBlock(b,Date.now())).length??0} · Ready for decision: {data?.blocks.filter(b=>b.maturity==="ready"||(b.maturity==="trial"&&!availableBlock(b,Date.now()))).length??0}</span>
       </div>
       <div className="mb-8 grid gap-4 sm:grid-cols-4">
         {[
@@ -154,12 +162,21 @@ function Library() {
         ))}
       </div>
       <div className="mb-6 flex flex-wrap gap-2 border-b pb-4">
-        {[{ id: "blocks", label: "Blocks", icon: Boxes }, { id: "pending", label: "Pending", icon: History }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
+        {[{ id: "blocks", label: "Blocks", icon: Boxes }, {id:"selection",label:"Active selection",icon:Check}, {id:"trials",label:"Trials & decisions",icon:CirclePlay}, { id: "pending", label: "Pending", icon: History }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
           <Button key={t.id} variant={tab === t.id ? "default" : "ghost"} onClick={() => setTab(t.id)}><t.icon />{t.label}</Button>
         ))}
       </div>
 
       {isLoading && <div className="h-40 animate-pulse rounded-xl bg-muted" />}
+
+      {data&&tab==="selection"&&<section className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold">Active selection · {selected.length} / {data.maxActiveBlocks}</h2><p className="mt-1 text-sm text-muted-foreground">Established and trial blocks share the limit. New selections without an established status begin a time-limited trial.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setSelected(rankPortfolio(data.portfolio.filter(p=>data.blocks.some(b=>b.block_id===p.block_id&&b.status!=="draft"&&!['rejected','auto_rejected','reviewing','pending'].includes(b.review_state)))).slice(0,data.maxActiveBlocks).map(p=>p.block_id))}><TrendingUp />Best observed performance</Button><Button disabled={maturity.isPending||selected.length>data.maxActiveBlocks} onClick={()=>maturity.mutate({ids:selected,action:"select"})}><Check />Apply selection</Button></div></div>
+        <label className="block text-sm font-semibold">New-block trial length (days)<Input aria-label="Selection trial days" type="number" min={1} max={365} value={trialDays} onChange={e=>setTrialDays(Number(e.target.value))} className="mt-1 w-28" /></label>
+        <p className="text-xs text-muted-foreground">Observed plan associations, not isolated block effects. No data is not zero; unknown performance ranks last.</p>
+        <div className="divide-y border-y">{rankPortfolio(data.portfolio).map(p=>{const b=data.blocks.find(b=>b.block_id===p.block_id);if(!b||b.status==="draft")return null;return <label key={b.block_id} className="flex cursor-pointer items-start gap-3 py-4"><input type="checkbox" className="mt-1 size-4 accent-primary" checked={selected.includes(b.block_id)} onChange={e=>setSelected(s=>e.target.checked?[...s,b.block_id]:s.filter(id=>id!==b.block_id))} /><span className="min-w-0 flex-1"><span className="block font-semibold">{b.name} · {b.q12_item}</span><span className="text-xs text-muted-foreground">{maturityLabel(b,Date.now())} · {p.observations} observations · {p.avg_delta===null?"No performance data":`Mean change ${p.avg_delta.toFixed(2)}`}</span></span></label>;})}</div>
+      </section>}
+
+      {data&&tab==="trials"&&<section className="space-y-4"><h2 className="text-xl font-bold">Trials & decisions</h2>{data.blocks.filter(b=>["trial","ready"].includes(b.maturity)).map(b=><article key={b.block_id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-4"><div className="min-w-0"><h3 className="font-bold">{b.name}</h3><p className="text-sm text-muted-foreground">{b.q12_item} · {maturityLabel(b,Date.now())}</p>{b.trial_ends_at&&<p className="text-xs text-muted-foreground">Trial end: {time(b.trial_ends_at)}</p>}<p className="text-xs text-muted-foreground">{data.portfolio.find(p=>p.block_id===b.block_id)?.observations??0} comparable observations</p></div><div className="flex gap-2"><Button variant="outline" size="sm" disabled={maturity.isPending} onClick={()=>setTrialBlock(b)}><CirclePlay />{b.maturity==="trial"?"Extend trial":"Start trial"}</Button><Button size="sm" disabled={maturity.isPending} onClick={()=>maturity.mutate({ids:[b.block_id],action:"activate"})}><Check />Keep active</Button><Button variant="ghost" size="icon" aria-label={`Pause ${b.block_id}`} disabled={maturity.isPending} onClick={()=>maturity.mutate({ids:[b.block_id],action:"pause"})}><CirclePause /></Button></div></article>)}{!data.blocks.some(b=>["trial","ready"].includes(b.maturity))&&<Empty>No trials or decisions waiting.</Empty>}</section>}
 
       {data && (tab === "blocks" || tab === "pending") && (
         <>
@@ -167,7 +184,7 @@ function Library() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b text-muted-foreground">
-                <tr>{["Block", "Area", "Origin", "Status", "Duration", "Last change", ""].map((h, i) => <th key={i} className="px-3 py-3 font-semibold">{h}</th>)}</tr>
+                <tr>{["Block", "Area", "Origin label", "Maturity / review", "Duration", "Last change", ""].map((h, i) => <th key={i} className="px-3 py-3 font-semibold">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {blocks.filter(b => tab !== "pending" || ["pending", "reviewing"].includes(b.review_state) || (b.status === "draft" && !["rejected", "auto_rejected"].includes(b.review_state))).map(b => (
@@ -180,7 +197,7 @@ function Library() {
                     </td>
                     <td className="px-3 py-4"><Pill tone="navy">{b.q12_item}</Pill></td>
                     <td className="px-3 py-4"><Pill tone={originTone[b.origin ?? "library"] ?? "soft"}>{b.origin ?? "library"}</Pill></td>
-                    <td className="px-3 py-4"><Pill tone={["rejected", "auto_rejected"].includes(b.review_state) ? "bad" : statusTone[b.status] ?? "soft"}>{["rejected", "auto_rejected"].includes(b.review_state) ? "rejected" : b.status}</Pill>{b.review_state === "auto_approved" && <p className="mt-1 text-xs text-muted-foreground">Auto-approved</p>}</td>
+                    <td className="px-3 py-4"><Pill tone={["rejected", "auto_rejected"].includes(b.review_state) ? "bad" : statusTone[b.status] ?? "soft"}>{["rejected", "auto_rejected"].includes(b.review_state) ? "rejected" : maturityLabel(b,Date.now())}</Pill>{b.trial_ends_at&&<p className="mt-1 text-xs text-muted-foreground">Until {time(b.trial_ends_at)}</p>}{b.review_state === "auto_approved" && <p className="mt-1 text-xs text-muted-foreground">Auto-approved</p>}</td>
                     <td className="px-3 py-4 text-xs text-muted-foreground">{b.duration_minutes ?? "—"} min</td>
                     <td className="px-3 py-4 text-xs text-muted-foreground">{time(b.updated_at)}</td>
                     <td className="px-3 py-4">
@@ -189,6 +206,7 @@ function Library() {
                         {b.status === "draft" && !["rejected", "auto_rejected"].includes(b.review_state) && <Button variant="ghost" size="icon" aria-label={`Reject ${b.block_id}`} disabled={b.review_state === "reviewing" || status.isPending} help="Reject this proposal with a reason, retained for future equivalent reviews." onClick={() => { setReviewing({ block: b, action: "reject" }); setFeedbackReason(""); }}><X className="text-destructive" /></Button>}
                         {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} help="Stop use in new plans while keeping existing use and history." onClick={() => status.mutate({ block_id: b.block_id, action: "suspend", reason: window.confirm("Suspend due to poor performance? Choose Cancel for a manual decision.") ? "poor_performance" : "manual" })}><CirclePause className="text-warning" /></Button>}
                         {b.status === "suspended" && <Button variant="ghost" size="icon" aria-label={`Activate ${b.block_id}`} help="Make this suspended block available again, subject to the active-block cap." onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
+                        {b.status === "candidate" && <Button variant="ghost" size="icon" aria-label={`Trial ${b.block_id}`} help="Start an approved block trial with an expiration date, within capacity." onClick={()=>setTrialBlock(b)}><CirclePlay className="text-success" /></Button>}
                         <Button variant="ghost" size="icon" aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need }, isNew: false })}><Pencil /></Button>
                         <Button variant="ghost" size="icon" aria-label={`Delete ${b.block_id}`} onClick={() => { setDeleting(b); setConfirm(""); }}><Trash2 className="text-destructive" /></Button>
                       </div>
@@ -338,6 +356,8 @@ function Library() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={trialBlock!==null} onOpenChange={open=>{if(!open)setTrialBlock(null);}}><DialogContent><DialogHeader><DialogTitle>Trial · {trialBlock?.name}</DialogTitle></DialogHeader><p className="text-sm text-muted-foreground">Available for new plans until the trial ends. Then HR / Dev reviews observed results and decides whether to keep it active. Existing plans remain intact.</p><label className="text-sm font-semibold">Trial lifespan (days)<Input aria-label="Trial lifespan" type="number" min={1} max={365} value={trialDays} onChange={e=>setTrialDays(Number(e.target.value))} /></label><Button disabled={maturity.isPending||trialDays<1||trialDays>365} onClick={()=>{if(trialBlock)maturity.mutate({ids:[trialBlock.block_id],action:"trial"});}}><CirclePlay />Start trial</Button></DialogContent></Dialog>
 
       <Dialog open={reviewing !== null} onOpenChange={open => { if (!open) setReviewing(null); }}>
         <DialogContent>

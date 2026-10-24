@@ -23,7 +23,7 @@ export function ProposalReviewDialog({ open, onOpenChange, name, area, pending, 
   const summary = pending
     ? "Checking similar active, suspended and historical blocks, and previous HR / Dev decisions."
     : error ? "We could not confirm the final result. No approval is confirmed; check the saved proposal before submitting again."
-    : approved ? "Your block is active in the library. It has not been added to your action plan."
+    : approved ? "Your block is approved for a time-limited trial in the library. It has not been added to your action plan. HR / Dev will review its results after the trial."
     : rejected ? "An equivalent previous HR / Dev rejection applies. Your block remains inactive."
     : review?.reviewError ? "The AI review could not finish. Your proposal is pending a decision by HR / Dev."
     : review?.capacityReached ? "Your proposal is pending because the active-block limit has been reached."
@@ -39,7 +39,7 @@ export function ProposalReviewDialog({ open, onOpenChange, name, area, pending, 
       <div role="status" aria-live="polite" aria-atomic="true" className="flex items-start gap-3 rounded-xl bg-muted p-4">
         <Icon className={`mt-0.5 size-6 shrink-0 ${pending ? "motion-safe:animate-spin text-primary" : rejected || error ? "text-destructive" : approved ? "text-success" : "text-warning"}`} />
         <div className="min-w-0 space-y-2">
-          <Pill tone={pending ? "navy" : error || rejected ? "bad" : approved ? "ok" : "warn"}>{pending ? "Reviewing" : error ? "Result unconfirmed" : approved ? "Approved · active" : rejected ? "Rejected · inactive" : "Pending · inactive"}</Pill>
+          <Pill tone={pending ? "navy" : error || rejected ? "bad" : approved ? "ok" : "warn"}>{pending ? "Reviewing" : error ? "Result unconfirmed" : approved ? "Approved · trial" : rejected ? "Rejected · inactive" : "Pending · inactive"}</Pill>
           <p className="text-sm leading-relaxed">{summary}</p>
         </div>
       </div>
