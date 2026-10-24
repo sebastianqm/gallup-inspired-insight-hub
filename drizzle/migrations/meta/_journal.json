@@ -204,6 +204,13 @@
       "when": 1792880650514,
       "tag": "0028_agent_team_financial_impact_view",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1792881146722,
+      "tag": "0029_financial_view_privileges",
+      "breakpoints": true
     }
   ]
 }
