@@ -1,5 +1,9 @@
 # Roadmap
 
+## Manager proposal pop-up
+- [x] Show actual AI review state, safeguards and final approval/pending/rejection in a reopenable dialog
+- [x] Verified real signed-in manager submission: reviewing → pending HR/Dev with similar-block results; close/reopen works, no browser errors, 15 regression tests passed and build OK
+
 ## Learned block review
 - [x] Persist explicit HR/Dev approval/rejection feedback atomically and reuse only equivalent, unambiguous decisions
 - [x] Show rejection and learned outcomes, preserve capacity and permanent audit
