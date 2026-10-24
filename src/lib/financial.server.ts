@@ -264,12 +264,6 @@ export async function runFinancialImpact(
 
   // Trace first so the run can reference it
   const traceId = `TRC_FIN_${crypto.randomUUID()}`;
-  const hashAfter = await portfolioHash();
-  validators.push({
-    name: "no_ranking_side_effects",
-    pass: hashBefore === hashAfter,
-    detail: hashBefore === hashAfter ? `md5 ${hashBefore} unchanged` : `md5 changed ${hashBefore} -> ${hashAfter}`,
-  });
   ok(
     await db.from("traces").insert({
       trace_id: traceId,
@@ -304,6 +298,16 @@ export async function runFinancialImpact(
     } as any),
     "financial_impact_runs",
   );
+
+  // Only now, after every write, prove the ranking is untouched; then update ONLY the trace's validators.
+  const hashAfter = await portfolioHash();
+  validators.push({
+    name: "no_ranking_side_effects",
+    pass: hashBefore === hashAfter,
+    detail: hashBefore === hashAfter ? `md5 ${hashBefore} unchanged` : `md5 changed ${hashBefore} -> ${hashAfter}`,
+  });
+  if (hashBefore !== hashAfter) console.error(`financial_impact run ${runId}: ranked_block_portfolio md5 changed ${hashBefore} -> ${hashAfter}`);
+  ok(await db.from("traces").update({ validator_results: validators } as any).eq("trace_id", traceId), "traces validator update");
 
   return { status: "ok" as FinancialRunStatus, run_id: runId, trace_id: traceId, results, attribution, validators };
 }
