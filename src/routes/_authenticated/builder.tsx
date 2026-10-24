@@ -185,18 +185,18 @@ function Builder() {
         right={
           plan && (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
-              <Button variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
-              <Button variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
-              {canDeletePlan(plan) && <Button variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
-              <Button size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
+              <Button help="Explain this plan using approved evidence; this makes an AI call." variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
+              <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
+              <Button help={!editable ? "Only drafts and new plans can be edited." : !hardOk ? "Resolve the required plan checks before saving." : "Save your adjustments without accepting the plan."} variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
+              {canDeletePlan(plan) && <Button help="Remove this plan from active work while retaining its history." variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
+              <Button help={!editable ? "Only drafts and new plans can be accepted here." : !hardOk ? "Resolve the required plan checks before accepting." : "Accept this sequence. Further block edits will be locked."} size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
             </div>
           )
         }
       />
 
       <div className="mb-4 flex flex-wrap gap-2 border-b pb-3" role="tablist" aria-label="Plan status">
-        {[ ["unfinished", "Not completed"], ["draft", "Drafts"], ["new", "New"], ["accepted", "Accepted"], ["in_progress", "In progress"], ["completed", "Completed"], ["removed", "Deleted"] ].map(([id, label]) => <Button key={id} role="tab" aria-selected={planTab === id} variant={planTab === id ? "default" : "ghost"} size="sm" onClick={() => { setPlanTab(id ?? "unfinished"); void navTo({ to: "/builder", search: {} }); }}>{label}</Button>)}
+        {[ ["unfinished", "Not completed"], ["draft", "Drafts"], ["new", "New"], ["accepted", "Accepted"], ["in_progress", "In progress"], ["completed", "Completed"], ["removed", "Deleted"] ].map(([id, label]) => <Button help={id === "unfinished" ? "All drafts, new, accepted and in-progress plans." : id === "completed" || id === "removed" ? "Historical plans; details are read-only." : `Show ${label?.toLowerCase()} plans.`} key={id} role="tab" aria-selected={planTab === id} variant={planTab === id ? "default" : "ghost"} size="sm" onClick={() => { setPlanTab(id ?? "unfinished"); void navTo({ to: "/builder", search: {} }); }}>{label}</Button>)}
       </div>
       {openPlans.length > 0 && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -248,7 +248,7 @@ function Builder() {
                   <p className="text-xs text-muted-foreground">Unique proposals are automatically approved within the active-block limit. Similar proposals wait for HR / Dev.</p>
                 </form>
               ) : (
-                <Button variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
+                <Button help="Suggest a block for a Q12 area. AI checks for similar active and historical blocks before rule-based approval." variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
               )}
               {proposeMut.isPending && <p role="status" className="animate-pulse text-sm text-primary">AI is checking active and historical blocks…</p>}
               {proposeMut.data && <ProposalReview review={proposeMut.data} />}
@@ -402,7 +402,7 @@ function StepCard(props: {
         <div className="flex shrink-0 items-center">
           <Button size="icon" variant="ghost" className="size-8" onClick={onUp} disabled={readOnly || !onUp} aria-label="Move up"><ChevronUp /></Button>
           <Button size="icon" variant="ghost" className="size-8" onClick={onDown} disabled={readOnly || !onDown} aria-label="Move down"><ChevronDown /></Button>
-          <Button size="sm" variant="ghost" onClick={onToggle}>{open ? "Close" : readOnly ? "Details" : "Adjust"}</Button>
+          <Button help={open ? "Collapse this step’s details." : readOnly ? "View the saved schedule, owner and notes." : "Adjust this step’s due date, owner and notes."} size="sm" variant="ghost" onClick={onToggle}>{open ? "Close" : readOnly ? "Details" : "Adjust"}</Button>
           <Button size="icon" variant="ghost" className="size-8 text-destructive" disabled={readOnly} onClick={onRemove} aria-label="Remove step"><Trash2 /></Button>
         </div>
       </div>

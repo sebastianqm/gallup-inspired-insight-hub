@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
+import { HelpLabel } from "@/components/hu/Hint";
 import { cn } from "@/lib/utils";
 import { ProposalReview } from "@/components/hu/ProposalReview";
 import type { proposeBlock } from "@/lib/blocks.functions";
@@ -133,8 +134,8 @@ function Library() {
         right={<Button onClick={() => setDraft({ block: { ...emptyDraft }, isNew: true })}><Plus /> New block</Button>}
       />
       <div className="mb-6 flex flex-wrap items-end gap-3">
-        <label className="text-sm font-semibold">Maximum active blocks<Input aria-label="Maximum active blocks" type="number" min={1} max={10000} value={limit} onChange={e => setLimit(Number(e.target.value))} className="mt-1 w-28" /></label>
-        <Button variant="outline" disabled={limitSave.isPending} onClick={() => limitSave.mutate()}>Save limit</Button>
+        <label className="text-sm font-semibold"><HelpLabel help="Library-wide cap on active blocks, default 20. Only HR and developers can change it. Existing blocks are preserved if above the cap.">Maximum active blocks</HelpLabel><Input aria-label="Maximum active blocks" type="number" min={1} max={10000} value={limit} onChange={e => setLimit(Number(e.target.value))} className="mt-1 w-28" /></label>
+        <Button help="Apply the entered active-block cap and record the change in history." variant="outline" disabled={limitSave.isPending} onClick={() => limitSave.mutate()}>Save limit</Button>
         <span className="text-sm text-muted-foreground">Current limit: {data?.maxActiveBlocks ?? 20} · Active: {counts.active}</span>
       </div>
       <div className="mb-8 grid gap-4 sm:grid-cols-4">
@@ -182,9 +183,9 @@ function Library() {
                     <td className="px-3 py-4 text-xs text-muted-foreground">{time(b.updated_at)}</td>
                     <td className="px-3 py-4">
                       <div className="flex items-center gap-1">
-                        {b.status === "draft" && <Button variant="ghost" size="icon" aria-label={`Approve ${b.block_id}`} title="Approve" onClick={() => status.mutate({ block_id: b.block_id, action: "approve" })}><Check className="text-success" /></Button>}
-                        {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} title="Suspend" onClick={() => status.mutate({ block_id: b.block_id, action: "suspend", reason: window.confirm("Suspend due to poor performance? Choose Cancel for a manual decision.") ? "poor_performance" : "manual" })}><CirclePause className="text-warning" /></Button>}
-                        {b.status === "suspended" && <Button variant="ghost" size="icon" aria-label={`Activate ${b.block_id}`} title="Activate" onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
+                        {b.status === "draft" && <Button variant="ghost" size="icon" aria-label={`Approve ${b.block_id}`} help="Approve this draft and make it eligible for plans, subject to the active-block cap." onClick={() => status.mutate({ block_id: b.block_id, action: "approve" })}><Check className="text-success" /></Button>}
+                        {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} help="Stop use in new plans while keeping existing use and history." onClick={() => status.mutate({ block_id: b.block_id, action: "suspend", reason: window.confirm("Suspend due to poor performance? Choose Cancel for a manual decision.") ? "poor_performance" : "manual" })}><CirclePause className="text-warning" /></Button>}
+                        {b.status === "suspended" && <Button variant="ghost" size="icon" aria-label={`Activate ${b.block_id}`} help="Make this suspended block available again, subject to the active-block cap." onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
                         <Button variant="ghost" size="icon" aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need }, isNew: false })}><Pencil /></Button>
                         <Button variant="ghost" size="icon" aria-label={`Delete ${b.block_id}`} onClick={() => { setDeleting(b); setConfirm(""); }}><Trash2 className="text-destructive" /></Button>
                       </div>
@@ -219,7 +220,7 @@ function Library() {
                     <span>Plans proposed: <b className="text-foreground">{s?.proposed ?? 0}</b></span>
                     <span>Accepted: <b className="text-foreground">{s?.accepted ?? 0}</b></span>
                     <span>Teams using it: <b className="text-foreground">{s?.teams.length ?? 0}</b></span>
-                    <span>Avg outcome delta: <b className={cn("text-foreground", (s?.avgDelta ?? 0) > 0 && "text-success", (s?.avgDelta ?? 0) < 0 && "text-destructive")}>{s?.avgDelta === null || s?.avgDelta === undefined ? "No data yet" : s.avgDelta}</b></span>
+                    <span><HelpLabel help="Average observed plan-outcome change for plans using this block. Association only, not proof that this block caused the change.">Avg outcome delta</HelpLabel>: <b className={cn("text-foreground", (s?.avgDelta ?? 0) > 0 && "text-success", (s?.avgDelta ?? 0) < 0 && "text-destructive")}>{s?.avgDelta === null || s?.avgDelta === undefined ? "No data yet" : s.avgDelta}</b></span>
                   </div>
                 </summary>
                 <table className="mt-4 w-full text-left text-sm">
