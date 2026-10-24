@@ -85,6 +85,13 @@
       "when": 1792870085310,
       "tag": "0011_blocks_status_suspended",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792871031970,
+      "tag": "0012_block_capacity_review_plan_lifecycle",
+      "breakpoints": true
     }
   ]
 }

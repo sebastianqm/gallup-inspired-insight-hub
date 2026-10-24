@@ -184,6 +184,7 @@ export type Database = {
           engagement_need: string | null
           evidence_source_ids: string[]
           exclusion_rules: Json
+          inactive_reason: string | null
           instructions: string | null
           measurement: string | null
           name: string
@@ -191,6 +192,8 @@ export type Database = {
           origin: string
           q12_item: string
           q12_level: string | null
+          review_details: Json
+          review_state: string
           risk_notes: string | null
           status: string
           updated_at: string
@@ -208,6 +211,7 @@ export type Database = {
           engagement_need?: string | null
           evidence_source_ids?: string[]
           exclusion_rules?: Json
+          inactive_reason?: string | null
           instructions?: string | null
           measurement?: string | null
           name: string
@@ -215,6 +219,8 @@ export type Database = {
           origin?: string
           q12_item: string
           q12_level?: string | null
+          review_details?: Json
+          review_state?: string
           risk_notes?: string | null
           status?: string
           updated_at?: string
@@ -232,6 +238,7 @@ export type Database = {
           engagement_need?: string | null
           evidence_source_ids?: string[]
           exclusion_rules?: Json
+          inactive_reason?: string | null
           instructions?: string | null
           measurement?: string | null
           name?: string
@@ -239,6 +246,8 @@ export type Database = {
           origin?: string
           q12_item?: string
           q12_level?: string | null
+          review_details?: Json
+          review_state?: string
           risk_notes?: string | null
           status?: string
           updated_at?: string
@@ -472,6 +481,27 @@ export type Database = {
         }
         Relationships: []
       }
+      library_settings: {
+        Row: {
+          id: boolean
+          max_active_blocks: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: boolean
+          max_active_blocks?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          max_active_blocks?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       outcomes: {
         Row: {
           baseline: number | null
@@ -613,6 +643,7 @@ export type Database = {
           decided_by: string | null
           decision: string | null
           focus_item: string | null
+          is_draft: boolean
           plan_id: string
           recommender_version: string
           signal_id: string | null
@@ -626,6 +657,7 @@ export type Database = {
           decided_by?: string | null
           decision?: string | null
           focus_item?: string | null
+          is_draft?: boolean
           plan_id?: string
           recommender_version?: string
           signal_id?: string | null
@@ -639,6 +671,7 @@ export type Database = {
           decided_by?: string | null
           decision?: string | null
           focus_item?: string | null
+          is_draft?: boolean
           plan_id?: string
           recommender_version?: string
           signal_id?: string | null
@@ -1127,6 +1160,10 @@ export type Database = {
           p_team: string
         }
         Returns: undefined
+      }
+      block_review_metrics: {
+        Args: { p_ids: string[]; p_item: string; p_team: string }
+        Returns: Json
       }
       can_use_resource: { Args: { p_resource: string }; Returns: boolean }
       has_role: {
