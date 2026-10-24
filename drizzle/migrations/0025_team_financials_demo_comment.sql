@@ -1,0 +1,1 @@
+COMMENT ON TABLE public.team_financials IS 'Synthetic demo data. Not real salaries.';
