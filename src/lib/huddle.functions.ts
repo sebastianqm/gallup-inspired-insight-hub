@@ -355,6 +355,21 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     const { data } = await s.db.from("team_q12_scores").select("favorable_pct").eq("team_id", "T07");
     add("Suppressed team hidden", a.refused && (data ?? []).every((r) => r.favorable_pct === null), "T07 refused and values are null");
   });
+  await safe("Every Q12 area has an approved, linked activity", async () => {
+    const cat = await s.loadCatalog();
+    const { data: items } = await s.db.from("q12_items").select("item_id").order("item_id");
+    const active = new Set(cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id));
+    const next = (id: string) => cat.edges.filter((e) => e.from_block_id === id && active.has(e.to_block_id)).map((e) => e.to_block_id);
+    const reachesPulse = (id: string) => next(id).includes("FUP_01") || next(id).some((x) => next(x).includes("FUP_01"));
+    const missing = (items ?? [])
+      .map((i) => String(i.item_id))
+      .filter((it) => !cat.blocks.some((b) => b.status === "active" && b.q12_item === it && reachesPulse(b.block_id)));
+    add(
+      "Every Q12 area has an approved, linked activity",
+      missing.length === 0,
+      missing.length ? `no approved activity that reaches the pulse: ${missing.join(", ")}` : "all 12 areas can build a plan",
+    );
+  });
   let core: Awaited<ReturnType<typeof s.recommendCore>> | null = null;
   await safe("Plan has 1 to 3 blocks", async () => {
     core = await s.recommendCore("T01", "Manager");

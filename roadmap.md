@@ -11,3 +11,6 @@
 - [ ] Confirm coach fix on affected browsers — waiting for user to publish the correction and colleagues to retry
 - [x] Verified coach works end-to-end on published app for all 5 demo accounts (Emily/Michael/Sarah/David/dev)
 - [x] Ruled out: server-side 500s in last hour, corrupt/expired/chunked auth tokens, blocked backend (repro: redirects to /auth, no crash)
+- [x] Approve the 15 draft activities (content filled, Action Graph linked); engine check "Every Q12 area has an approved, linked activity" passes and Emily built and accepted a Q02 plan
+- [ ] Review the approved activity wording — written by the AI as demo content, not by HR; evidence sources still only SRC_001 (recognition), so new areas show "no evidence yet"
+- [ ] Build the developer approval screen (who approved, when, reject/restore) — not requested yet, only the batch was applied
