@@ -63,7 +63,7 @@ const ok = (r: { error: { message: string } | null }, what: string) => {
 };
 
 /** md5 of the ordered ranked_block_portfolio() output, used to prove a run never disturbs ranking. */
-async function portfolioHash(): Promise<string> {
+export async function portfolioHash(): Promise<string> {
   const { data, error } = await (db.rpc as any)("ranked_block_portfolio");
   if (error) throw new Error(`ranked_block_portfolio: ${error.message}`);
   const ordered = (data ?? [])

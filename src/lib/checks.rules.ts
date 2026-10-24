@@ -1,7 +1,14 @@
 export type CheckProgress = { phase: "running" | "finished"; position: number; name: string; description: string; pass?: boolean; detail?: string };
+const FINANCIAL_DESCRIPTIONS: Record<string, string> = {
+  "Financial rules match the known case": "Run the deterministic impact formula with the documented Test A inputs and compare the computed total with the hand-verified figure.",
+  "Financial run reproduces from stored inputs": "Recompute impact and attribution from the latest stored T12 run's own inputs and trace, without writing anything, and compare every figure.",
+  "Financial impact never changes block ranking": "Hash the block portfolio ranking, run the T12 financial calculation, hash again, and require the hashes and the run's own ranking validator to agree.",
+  "Financial data is not exposed": "Ask the database which roles can read each financial table and view, and which sensitive columns the financial views expose.",
+  "Suppressed teams stay hidden": "For every team whose engagement comparison is suppressed, verify its latest run is suppressed with no figures.",
+};
 export function checkDescription(suite: string, name: string) {
   if (suite === "coach") return "Send the stated test input through the real Coach flow, then verify routing, session state and the returned safety decision.";
-  if (suite === "engine") return "Read reportable team data and the current block library, execute deterministic rules, then compare the actual result with this requirement.";
+  if (suite === "engine") return FINANCIAL_DESCRIPTIONS[name] ?? "Read reportable team data and the current block library, execute deterministic rules, then compare the actual result with this requirement.";
   return `Execute this ${suite} case against the live service and verify its actual response and trace. AI calls may consume credits.`;
 }
 export function sanitizeBrowserReport(r: {message:string;stack?:string|undefined;path?:string|undefined;source?:string|undefined;userAgent?:string|undefined}) {
