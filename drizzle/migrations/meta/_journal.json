@@ -78,6 +78,13 @@
       "when": 1792869630818,
       "tag": "0010_block_history_survives_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792870085310,
+      "tag": "0011_blocks_status_suspended",
+      "breakpoints": true
     }
   ]
 }
