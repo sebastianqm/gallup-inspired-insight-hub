@@ -251,10 +251,20 @@ export async function runFinancialImpact(
   return { status: "ok" as FinancialRunStatus, run_id: runId, trace_id: traceId, results, attribution, validators };
 }
 
-export async function runFinancialImpactAll(actor: string | null = null) {
+export interface FinancialRunResult {
+  status: FinancialRunStatus;
+  run_id?: string;
+  trace_id?: string;
+  n?: number;
+  results?: Record<string, unknown>;
+  attribution?: unknown;
+  validators?: { name: string; pass: boolean; detail: string }[];
+}
+
+export async function runFinancialImpactAll(actor: string | null = null): Promise<Record<string, FinancialRunResult>> {
   const { data: teams, error } = await db.from("teams").select("team_id").order("team_id");
   if (error) throw new Error(`teams: ${error.message}`);
-  const out: Record<string, unknown> = {};
+  const out: Record<string, FinancialRunResult> = {};
   for (const t of teams ?? []) {
     out[t.team_id] = await runFinancialImpact(t.team_id, { actor });
   }

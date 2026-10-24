@@ -48,7 +48,7 @@ describe("plansInWindow", () => {
 
   it("uses the replacement block when a block was replaced", () => {
     const out = plansInWindow([plan({})], [block({ replaced_by_block_id: "REC_02" })], base, follow);
-    expect(out[0].blockIds).toEqual(["REC_02"]);
+    expect(out[0]?.blockIds).toEqual(["REC_02"]);
   });
 
   it("excludes removed blocks and keeps position order", () => {
@@ -57,6 +57,6 @@ describe("plansInWindow", () => {
       [block({ position: 2, block_id: "REC_02" }), block({ position: 1, block_id: "REC_01" }), block({ position: 3, block_id: "REC_03", decision: "removed" })],
       base, follow,
     );
-    expect(out[0].blockIds).toEqual(["REC_01", "REC_02"]);
+    expect(out[0]?.blockIds).toEqual(["REC_01", "REC_02"]);
   });
 });
