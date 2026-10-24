@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download, Sparkles, ArrowRight, Send } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, planNumber } from "@/lib/utils";
 import { EXAMPLES } from "@/components/hu/ChatPanel";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
