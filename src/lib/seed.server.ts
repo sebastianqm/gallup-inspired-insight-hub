@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Loads the team's CSV dataset into the database (idempotent reset of demo rows).
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
+import { DEMO_BLOCK_COSTS, DEMO_TEAM_FINANCIALS } from "./finance-seed";
 
 const WAVE: Record<string, string> = { baseline: "W0", pulse_1: "W1", pulse_2: "W2" };
 const num = (v: string) => (v === "" ? null : Number(v));
@@ -13,13 +14,17 @@ export async function loadDemoData() {
     if (r.error) throw new Error(`${what}: ${r.error.message}`);
   };
   // clear dependent rows first
-  const keys = { chat_messages: "id", traces: "trace_id", outcomes: "outcome_id", events: "event_id", plan_blocks: "plan_id", plans: "plan_id", signals: "signal_id", survey_answers: "response_id", employees: "employee_id", teams: "team_id" } as const;
+  const keys = { financial_impact_runs: "run_id", team_financials: "team_id", chat_messages: "id", traces: "trace_id", outcomes: "outcome_id", events: "event_id", plan_blocks: "plan_id", plans: "plan_id", signals: "signal_id", survey_answers: "response_id", employees: "employee_id", teams: "team_id" } as const;
   for (const [t, k] of Object.entries(keys)) ok(await db.from(t as "teams").delete().not(k as "team_id", "is", null), t);
   const mgr = new Map<string, any>(S.employees!.map((e: any) => [e.employee_id, e]));
   ok(await db.from("teams").insert(S.teams!.map((t: any) => ({
     team_id: t.team_id!, name: t.team_name!, function: t.department!, department: t.department!, location: t.location!,
     manager_id: t.manager_id!, manager_name: `${mgr.get(t.manager_id!)?.role ?? "Manager"} (${t.manager_id})`, headcount: Number(t.team_size), company: t.company!,
   }))), "teams");
+  ok(await db.from("team_financials").insert(DEMO_TEAM_FINANCIALS.map((f) => ({ ...f, revenue_per_employee: null }))), "team_financials");
+  const { data: existingBlocks } = await db.from("blocks").select("block_id");
+  const known = new Set((existingBlocks ?? []).map((b: { block_id: string }) => b.block_id));
+  ok(await db.from("block_costs").upsert(DEMO_BLOCK_COSTS.filter((c) => known.has(c.block_id)).map((c) => ({ ...c })), { onConflict: "block_id" }), "block_costs");
   ok(await db.from("employees").insert(S.employees!.map((e: any) => ({
     employee_id: e.employee_id!, team_id: e.team_id!, role: e.role!, role_level: e.level!, is_manager: e.is_manager === "True",
     age_band: e.age_band!, tenure_band: e.tenure_band!, hire_date: e.hire_date!, work_mode: e.work_mode!, employment_type: e.employment_type!, manager_id: e.manager_id || null,
