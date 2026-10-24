@@ -313,3 +313,110 @@ export async function runFinancialImpactAll(actor: string | null = null): Promis
   }
   return out;
 }
+
+/* ---------- Stage 4: read surfaces ---------- */
+
+import type { AuthContext } from "./access.server";
+import { toManagerImpact, type ManagerFinancialImpact } from "./financial.rules";
+
+/** Manager-facing impact: public view (own team) + attribution via SECURITY DEFINER fn. No salary/turnover/absence/inputs. */
+export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: ManagerFinancialImpact; assumptions: Record<string, unknown> }> {
+  const [view, attr, asm] = await Promise.all([
+    ctx.supabase.from("team_financial_impact_public").select("*"),
+    (ctx.supabase.rpc as any)("my_team_financial_attribution"),
+    ctx.supabase.from("finance_assumptions").select("ad_coef, turnover_gap_high, turnover_gap_low, absence_gap, gm_bottom, gm_top, replacement_multiplier, working_days, include_turnover_absence").eq("id", true).single(),
+  ]);
+  if (view.error) throw new Error(`team_financial_impact_public: ${view.error.message}`);
+  if (attr.error) throw new Error(`my_team_financial_attribution: ${attr.error.message}`);
+  if (asm.error) throw new Error(`finance_assumptions: ${asm.error.message}`);
+  const attribution: ManagerFinancialImpact["attribution"] = ((attr.data ?? []) as any[]).map((r) => ({
+    blockId: r.block_id ?? null,
+    blockName: r.block_name ?? null,
+    impact: Number(r.impact ?? 0),
+    share: r.share == null ? null : Number(r.share),
+    unattributed: Boolean(r.is_unattributed),
+  }));
+  return { impact: toManagerImpact((view.data?.[0] as any) ?? null, attribution), assumptions: asm.data as Record<string, unknown> };
+}
+
+/** HR/Dev financial admin: org totals, per-team table, editable inputs and history. */
+export async function getAdminFinancialData(ctx: AuthContext) {
+  const [runs, teams, fins, costs, asm, hist, scores] = await Promise.all([
+    ctx.supabase.from("financial_impact_runs").select("run_id, team_id, results, attribution, suppressed, illustrative, created_at").order("created_at", { ascending: false }),
+    ctx.supabase.from("teams").select("team_id, name, headcount").order("team_id"),
+    ctx.supabase.from("team_financials").select("*"),
+    ctx.supabase.from("block_costs").select("block_id, cost_per_team"),
+    ctx.supabase.from("finance_assumptions").select("*").eq("id", true).single(),
+    ctx.supabase.from("finance_assumption_history").select("id, before, after, created_at").order("created_at", { ascending: false }).limit(10),
+    ctx.supabase.from("team_q12_scores").select("team_id, item_id, mean_score, suppressed").eq("wave_id", "W0"),
+  ]);
+  for (const [name, r] of Object.entries({ runs, teams, fins, costs, asm, hist, scores })) {
+    if (r.error) throw new Error(`${name}: ${r.error.message}`);
+  }
+  const latest = new Map<string, (typeof runs.data)[number]>();
+  for (const r of runs.data ?? []) if (!latest.has(r.team_id)) latest.set(r.team_id, r);
+
+  const perBlockImpact: Record<string, number> = {};
+  const teamRows = (teams.data ?? []).map((t) => {
+    const r = latest.get(t.team_id);
+    const res = (r?.results ?? {}) as Record<string, any>;
+    const num = (k: string) => (res[k] == null ? null : Number(res[k]));
+    if (r && !r.suppressed) {
+      for (const b of (((r.attribution as any)?.blocks ?? []) as { blockId: string; impact: number }[]) {
+        perBlockImpact[b.blockId] = (perBlockImpact[b.blockId] ?? 0) + Number(b.impact ?? 0);
+      }
+    }
+    return {
+      team_id: t.team_id, name: t.name, headcount: t.headcount,
+      n: num("n"), grand_mean_change: num("grand_mean_change"), ad_pct_change: num("ad_pct_change"),
+      total_impact: num("total_impact"), implementation_cost: num("implementation_cost"),
+      net_impact: num("net_impact"), roi: num("roi"),
+      illustrative: r?.illustrative ?? null, suppressed: r?.suppressed ?? null, last_run: r?.created_at ?? null,
+    };
+  });
+  const visible = teamRows.filter((t) => t.suppressed === false);
+  const sum = (k: "total_impact" | "implementation_cost" | "net_impact") => visible.reduce((s, t) => s + (t[k] ?? 0), 0);
+  const lensA = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.lens_a ?? 0), 0);
+  const turnover = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.turnover_savings ?? 0), 0);
+  const absence = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.absence_savings ?? 0), 0);
+  const org = {
+    employeesCovered: visible.reduce((s, t) => s + t.headcount, 0),
+    lensA, turnoverSavings: turnover, absenceSavings: absence,
+    total: sum("total_impact"), implementationCost: sum("implementation_cost"), net: sum("net_impact"),
+    roi: sum("implementation_cost") !== 0 ? sum("net_impact") / sum("implementation_cost") : null,
+  };
+
+  const byItem = new Map<string, number[]>();
+  for (const s of scores.data ?? []) {
+    if (s.suppressed) continue;
+    byItem.set(s.item_id, [...(byItem.get(s.item_id) ?? []), Number(s.mean_score)]);
+  }
+  const weakestItems = [...byItem.entries()]
+    .map(([item_id, xs]) => ({ item_id, mean: xs.reduce((a, b) => a + b, 0) / xs.length, teams: xs.length }))
+    .sort((a, b) => a.mean - b.mean)
+    .slice(0, 3);
+
+  return {
+    org, teams: teamRows, perBlockImpact,
+    blockCosts: Object.fromEntries((costs.data ?? []).map((c) => [c.block_id, c.cost_per_team == null ? null : Number(c.cost_per_team)])),
+    teamFinancials: fins.data ?? [],
+    assumptions: asm.data,
+    history: hist.data ?? [],
+    weakestItems,
+  };
+}
+
+export async function saveTeamFinancials(ctx: AuthContext, row: { team_id: string; avg_salary: number; annual_turnover: number; absence_days_per_employee: number; revenue_per_employee: number | null }) {
+  const { error } = await ctx.supabase.from("team_financials").upsert({ ...row, updated_by: ctx.userId, updated_at: new Date().toISOString() } as any);
+  if (error) throw new Error(`team_financials: ${error.message}`);
+}
+
+export async function saveBlockCost(ctx: AuthContext, blockId: string, cost: number | null, note?: string) {
+  const { error } = await ctx.supabase.from("block_costs").upsert({ block_id: blockId, cost_per_team: cost, note: note ?? null, updated_by: ctx.userId, updated_at: new Date().toISOString() } as any);
+  if (error) throw new Error(`block_costs: ${error.message}`);
+}
+
+export async function saveAssumptions(ctx: AuthContext, values: Record<string, unknown>) {
+  const { error } = await ctx.supabase.from("finance_assumptions").update({ ...values, updated_by: ctx.userId, updated_at: new Date().toISOString() } as any).eq("id", true);
+  if (error) throw new Error(`finance_assumptions: ${error.message}`);
+}
