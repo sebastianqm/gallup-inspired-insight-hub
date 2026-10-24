@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { canEditPlan, canDeletePlan, hasRunningArea } from "./lifecycle.rules";
 
-const role = z.enum(["Manager", "Developer", "HR"]).optional();
+const role = z.enum(["Manager", "Developer", "HR", "Employee"]).optional();
 const srv = () => import("./huddle.server");
 
 type AuthCtx = { supabase: import("@supabase/supabase-js").SupabaseClient<import("@/integrations/supabase/types").Database>; userId: string };

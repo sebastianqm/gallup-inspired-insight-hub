@@ -148,6 +148,20 @@
       "when": 1792875346197,
       "tag": "0020_system_checks_progress_and_browser_errors",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792876758479,
+      "tag": "0021_add_employee_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792876793843,
+      "tag": "0022_employee_plan_activity",
+      "breakpoints": true
     }
   ]
 }

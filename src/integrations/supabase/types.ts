@@ -725,8 +725,54 @@ export type Database = {
           },
         ]
       }
+      plan_member_activity: {
+        Row: {
+          block_id: string
+          created_at: string
+          employee_id: string
+          id: string
+          kind: string
+          plan_id: string
+          user_id: string
+        }
+        Insert: {
+          block_id?: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          kind: string
+          plan_id: string
+          user_id: string
+        }
+        Update: {
+          block_id?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          kind?: string
+          plan_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_member_activity_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+          {
+            foreignKeyName: "plan_member_activity_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+        ]
+      }
       plans: {
         Row: {
+          accepted_at: string | null
           block_sequence: string | null
           created_at: string
           created_by: string | null
@@ -741,6 +787,7 @@ export type Database = {
           team_id: string
         }
         Insert: {
+          accepted_at?: string | null
           block_sequence?: string | null
           created_at?: string
           created_by?: string | null
@@ -755,6 +802,7 @@ export type Database = {
           team_id: string
         }
         Update: {
+          accepted_at?: string | null
           block_sequence?: string | null
           created_at?: string
           created_by?: string | null
@@ -788,23 +836,33 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          employee_id: string | null
           full_name: string | null
           id: string
           team_id: string | null
         }
         Insert: {
           created_at?: string
+          employee_id?: string | null
           full_name?: string | null
           id: string
           team_id?: string | null
         }
         Update: {
           created_at?: string
+          employee_id?: string | null
           full_name?: string | null
           id?: string
           team_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "profiles_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
           {
             foreignKeyName: "profiles_team_id_fkey"
             columns: ["team_id"]
@@ -1357,9 +1415,10 @@ export type Database = {
           url: string
         }[]
       }
+      start_due_plans: { Args: never; Returns: number }
     }
     Enums: {
-      app_role: "manager" | "developer" | "hr"
+      app_role: "manager" | "developer" | "hr" | "employee"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1487,7 +1546,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["manager", "developer", "hr"],
+      app_role: ["manager", "developer", "hr", "employee"],
     },
   },
 } as const

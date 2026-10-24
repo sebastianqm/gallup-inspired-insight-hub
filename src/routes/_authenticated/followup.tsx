@@ -7,6 +7,7 @@ import { getBlockEffects, logEvent } from "@/lib/huddle.functions";
 import { blocksQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { TeamProgress } from "@/components/hu/TeamProgress";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/followup")({
@@ -54,6 +55,7 @@ function FollowUp() {
                   <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id)}</span>
                   <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
                 </div>
+                {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} />}
                 {o ? [...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (
                   <div key={o.outcome_id} className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
                     <Stat label={`Baseline (n=${o.n_baseline})`} value={fmt(o.baseline, 2)} />

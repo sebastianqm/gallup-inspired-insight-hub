@@ -23,6 +23,7 @@ const navHelp: Record<string, string> = {
   "/audit": "Inspect the decisions and checks recorded for a trace.",
   "/admin": "Manage accounts, access permissions, usage and change history.",
   "/journey": "Follow recent navigation and agent activity with reported tokens and estimated costs.",
+  "/my-plan": "See your team's action plan and mark the activities you have done.",
   "/library": "Manage blocks, pending reviews, capacity and permanent change history.",
 };
 
@@ -41,6 +42,9 @@ const DEV_NAV = [
   { to: "/journey", label: "User journeys", icon: RouteIcon },
   { to: "/library", label: "Block library", icon: Boxes },
 ] as const;
+const EMP_NAV = [
+  { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },
+] as const;
 const HR_NAV = [
   { to: "/library", label: "Block library", icon: Boxes },
 ] as const;
@@ -49,6 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { teamId, fullName, email, role, sessionId, canAccess } = useApp();
   const isDev = role === "Developer";
   const isHr = role === "HR";
+  const isEmp = role === "Employee";
   const { data: teams } = useQuery(teamsQ);
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -61,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const items = (isDev ? DEV_NAV : isHr ? HR_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
+  const items = (isDev ? DEV_NAV : isHr ? HR_NAV : isEmp ? EMP_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
   const module = moduleFromPath(path);
   const devBlocked = !module || !canAccess(`module:${module}`);
   useEffect(() => {
