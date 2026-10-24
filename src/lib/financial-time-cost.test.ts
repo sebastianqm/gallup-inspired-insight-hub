@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { blockTimeCost, managerTimeInvested, roi } from "./financial.rules";
+import { blockTimeCost, managerTimeInvested, totalTimeCost, roi } from "./financial.rules";
 import { DEMO_BLOCK_COSTS } from "./finance-seed";
 const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
 const base = { sessions: 1, durationMinutes: 2, members: 9, hourlyRate: 70000 / 2080, laborMultiplier: 1, materials: 0 };
 describe("time-based costs", () => {
+  it("overhead is counted once, even for multiple plans sharing a block", () => expect(totalTimeCost([{ plan_id: "P1", block_id: "REC_01", cost: 10 }, { plan_id: "P2", block_id: "REC_01", cost: 10 }], 2, 30)).toBe(50));
+  it("no plan incurs no overhead", () => expect(totalTimeCost([], 0, 30)).toBe(0));
+  it("a missing driver or duration makes total cost unknown", () => expect(totalTimeCost([{ block_id: "MGR_UNKNOWN", cost: null }, { block_id: "REC_01", cost: 10 }], 1, 30)).toBeNull());
+  it("formula includes every actual numeric driver and calculated amount", () => { const r = blockTimeCost({ ...base, format: "one_on_one", durationMinutes: 15 }); for (const number of ["1 session", "15 min", "18 people", "9 members", "$33.65/h", "1 labor multiplier", "$0.00 materials", "$151.44"]) expect(r.formula).toContain(number); });
   it("T12 uses the exact annual salary conversion", () => close(base.hourlyRate, 33.6538461538));
   it("REC_01 counts nine people and 0.3 hours", () => { const r = blockTimeCost({ ...base, format: "individual_task" }); expect(r.people).toBe(9); close(r.hours, .3); close(r.cost, 10.0961538462); });
   it("REC_02 counts both manager and member time", () => { const r = blockTimeCost({ ...base, format: "one_on_one", durationMinutes: 15 }); expect(r.people).toBe(18); close(r.hours, 4.5); close(r.cost, 151.4423076923); });

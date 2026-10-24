@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/financial")({
   head: () => ({
     meta: [
       { title: "Financial impact — HuddleUp" },
-      { name: "description", content: "HR and developer financial impact estimates, team inputs, block costs and Gallup coefficient history." },
+      { name: "description", content: "HR and developer financial impact estimates, time-based cost drivers, team inputs and Gallup coefficient history." },
       { property: "og:title", content: "Financial impact — HuddleUp" },
       { property: "og:description", content: "Review organization and team financial estimates with audited assumptions and privacy safeguards." },
       { property: "og:type", content: "website" },

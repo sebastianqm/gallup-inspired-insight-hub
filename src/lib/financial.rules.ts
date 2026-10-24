@@ -22,6 +22,10 @@ export interface CostBreakdownLine {
 export function managerTimeInvested(lines: CostBreakdownLine[]) {
   return lines.map((l) => ({ blockId: l.block_id, label: l.label ?? l.block_id ?? "Program overhead", hours: l.hours ?? null, cost: l.cost }));
 }
+export function totalTimeCost(lines: CostBreakdownLine[], planCount: number, overhead: number): number | null {
+  if (lines.some(l => l.cost == null)) return null;
+  return lines.reduce((sum, l) => sum + (l.cost ?? 0), 0) + (planCount > 0 ? overhead : 0);
+}
 
 export interface Assumptions {
   adCoef: number;

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
   attributeImpact,
-  blockTimeCost, managerTimeInvested, COST_FORMATS, type CostBreakdownLine, type CostFormat,
+  blockTimeCost, managerTimeInvested, totalTimeCost, COST_FORMATS, type CostBreakdownLine, type CostFormat,
   computeTeamImpact,
   runIsIllustrative,
   mapAssumptions,
@@ -242,14 +242,12 @@ export async function runFinancialImpact(
         continue;
       }
       const v = blockTimeCost({ format: d.format as CostFormat, sessions: d.sessions, durationMinutes: minutes, members, hourlyRate, laborMultiplier, materials: Number(d.materials_cost) });
-      implementationCost += v.cost;
       costBreakdown.push({ plan_id: plan.planId, block_id: id, format: d.format as CostFormat, sessions: d.sessions, duration_minutes: minutes, members, people: v.people, hours: v.hours, hourly_rate: hourlyRate, labor_multiplier: laborMultiplier, materials: Number(d.materials_cost), cost: v.cost, formula: v.formula });
     }
   }
   const overhead = windowPlans.length ? Number(aRow.program_overhead_per_team) : 0;
-  implementationCost += overhead;
+  implementationCost = totalTimeCost(costBreakdown, windowPlans.length, Number(aRow.program_overhead_per_team));
   if (overhead > 0) costBreakdown.push({ block_id: null, label: "Program overhead", cost: overhead });
-  if (missingCostBlocks.length) implementationCost = null;
   const costInputs = { ...inputsBase, cost_drivers: driverSnapshot, plans: windowPlans };
   const netImpact = implementationCost == null ? null : (impact.total ?? 0) - implementationCost;
   const roiValue = netImpact == null ? null : roi(netImpact, implementationCost);
