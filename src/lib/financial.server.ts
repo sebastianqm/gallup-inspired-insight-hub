@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
   attributeImpact,
+  blockTimeCost, managerTimeInvested, COST_FORMATS, type CostBreakdownLine, type CostFormat,
   computeTeamImpact,
   runIsIllustrative,
   mapAssumptions,
@@ -45,6 +46,8 @@ export interface FinancialResults {
   comparable_cycles: number;
   block_observations: Record<string, number>;
   headcount: number;
+  cost_breakdown: CostBreakdownLine[];
+  cost_method: "time-based v1";
 }
 
 export interface FinancialRunResult {
@@ -121,6 +124,9 @@ export async function runFinancialImpact(
   if (!fin) return { status: "missing_inputs" as FinancialRunStatus }; // never fall back to a default salary
   const assumptions = mapAssumptions(aRow as Record<string, unknown>);
   const headcount = Number(team.headcount);
+  const { count: memberCount, error: memberErr } = await db.from("employees").select("employee_id", { count: "exact", head: true }).eq("team_id", teamId).eq("is_manager", false);
+  if (memberErr || memberCount == null) throw new Error(`employees count: ${memberErr?.message ?? "missing count"}`);
+  const members = memberCount;
 
   const { data: cmp, error: cErr } = await (db.rpc as any)("team_engagement_comparison", { p_team: teamId, p_base: baseline, p_follow: followup });
   if (cErr) throw new Error(`team_engagement_comparison: ${cErr.message}`);
@@ -150,6 +156,7 @@ export async function runFinancialImpact(
     assumptions: aRow,
     team_financials: fin,
     headcount,
+    members,
     waves: { baseline: { id: baseline, date: baseDate }, followup: { id: followup, date: followDate } },
   };
 
@@ -211,15 +218,39 @@ export async function runFinancialImpact(
   // Implementation cost across ALL live blocks of window plans (FUP blocks included: no credit, real cost)
   const liveBlockIds = [...new Set(windowPlans.flatMap((p) => p.blockIds))];
   let implementationCost: number | null = 0;
-  let missingCostBlocks: string[] = [];
+  const missingCostBlocks: string[] = [];
+  const costBreakdown: CostBreakdownLine[] = [];
+  const hourlyRate = Number(fin.avg_salary) / Number(aRow.annual_hours);
+  const laborMultiplier = Number(aRow.labor_cost_multiplier);
+  let driverSnapshot: unknown[] = [];
   if (liveBlockIds.length) {
-    const { data: costRows, error: costErr } = await db.from("block_costs").select("block_id, cost_per_team").in("block_id", liveBlockIds);
+    const [{ data: costRows, error: costErr }, { data: durations, error: durationErr }] = await Promise.all([
+      db.from("block_costs").select("block_id, format, sessions, materials_cost").in("block_id", liveBlockIds),
+      db.from("blocks").select("block_id, duration_minutes").in("block_id", liveBlockIds),
+    ]);
     if (costErr) throw new Error(`block_costs: ${costErr.message}`);
-    const costById = new Map((costRows ?? []).map((c) => [c.block_id, c.cost_per_team as number | null]));
-    missingCostBlocks = liveBlockIds.filter((id) => !costById.has(id) || costById.get(id) == null);
-    if (missingCostBlocks.length) implementationCost = null;
-    else implementationCost = liveBlockIds.reduce((s, id) => s + Number(costById.get(id)), 0);
+    if (durationErr) throw new Error(`blocks duration: ${durationErr.message}`);
+    const costById = new Map((costRows ?? []).map((c) => [c.block_id, c]));
+    const durationById = new Map((durations ?? []).map((c) => [c.block_id, c.duration_minutes]));
+    driverSnapshot = liveBlockIds.map((id) => ({ block_id: id, ...costById.get(id), duration_minutes: durationById.get(id) ?? null }));
+    for (const plan of windowPlans) for (const id of plan.blockIds) {
+      const d = costById.get(id);
+      const minutes = durationById.get(id);
+      if (!d?.format || !COST_FORMATS.includes(d.format as CostFormat) || d.sessions == null || minutes == null || id.startsWith("MGR_")) {
+        if (!missingCostBlocks.includes(id)) missingCostBlocks.push(id);
+        costBreakdown.push({ plan_id: plan.planId, block_id: id, duration_minutes: minutes ?? null, members, cost: null, formula: "Cost unknown: missing time driver or duration." });
+        continue;
+      }
+      const v = blockTimeCost({ format: d.format as CostFormat, sessions: d.sessions, durationMinutes: minutes, members, hourlyRate, laborMultiplier, materials: Number(d.materials_cost) });
+      implementationCost += v.cost;
+      costBreakdown.push({ plan_id: plan.planId, block_id: id, format: d.format as CostFormat, sessions: d.sessions, duration_minutes: minutes, members, people: v.people, hours: v.hours, hourly_rate: hourlyRate, labor_multiplier: laborMultiplier, materials: Number(d.materials_cost), cost: v.cost, formula: v.formula });
+    }
   }
+  const overhead = windowPlans.length ? Number(aRow.program_overhead_per_team) : 0;
+  implementationCost += overhead;
+  if (overhead > 0) costBreakdown.push({ block_id: null, label: "Program overhead", cost: overhead });
+  if (missingCostBlocks.length) implementationCost = null;
+  const costInputs = { ...inputsBase, cost_drivers: driverSnapshot, plans: windowPlans };
   const netImpact = implementationCost == null ? null : (impact.total ?? 0) - implementationCost;
   const roiValue = netImpact == null ? null : roi(netImpact, implementationCost);
 
@@ -257,6 +288,8 @@ export async function runFinancialImpact(
     absence_savings: impact.absenceSavings ?? null,
     productivity_reference: impact.productivityReference ?? null,
     missing_cost_blocks: missingCostBlocks,
+    cost_breakdown: costBreakdown,
+    cost_method: "time-based v1",
     comparable_cycles: comparableCycles ?? 0,
     block_observations: blockObservations,
     headcount,
@@ -269,7 +302,7 @@ export async function runFinancialImpact(
       trace_id: traceId,
       plan_id: null,
       request_type: "financial_impact",
-      inputs: { ...inputsBase, plans: windowPlans },
+      inputs: costInputs,
       module_calls: [
         { module: "team_engagement_comparison", output: cmp },
         { module: "computeTeamImpact", output: impact },
@@ -288,7 +321,7 @@ export async function runFinancialImpact(
       team_id: teamId,
       baseline_wave: baseline,
       followup_wave: followup,
-      inputs: { ...inputsBase, plans: windowPlans },
+      inputs: costInputs,
       results,
       attribution,
       suppressed: false,
@@ -339,7 +372,7 @@ export interface ManagerAssumptions {
 }
 
 /** Manager-facing impact: public view (own team) + attribution via SECURITY DEFINER fn. No salary/turnover/absence/inputs. */
-export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: ManagerFinancialImpact; assumptions: ManagerAssumptions }> {
+export async function getManagerImpact(ctx: AuthContext) {
   const [view, attr, asm] = await Promise.all([
     ctx.supabase.from("team_financial_impact_public").select("*"),
     (ctx.supabase.rpc as any)("my_team_financial_attribution"),
@@ -355,7 +388,15 @@ export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: Mana
     share: r.share == null ? null : Number(r.share),
     unattributed: Boolean(r.is_unattributed),
   }));
-  return { impact: toManagerImpact((view.data?.[0] as any) ?? null, attribution), assumptions: asm.data as unknown as ManagerAssumptions };
+  const viewRow = view.data?.[0];
+  let timeInvested: ReturnType<typeof managerTimeInvested> = [];
+  // Derive scope from the RLS-filtered view, never from a caller-supplied team or run ID.
+  if (viewRow && !viewRow.suppressed) {
+    const { data: run, error } = await db.from("financial_impact_runs").select("results").eq("run_id", viewRow.run_id).eq("team_id", viewRow.team_id).maybeSingle();
+    if (error) throw new Error(`financial cost read: ${error.message}`);
+    timeInvested = managerTimeInvested(((run?.results as any)?.cost_breakdown ?? []) as CostBreakdownLine[]);
+  }
+  return { impact: toManagerImpact((viewRow as any) ?? null, attribution), assumptions: asm.data as unknown as ManagerAssumptions, timeInvested };
 }
 
 /** HR/Dev financial admin: org totals, per-team table, editable inputs and history. */
@@ -364,7 +405,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
     ctx.supabase.from("financial_impact_runs").select("run_id, team_id, results, attribution, suppressed, illustrative, created_at").order("created_at", { ascending: false }),
     ctx.supabase.from("teams").select("team_id, name, headcount").order("team_id"),
     ctx.supabase.from("team_financials").select("*"),
-    ctx.supabase.from("block_costs").select("block_id, cost_per_team"),
+    ctx.supabase.from("block_costs").select("block_id, format, sessions, materials_cost"),
     ctx.supabase.from("finance_assumptions").select("*").eq("id", true).single(),
     ctx.supabase.from("finance_assumption_history").select("id, before, after, created_at").order("created_at", { ascending: false }).limit(10),
     ctx.supabase.from("team_q12_scores").select("team_id, item_id, mean_score, suppressed").eq("wave_id", "W0"),
@@ -391,6 +432,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
       total_impact: num("total_impact"), implementation_cost: num("implementation_cost"),
       net_impact: num("net_impact"), roi: num("roi"),
       illustrative: r?.illustrative ?? null, suppressed: r?.suppressed ?? null, last_run: r?.created_at ?? null,
+      cost_breakdown: (r?.suppressed ? [] : res.cost_breakdown ?? []) as CostBreakdownLine[],
     };
   });
   const visible = teamRows.filter((t) => t.suppressed === false);
@@ -417,7 +459,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
 
   return {
     org, teams: teamRows, perBlockImpact,
-    blockCosts: Object.fromEntries((costs.data ?? []).map((c) => [c.block_id, c.cost_per_team == null ? null : Number(c.cost_per_team)])),
+    costDrivers: Object.fromEntries((costs.data ?? []).map((c) => [c.block_id, c])),
     teamFinancials: fins.data ?? [],
     assumptions: asm.data,
     history: hist.data ?? [],
@@ -430,8 +472,9 @@ export async function saveTeamFinancials(ctx: AuthContext, row: { team_id: strin
   if (error) throw new Error(`team_financials: ${error.message}`);
 }
 
-export async function saveBlockCost(ctx: AuthContext, blockId: string, cost: number | null, note?: string) {
-  const { error } = await ctx.supabase.from("block_costs").upsert({ block_id: blockId, cost_per_team: cost, note: note ?? null, updated_by: ctx.userId, updated_at: new Date().toISOString() } as any);
+export async function saveBlockCost(ctx: AuthContext, driver: { block_id: string; format: CostFormat; sessions: number; materials_cost: number; note?: string }) {
+  if (driver.block_id.startsWith("MGR_")) throw new Error("Manager-proposed blocks have no cost driver.");
+  const { error } = await ctx.supabase.from("block_costs").upsert({ ...driver, updated_by: ctx.userId, updated_at: new Date().toISOString() } as any);
   if (error) throw new Error(`block_costs: ${error.message}`);
 }
 
