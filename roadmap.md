@@ -1,9 +1,9 @@
 # Roadmap
 
 ## System Checks diagnostic flow
-- [ ] Show recorded Coach/browser failures separately from agent checks; isolated reproduction of the previous cleanup error
-- [ ] Persist real check-step progress and show descriptions/details with the active step highlighted
-- [ ] Verify signed-in Dev diagnostic flow, failure reproduction and regression tests
+- [x] Show new sanitized Coach/browser reports separately from agent checks; isolated reproduction of the previous cleanup error, current production helper regression verified. Historical worker logs are not imported.
+- [x] Persist real check-step starts/results and show descriptions/details with the active step highlighted; interrupted runs never count as passes
+- [x] Signed-in Dev: expected cleanup error reproduced without page crash, diagnostic report captured/read back, engine showed actual Q07 coverage failure, real Coach suite 6/6 passed with illuminated live step and final details. 18 regression tests passed and build OK.
 
 ## Automatic performance selection
 - [x] Automatically select by observed performance, protect the top 15 measured performers against all HR/Dev modifications and allow tail overrides until performance changes
