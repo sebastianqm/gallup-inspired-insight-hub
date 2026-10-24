@@ -1988,6 +1988,19 @@ export type Database = {
         }
         Returns: Json
       }
+      ai_agent_import_package: {
+        Args: {
+          p_actor: string
+          p_identifier: string
+          p_package: Json
+          p_restore: string
+        }
+        Returns: string
+      }
+      ai_agent_rebuild_memory_index: {
+        Args: { p_actor: string }
+        Returns: boolean
+      }
       ai_agent_record_turn: {
         Args: {
           p_actor: string

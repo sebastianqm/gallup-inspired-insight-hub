@@ -225,6 +225,13 @@
       "when": 1792883626278,
       "tag": "0031_ai_agent_management_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1792883746879,
+      "tag": "0032_ai_agent_import_and_memory_operations",
+      "breakpoints": true
     }
   ]
 }
