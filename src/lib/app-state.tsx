@@ -32,7 +32,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
       ]);
-      return { user: u.user, profile: p, permissions, isManager: (r ?? []).some((x) => x.role === "manager"), isDev: (r ?? []).some((x) => x.role === "developer") };
+      return { user: u.user, profile: p, permissions, isManager: (r ?? []).some((x) => x.role === "manager"), isDev: (r ?? []).some((x) => x.role === "developer"), isHr: (r ?? []).some((x) => x.role === "hr") };
     },
   });
   useEffect(() => {
@@ -55,7 +55,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [blockId, sessionId]);
 
   if (me.isLoading) return <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your workspace…</div>;
-  if (!(me.data?.isManager || me.data?.isDev) || !me.data.profile?.team_id)
+  if (!(me.data?.isManager || me.data?.isDev || me.data?.isHr) || !me.data.profile?.team_id)
     return (
       <div className="grid min-h-screen place-items-center px-4 text-center">
         <div>
@@ -70,7 +70,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider
       value={{
         teamId: profile.team_id ?? "",
-        role: (me.data.isDev ? "Developer" : "Manager") as Role,
+        role: (me.data.isDev ? "Developer" : me.data.isHr ? "HR" : "Manager") as Role,
         userId: user.id,
         fullName: profile.full_name ?? user.email ?? "Manager",
         email: user.email ?? "",
