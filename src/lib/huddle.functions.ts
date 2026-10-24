@@ -444,6 +444,14 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     const r = await s.recommendCore((t.inputs as { team_id: string }).team_id, "Manager");
     add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${t.trace_id}: ${original.join("→")} vs ${r.seq.join("→")}`);
   });
+  // Financial impact checks F1–F5 (financial-checks.server.ts)
+  const { financialCheckDefs } = await import("./financial-checks.server");
+  for (const c of financialCheckDefs()) {
+    await safe(c.name, async () => {
+      const [pass, detail] = await c.run();
+      add(c.name, pass, detail);
+    });
+  }
   return out;
 });
 

@@ -57,3 +57,11 @@
 - [x] Manager "propose block" in action plan builder (draft, pending HR/Dev approval)
 - [x] Admin user management supports hr role
 - [x] Tests + end-to-end verification (manager denied + proposal; HR full lifecycle incl. CSV, delete guard; 45 vitest)
+
+## Financial impact (Gallup coefficients)
+- [x] Team financial inputs, Gallup coefficient assumptions with change history, deterministic per-team impact runs with traces and validators, block attribution, privacy-safe manager view and HR/Dev admin
+- [x] Manager Follow-up panel (impact, cost, net, ROI, illustrative pill, attribution, "How is this calculated?"), Library Financial impact tab, one-pager EST. IMPACT tile
+- [x] Data agent answers financial questions from the scoped `agent_team_financial_impact` view (service_role only); orchestrator routes `financial_question`; approved sources SRC_002–SRC_004
+- [x] Security: financial views/tables never granted to anon; revokes made permanent (migrations 0029/0030) after Supabase default privileges leaked ALL to anon/authenticated
+- [x] System Checks engine suite F1–F5: known-case math, run reproduces from stored inputs, ranking untouched (md5 + trace validator), privilege/column exposure audit, suppressed teams hidden — all pass live; 117/117 vitest, build OK
+- [ ] Re-run the full engine suite and the HR/Dev and employee UI sessions with a developer login — minting another user's session needs your approval, so only the manager session and server-level checks ran this turn

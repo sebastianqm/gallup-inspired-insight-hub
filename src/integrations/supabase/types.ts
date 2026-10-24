@@ -1671,6 +1671,7 @@ export type Database = {
         Returns: Json
       }
       can_use_resource: { Args: { p_resource: string }; Returns: boolean }
+      financial_privilege_audit: { Args: never; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
