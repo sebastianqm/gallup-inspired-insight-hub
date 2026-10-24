@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Contextual hover help
-- [ ] Add accessible help to navigation, icon controls, plan actions/statuses, library metrics and agent usage
-- [ ] Verify hover and keyboard help in a signed-in session
+- [x] Add accessible help to navigation, icon controls, plan actions/statuses, library metrics and agent usage
+- [x] Verify navigation hover, contextual help via cursor/keyboard/touch in a signed-in manager session; no browser errors and build OK
 
 ## Active-block limits, proposal review and plan lifecycle
 - [x] HR/Dev-only active-block limit (default 20), enforced atomically
