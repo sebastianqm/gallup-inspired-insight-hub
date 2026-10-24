@@ -1,5 +1,11 @@
 # Roadmap
 
+## Notifications and block maturity
+- [x] Add top-right persistent notification bell for relevant team insights/data, plans and library changes, read state and scoped live updates
+- [x] Separate origin labels from maturity; add time-limited trials and awaiting-decision state; expiry excludes new recommendations even before library reconciliation
+- [x] Reconcile initial 21 active to 20, provide performance-ranked selection and approved trials sharing capacity; HR/Dev manages global activation
+- [x] Signed-in manager notification/read state and authorized Dev selection/trial saved and reloaded; capacity rejection verified, 34 regression tests passed and build OK
+
 ## Manager proposal pop-up
 - [x] Show actual AI review state, safeguards and final approval/pending/rejection in a reopenable dialog
 - [x] Verified real signed-in manager submission: reviewing → pending HR/Dev with similar-block results; close/reopen works, no browser errors, 15 regression tests passed and build OK
@@ -19,7 +25,7 @@
 - [x] Manager area selection, AI similarity review, automatic approval or pending review with historical performance and labeled team scenarios
 - [x] Group builder plans by status; enforce edit/delete rules and prevent duplicate in-progress recommendations
 - [x] 52 tests; signed-in manager similarity review and draft/save/delete/read-only flows verified against stored results
-- [ ] Dev/HR capacity screen end-to-end verification — demo Dev sign-in did not establish a session
+- [x] Dev capacity/selection screen verified with authorized managed session; save selection, start 14-day trial and reload persisted state
 
 - [x] Add developer-only user administration, roles, module/agent permissions, access history and audited create/edit/delete
 - [x] Add live visual user journeys with per-agent tokens and accurately labeled consumption

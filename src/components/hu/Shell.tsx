@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ChatPanel } from "./ChatPanel";
 import { cn } from "@/lib/utils";
 import { Hint } from "./Hint";
+import { NotificationBell } from "./NotificationBell";
 
 const navHelp: Record<string, string> = {
   "/": "Review your team's results, choose a focus area and open your plans.",
@@ -127,6 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="text-muted-foreground">{role} · {email}</div>
             </div>
             <Button help="End your current session and return to sign in." variant="ghost" size="sm" onClick={signOut}><LogOut /> Sign out</Button>
+            <NotificationBell />
           </div>
         </header>
 

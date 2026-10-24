@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useApp } from "@/lib/app-state";
 import { blocksQ } from "@/lib/queries";
+import { availableBlock } from "@/lib/maturity.rules";
 import { ChatPanel } from "@/components/hu/ChatPanel";
 import { Label, PageTitle, Panel } from "@/components/hu/kit";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/coach")({
 function Coach() {
   const { blockId, setBlockId } = useApp();
   const { data: blocks } = useQuery(blocksQ);
-  const active = blocks?.filter((b) => b.status === "active") ?? [];
+  const active = blocks?.filter((b) => availableBlock(b,Date.now())) ?? [];
   const b = blocks?.find((x) => x.block_id === blockId);
 
   return (

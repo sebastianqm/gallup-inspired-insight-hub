@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download, Sparkles, ArrowRight, Send } from "lucide-react";
 import { cn, planNumber } from "@/lib/utils";
+import { availableBlock } from "@/lib/maturity.rules";
 import { EXAMPLES } from "@/components/hu/ChatPanel";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
@@ -48,7 +49,7 @@ function ManagerHome() {
   const team = teams?.find((t) => t.team_id === teamId);
   const openPlans = (plans.data ?? []).filter((p) => !["removed", "completed"].includes(p.status));
   const plan = openPlans[0];
-  const approved = new Set((blocks ?? []).filter((b) => b.status === "active" && b.q12_item !== "any").map((b) => b.q12_item));
+  const approved = new Set((blocks ?? []).filter((b) => availableBlock(b,Date.now()) && b.q12_item !== "any").map((b) => b.q12_item));
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   const rec = useMutation({
