@@ -8,16 +8,17 @@ import {Pill} from './kit';
 import {cn} from '@/lib/utils';
 
 class ReproductionBoundary extends Component<{children:ReactNode;onError:(message:string)=>void},{failed:boolean}> {
-  state={failed:false};
+  override state={failed:false};
   static getDerivedStateFromError(){return {failed:true};}
-  componentDidCatch(error:Error){this.props.onError(error.message);}
-  render(){return this.state.failed?null:this.props.children;}
+  override componentDidCatch(error:Error){this.props.onError(error.message);}
+  override render(){return this.state.failed?null:this.props.children;}
 }
 function ScrollFixture({legacy}:{legacy:boolean}) {
   useEffect(()=>{
     const target={scrollIntoView:()=>42};
     if(legacy)return target.scrollIntoView() as unknown as ()=>void;
     scrollChatEnd(target);
+    return undefined;
   },[legacy]);
   return null;
 }

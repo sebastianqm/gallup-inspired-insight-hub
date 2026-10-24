@@ -4,7 +4,7 @@ export function checkDescription(suite: string, name: string) {
   if (suite === "engine") return "Read reportable team data and the current block library, execute deterministic rules, then compare the actual result with this requirement.";
   return `Execute this ${suite} case against the live service and verify its actual response and trace. AI calls may consume credits.`;
 }
-export function sanitizeBrowserReport(r: {message:string;stack?:string;path?:string;source?:string;userAgent?:string}) {
+export function sanitizeBrowserReport(r: {message:string;stack?:string|undefined;path?:string|undefined;source?:string|undefined;userAgent?:string|undefined}) {
   const cleanup=/not a function/i.test(r.message)&&/coach|ChatPanel/i.test(`${r.path} ${r.stack}`);
   const category=cleanup?"coach_cleanup":/ChunkLoadError|dynamically imported module|Failed to fetch.*module/i.test(r.message)?"asset_loading":/TypeError/i.test(`${r.message} ${r.stack}`)?"type_error":"browser_error";
   // Do not retain arbitrary exception messages, query strings, URLs or user content.
