@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 export function Hint({ text, children }: { text: string; children?: ReactElement }) {
   const [open, setOpen] = useState(false);
   return <TooltipProvider delayDuration={350}><Tooltip open={open} onOpenChange={setOpen}>
-    <TooltipTrigger asChild>{children ?? <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0 text-muted-foreground" aria-label="More information" onClick={() => setOpen(v => !v)}><CircleHelp className="size-3.5" /></Button>}</TooltipTrigger>
+    <TooltipTrigger asChild>{children ?? <Button help="" type="button" variant="ghost" size="icon" className="size-6 shrink-0 text-muted-foreground" aria-label="More information" onClick={() => setOpen(v => !v)}><CircleHelp className="size-3.5" /></Button>}</TooltipTrigger>
     <TooltipContent>{text}</TooltipContent>
   </Tooltip></TooltipProvider>;
 }
