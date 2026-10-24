@@ -4,8 +4,8 @@ vi.mock("./huddle.server", () => ({ db: {}, llm: vi.fn(), SYSTEM_RULES: "", anal
 import { orchestrator } from "./agents.server";
 
 const input = { message: "Which Q12 item is lowest?", role: "Manager", blockId: null, coachSessionOpen: false, lastMessages: [] };
-function reply(model = "returned-model") {
-  return new Response(`data: ${JSON.stringify({ type: "message_start", message: { model } })}\n\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: JSON.stringify({ route: "data", reason_code: "data_question", confidence: 0.9 }) } })}\n\ndata: {"type":"message_stop"}\n\n`);
+function reply(model = "returned-model", decision = { route: "data", reason_code: "data_question", confidence: 0.9 }) {
+  return new Response(`data: ${JSON.stringify({ type: "message_start", message: { model } })}\n\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: JSON.stringify(decision) } })}\n\ndata: {"type":"message_stop"}\n\n`);
 }
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe("Agent 1 provider selection", () => {
