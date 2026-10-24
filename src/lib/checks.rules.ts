@@ -1,0 +1,17 @@
+export type CheckProgress = { phase: "running" | "finished"; position: number; name: string; description: string; pass?: boolean; detail?: string };
+export function checkDescription(suite: string, name: string) {
+  if (suite === "coach") return "Send the stated test input through the real Coach flow, then verify routing, session state and the returned safety decision.";
+  if (suite === "engine") return "Read reportable team data and the current block library, execute deterministic rules, then compare the actual result with this requirement.";
+  return `Execute this ${suite} case against the live service and verify its actual response and trace. AI calls may consume credits.`;
+}
+export function sanitizeBrowserReport(r: {message:string;stack?:string;path?:string;source?:string;userAgent?:string}) {
+  const cleanup=/not a function/i.test(r.message)&&/coach|ChatPanel/i.test(`${r.path} ${r.stack}`);
+  const category=cleanup?"coach_cleanup":/ChunkLoadError|dynamically imported module|Failed to fetch.*module/i.test(r.message)?"asset_loading":/TypeError/i.test(`${r.message} ${r.stack}`)?"type_error":"browser_error";
+  // Do not retain arbitrary exception messages, query strings, URLs or user content.
+  const message=cleanup?"TypeError: effect cleanup is not a function":category==="asset_loading"?"Application module could not be loaded":category==="type_error"?"Browser TypeError":"Browser runtime error";
+  const path=(r.path??"/").split(/[?#]/)[0]?.replace(/[^a-zA-Z0-9/_.$-]/g,"").slice(0,120)||"/";
+  const frames=(r.stack??"").split('\n').slice(1,9).map(l=>l.match(/(?:ChatPanel|[A-Za-z0-9_-]+\.(?:js|tsx?))(?::\d+(?::\d+)?)?/g)?.join(' ')).filter(Boolean).join('\n');
+  const ua=r.userAgent??"";
+  const browser=/Firefox\//.test(ua)?"Firefox":/Edg\//.test(ua)?"Edge":/Chrome\//.test(ua)?"Chrome":/Safari\//.test(ua)?"Safari":"Other";
+  return {category,message,path,frames,browser,source:(r.source??"unknown").replace(/[^a-zA-Z0-9_-]/g,"").slice(0,60),fingerprint:`${category}:${path}:${frames}`.slice(0,400)};
+}
