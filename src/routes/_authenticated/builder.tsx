@@ -27,7 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
-import { cn } from "@/lib/utils";
+import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
   validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
@@ -179,7 +179,7 @@ function Builder() {
               onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
               className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition", p.plan_id === plan?.plan_id ? "border-transparent bg-primary text-primary-foreground" : "bg-card hover:bg-mint")}
             >
-              {p.focus_item} · {p.status.replace("_", " ")}
+              #{planNumber(plans.data, p.plan_id)} · {p.focus_item} · {p.status.replace("_", " ")}
             </button>
           ))}
         </div>
@@ -210,7 +210,7 @@ function Builder() {
             {/* Plan canvas */}
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-mono text-muted-foreground">Plan {plan.plan_id}</span>
+                <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id)}</span>
                 <Pill tone="navy">{plan.status.replace("_", " ")}</Pill>
                 {dirty && <Pill tone="warn">unsaved changes</Pill>}
                 <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{MAX_PLAN_BLOCKS} blocks</span>

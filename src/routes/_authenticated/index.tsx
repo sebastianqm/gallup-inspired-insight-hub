@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Download, Sparkles, ArrowRight, Send } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, planNumber } from "@/lib/utils";
 import { EXAMPLES } from "@/components/hu/ChatPanel";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
@@ -76,7 +76,7 @@ function ManagerHome() {
       y += 2;
     };
     line("HuddleUp plan one-pager", 18, true);
-    line(`${team?.name} · Manager ${team?.manager_name} · Plan ${plan.plan_id}`, 10);
+    line(`${team?.name} · Manager ${team?.manager_name} · Plan #${planNumber(plans.data, plan.plan_id)}`, 10);
     y += 4;
     line("Signal", 13, true);
     line(`${s.focusItem} ${label(s.focusItem)}: team mean ${fmt(s.baseline, 2)} at baseline (company average ${fmt(s.companyAvg, 2)}), ${fmt(s.current, 2)} at latest pulse, change ${signed(s.delta)}. Confidence ${s.confidence}.`);
@@ -101,7 +101,7 @@ function ManagerHome() {
     line(`Follow-up pulse due ${next.toISOString().slice(0, 10)} (6 weeks after plan start).`);
     y = 285;
     line("Synthetic demo data. Not Gallup data. Results are associations, not proof of cause.", 8);
-    doc.save(`huddleup-${plan.plan_id}.pdf`);
+    doc.save(`huddleup-plan-${planNumber(plans.data, plan.plan_id)}.pdf`);
   };
 
   const first = (fullName || "").split(" ")[0] || "there";
@@ -238,7 +238,7 @@ function ManagerHome() {
             {openPlans.map((pl) => (
               <Link key={pl.plan_id} to="/builder" search={{ plan: pl.plan_id }} className="block rounded-2xl border p-3 transition hover:-translate-y-0.5 hover:bg-mint/30">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold">{pl.focus_item} · {label(pl.focus_item ?? undefined)}</span>
+                  <span className="text-sm font-bold">Plan #{planNumber(plans.data, pl.plan_id)} · {pl.focus_item} · {label(pl.focus_item ?? undefined)}</span>
                   <Pill tone={statusTone[pl.status as keyof typeof statusTone]}>{pl.status.replace("_", " ")}</Pill>
                 </div>
                 <ol className="mt-2 space-y-1.5">
