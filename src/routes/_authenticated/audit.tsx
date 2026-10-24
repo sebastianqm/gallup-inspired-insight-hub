@@ -12,6 +12,8 @@ export const Route = createFileRoute("/_authenticated/audit")({
   validateSearch: (s: Record<string, unknown>) => ({ q: typeof s["q"] === "string" ? s["q"] : "" }),
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Audit Trace — HuddleUp" },
       { name: "description", content: "Inspect every recommendation: inputs, module calls, validators and model version." },
       { property: "og:title", content: "Audit Trace — HuddleUp" },

@@ -14,6 +14,8 @@ import { Empty, Meter, PageTitle, Panel, Pill, PrivacyHidden, fmt, signed } from
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Manager Home — HuddleUp" },
       { name: "description", content: "Your team's top engagement signal and current action plan, built from approved management blocks." },
       { property: "og:title", content: "Manager Home — HuddleUp" },

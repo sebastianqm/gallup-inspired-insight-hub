@@ -13,6 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Sign in — HuddleUp Manager Workspace" },
       { name: "description", content: "Managers sign in to turn engagement signals into an action plan." },
       { property: "og:title", content: "Sign in — HuddleUp Manager Workspace" },

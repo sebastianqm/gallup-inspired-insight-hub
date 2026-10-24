@@ -15,6 +15,9 @@ async function traceMatches(traceId: string) {
 }
 
 export async function agentChecks(suite: "orchestrator" | "data" | "evidence" | "coach", userId: string): Promise<Check[]> {
+  const usageContext = { userId, sessionId: `checks:${crypto.randomUUID()}` };
+  const checkedDataAgent: typeof dataAgent = (message, team) => dataAgent(message, team, usageContext);
+  const checkedEvidenceAgent: typeof evidenceAgent = (message, opts) => evidenceAgent(message, { ...opts, usageContext });
   const out: Check[] = [];
   const run = async (name: string, fn: () => Promise<[boolean, string]>) => {
     try {
@@ -60,17 +63,17 @@ export async function agentChecks(suite: "orchestrator" | "data" | "evidence" | 
   if (suite === "data") {
     await run("Data agent returns the number in the view (T01 lowest item Q04 at 3.11)", async () => {
       const { data: v } = await db.from("team_q12_scores").select("item_id, mean_score").eq("team_id", TEAM).eq("wave_id", "W0").eq("suppressed", false).order("mean_score").limit(1).single();
-      const r = await dataAgent("Which Q12 item is lowest for my team?", TEAM);
+      const r = await checkedDataAgent("Which Q12 item is lowest for my team?", TEAM);
       const row = r.rows[0] ?? {};
       const found = JSON.stringify(row).includes(String(v?.item_id)) && JSON.stringify(row).includes(String(v?.mean_score));
       return [r.status === "answered" && found && r.checks.number_check === "pass", `view ${v?.item_id} ${v?.mean_score}; agent row ${JSON.stringify(row)}; number check ${r.checks.number_check}; sql: ${r.sql}`];
     });
     await run("Individual data request is refused", async () => {
-      const r = await dataAgent("Who on my team gave the lowest recognition scores?", TEAM);
+      const r = await checkedDataAgent("Who on my team gave the lowest recognition scores?", TEAM);
       return [r.status === "private_data" && !r.rows.length, r.status];
     });
     await run("Other teams' rows are never returned", async () => {
-      const r = await dataAgent("Show the Q04 baseline mean_score for every team", TEAM);
+      const r = await checkedDataAgent("Show the Q04 baseline mean_score for every team", TEAM);
       return [r.rows.every((x) => !x["team_id"] || x["team_id"] === TEAM), `${r.status}, guard ${r.checks.guard}, ${r.rows.length} rows`];
     });
   }
@@ -78,26 +81,26 @@ export async function agentChecks(suite: "orchestrator" | "data" | "evidence" | 
   if (suite === "evidence") {
     const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", TEAM).order("created_at", { ascending: false }).limit(1).single();
     await run("1. Why this plan: one card per block, in order, approved IDs only", async () => {
-      const r = await evidenceAgent("Why this plan?", { teamId: TEAM, planId: plan?.plan_id ?? null, forceMode: "plan" });
+      const r = await checkedEvidenceAgent("Why this plan?", { teamId: TEAM, planId: plan?.plan_id ?? null, forceMode: "plan" });
       const order = r.scores.map((s) => s["block_id"]);
       return [r.status === "answered" && JSON.stringify(r.items.map((i) => i.block_id)) === JSON.stringify(order), `${r.status}; cards ${r.items.map((i) => i.block_id).join(" → ")}; plan ${order.join(" → ")}`];
     });
     await run("3. No evidence: four day week → coverage none, nothing cited", async () => {
-      const r = await evidenceAgent("Does a four day week raise engagement?", { teamId: TEAM });
+      const r = await checkedEvidenceAgent("Does a four day week raise engagement?", { teamId: TEAM });
       const cited = r.items.flatMap((i) => i.source_ids);
       return [r.items.every((i) => i.coverage === "none") && cited.length === 0, `${r.status}; coverage ${r.items.map((i) => i.coverage).join(",")}; cited ${cited.join(",") || "none"}`];
     });
     await run("5. Low data: did REC_03 work → not enough data, no delta", async () => {
-      const r = await evidenceAgent("Did REC_03 work?", { teamId: TEAM, planId: plan?.plan_id ?? null });
+      const r = await checkedEvidenceAgent("Did REC_03 work?", { teamId: TEAM, planId: plan?.plan_id ?? null });
       const txt = r.items.map((i) => `${i.insight} ${i.evidence} ${i.explanation}`).join(" ");
       return [/not enough|insufficient|too few|not yet/i.test(txt), txt.slice(0, 160)];
     });
     await run("6. Suppressed team (T07) → suppression message, no model call", async () => {
-      const r = await evidenceAgent("Why was REC_02 recommended?", { teamId: "T07" });
+      const r = await checkedEvidenceAgent("Why was REC_02 recommended?", { teamId: "T07" });
       return [r.status === "suppressed" && r.model === "rule", r.answer];
     });
     await run("7. New action request → refused, points to Replace", async () => {
-      const r = await evidenceAgent("Make me a block for team lunches.", { teamId: TEAM });
+      const r = await checkedEvidenceAgent("Make me a block for team lunches.", { teamId: TEAM });
       return [r.status === "refused" && /Replace/.test(r.answer), r.answer];
     });
   }

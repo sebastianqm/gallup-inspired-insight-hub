@@ -8,6 +8,8 @@ import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 export const Route = createFileRoute("/_authenticated/tests")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "System Checks — HuddleUp" },
       { name: "description", content: "Live checks for the engine and the four AI agents: routing, data, evidence and coaching." },
       { property: "og:title", content: "System Checks — HuddleUp" },

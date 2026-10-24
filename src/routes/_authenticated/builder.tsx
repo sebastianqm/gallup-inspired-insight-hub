@@ -33,6 +33,8 @@ export const Route = createFileRoute("/_authenticated/builder")({
   validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Action Plan Builder — HuddleUp" },
       { name: "description", content: "Drag approved action blocks into a plan, reorder them, and schedule each step." },
       { property: "og:title", content: "Action Plan Builder — HuddleUp" },

@@ -62,7 +62,10 @@ export const tracesQ = (term: string) =>
     queryKey: ["traces", term],
     queryFn: async () => {
       let q = supabase.from("traces").select("*").order("created_at", { ascending: false }).limit(25);
-      if (term) q = q.or(`trace_id.eq.${term},plan_id.eq.${term}`);
+      if (term) {
+        if (!/^[a-zA-Z0-9_-]+$/.test(term)) throw new Error("Enter a valid trace or plan identifier.");
+        q = q.or(`trace_id.eq.${term},plan_id.eq.${term}`);
+      }
       return must(await q);
     },
   });

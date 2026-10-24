@@ -9,6 +9,8 @@ import { Label, PageTitle, Panel, Pill } from "@/components/hu/kit";
 export const Route = createFileRoute("/_authenticated/blocks/$blockId")({
   head: ({ params }) => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: `${params.blockId} block detail — HuddleUp` },
       { name: "description", content: `Full definition, rules, evidence and graph links for approved block ${params.blockId}.` },
       { property: "og:title", content: `${params.blockId} — HuddleUp block` },

@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 export const Route = createFileRoute("/_authenticated/coach")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { title: "Conversation Coach — HuddleUp" },
       { name: "description", content: "An AI coach that helps you prepare and run one approved action block." },
       { property: "og:title", content: "Conversation Coach — HuddleUp" },
