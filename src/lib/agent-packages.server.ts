@@ -1,4 +1,5 @@
-import { zipSync, unzipSync, strToU8, strFromU8, Unzip, UnzipInflate } from 'fflate';
+import { zipSync, strToU8, strFromU8 } from 'fflate';
+import { unpackBounded, archiveManifestSchema, verifyArchiveFiles } from './agent-package-codec';
 import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { details, audit } from './agent-management.server';
 import { packageSchema, validateRelationships, validateArchivePath, checksum, ensureOwned, assertNoSecrets, agentSchema, type AgentPackage } from './agent-management.rules';
@@ -27,16 +28,10 @@ export async function exportAgent(actor:string,id:string,since?:string) {
 }
 export async function readPackage(actor:string,base64:string) {
  const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));if(bytes.length>LIMIT)throw new Error('Package exceeds 10 MB.');
- // Inspect central directory bounds before decompression to reject ZIP bombs.
- let total=0,count=0;const view=new DataView(bytes.buffer);
- for(let i=0;i+46<=bytes.length;i++){if(view.getUint32(i,true)!==0x02014b50)continue;const size=view.getUint32(i+24,true);const names=view.getUint16(i+28,true),extra=view.getUint16(i+30,true),comment=view.getUint16(i+32,true);if(size===0xffffffff)throw new Error('ZIP64 packages are unsupported.');total+=size;count++;if(total>LIMIT||count>30)throw new Error('Decompressed package exceeds limits.');validateArchivePath(strFromU8(bytes.slice(i+46,i+46+names)));i+=45+names+extra+comment;}
- if(!count)throw new Error('Invalid ZIP package.');
- const files=unzipSync(bytes);for(const path of Object.keys(files))validateArchivePath(path);
+ const files=unpackBounded(bytes);
  const manifestFile=files['agent-export/manifest.json'];const packageFile=files['agent-export/configuration/agent.json'];if(!manifestFile||!packageFile)throw new Error('Missing manifest or configuration.');
- const manifest=JSON.parse(strFromU8(manifestFile)) as {schemaVersion:number;ownerId:string;files:{path:string;bytes:number;checksum:string}[]};
- if(manifest.schemaVersion!==1)throw new Error('Unsupported package schema.');ensureOwned(manifest.ownerId,actor);
- const allowed=new Set(['agent-export/manifest.json','agent-export/metadata/export-manifest.json',...manifest.files.map(f=>f.path)]);if(Object.keys(files).some(p=>!allowed.has(p)))throw new Error('Unlisted archive files.');
- for(const f of manifest.files){validateArchivePath(f.path);const data=files[f.path];if(!data||data.length!==f.bytes||await checksum(data)!==f.checksum)throw new Error('Package checksum mismatch.');}
+ const manifest=archiveManifestSchema.parse(JSON.parse(strFromU8(manifestFile)));ensureOwned(manifest.ownerId,actor);
+ await verifyArchiveFiles(files,manifest);
  const pkg=validateRelationships(packageSchema.parse(JSON.parse(strFromU8(packageFile))));ensureOwned(pkg.ownerId,actor);
  const conflicts=await db.from('ai_agents').select('id,name,environment,created_by').eq('identifier',pkg.agent.identifier);
  if(conflicts.error)throw new Error('Could not inspect conflicts.');

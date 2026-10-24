@@ -1,0 +1,8 @@
+CREATE FUNCTION public.ai_agent_finish_turn(p_actor uuid,p_agent uuid,p_conversation uuid,p_execution uuid,p_prompt uuid,p_answer text,p_usage jsonb) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN
+IF NOT public.has_role(p_actor,'developer') OR NOT EXISTS(SELECT 1 FROM public.ai_agent_conversations WHERE id=p_conversation AND agent_id=p_agent AND owner_id=p_actor) THEN RAISE EXCEPTION 'Execution scope denied'; END IF;
+IF NOT EXISTS(SELECT 1 FROM public.ai_agent_events WHERE execution_id=p_execution AND agent_id=p_agent AND owner_id=p_actor AND kind='execution_started') THEN RAISE EXCEPTION 'Execution not started'; END IF;
+INSERT INTO public.ai_agent_events(agent_id,owner_id,conversation_id,execution_id,version_id,kind,payload,idempotency_key) VALUES(p_agent,p_actor,p_conversation,p_execution,p_prompt,'assistant_message',jsonb_build_object('role','assistant','content',p_answer),p_execution||':answer');
+INSERT INTO public.ai_agent_events(agent_id,owner_id,conversation_id,execution_id,version_id,kind,payload,idempotency_key) VALUES(p_agent,p_actor,p_conversation,p_execution,p_prompt,'execution_completed',p_usage,p_execution||':completed');
+RETURN true; END $$;
+REVOKE ALL ON FUNCTION public.ai_agent_finish_turn(uuid,uuid,uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ai_agent_finish_turn(uuid,uuid,uuid,uuid,uuid,text,jsonb) TO service_role;

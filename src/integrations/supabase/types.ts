@@ -1988,6 +1988,18 @@ export type Database = {
         }
         Returns: Json
       }
+      ai_agent_finish_turn: {
+        Args: {
+          p_actor: string
+          p_agent: string
+          p_answer: string
+          p_conversation: string
+          p_execution: string
+          p_prompt: string
+          p_usage: Json
+        }
+        Returns: boolean
+      }
       ai_agent_import_package: {
         Args: {
           p_actor: string

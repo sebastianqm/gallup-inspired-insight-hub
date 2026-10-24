@@ -1,0 +1,6 @@
+# Agent management boundaries
+- `/agents` operations verify enabled developer and module:agents access before privileged imports; history/memory are owner-scoped because configuration management does not authorize private employee content.
+- Agent versions/events/audit are immutable app-owned records; publication appends a pointer, and transactional turn/import functions preserve exact versions, ownership and idempotency across providers.
+- Extend providers in agent-execution.server.ts with capability/credential validation, native SDK protocols, actual usage and terminal-denial handling; secret references stay request-scoped server-side to prevent leaks.
+- Production template snapshots are isolated test definitions; console publication/activation must not change manager agents or deterministic recommendation/privacy rules before a guarded production rollout exists.
+- Packages use bounded streaming ZIP validation, SHA-256 file manifests, explicit Testing-only import and private expiring downloads; exports never establish database backup or restore health.

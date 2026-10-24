@@ -1,11 +1,14 @@
 # Roadmap
 
 ## AI Agents Management
-- [ ] Review and approve incremental implementation plan for developer-only management
-- [ ] Add durable registry, configuration/prompt versions, scoped execution history, memory and audit
-- [ ] Build management console, guarded provider adapters and draft test execution
-- [ ] Add validated portable export/import, retention/redaction and truthful backup status
-- [ ] Verify developer workflows, unauthorized access, persistence, provider switching and package integrity
+- [x] Approved plan; additive registry, immutable configuration/prompt versions, owner-scoped conversation/events, sourced memory, export jobs and audit; explicit browser grants/RLS and transactional completion/import
+- [x] Eight-tab Dev console, create/edit/clone/status controls, prompt drafts/publication/diff/restore/files, provider configuration, real isolated tests, history/search, sourced unverified memory/index/invalidation/redaction and manual retention application
+- [x] Bounded ZIP export/import with manifest/checksums/path and decompression limits, explicit conflict strategy and Testing-only restoration; private 5-minute download links; all-agent export generates individual packages
+- [x] Real Dev verified create/publish, GPT→Claude→GPT in one conversation, refresh-visible history, memory follow-up, atomic completion, ZIP download/import, activation/pause rejection/archive and index rebuild. Manager UI redirects and direct server denial; owner RLS returns no rows. Mobile width 390 has no overflow; 137 tests passed, build OK. Engine 11/12 (existing Q07 gap), F1–F5 all passed with unchanged ranking hash.
+- [ ] Production rollout of configurable prompts/providers and comprehensive versioned capture for existing manager agents — current templates/tests deliberately remain isolated; this production integration is not implemented in this increment
+- [ ] Automatic retention scheduler, multi-account credential administration, organization-membership rollout, paginated large-history/background exports and a single all-agent ZIP — not implemented in this bounded increment
+- [ ] Direct own-provider API acceptance — blocked by absent OpenAI/Anthropic/Google credentials (managed gateway switching verified)
+- [ ] Verify Cloud backup inventory and isolated database restore — blocked by unavailable inventory/restore evidence; status explicitly unverified
 
 ## System Checks diagnostic flow
 - [x] Show new sanitized Coach/browser reports separately from agent checks; isolated reproduction of the previous cleanup error, current production helper regression verified. Historical worker logs are not imported.
