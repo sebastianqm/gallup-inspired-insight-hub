@@ -171,15 +171,7 @@ export type Database = {
           created_at?: string
           id?: string
         }
-        Relationships: [
-          {
-            foreignKeyName: "block_history_block_id_fkey"
-            columns: ["block_id"]
-            isOneToOne: false
-            referencedRelation: "blocks"
-            referencedColumns: ["block_id"]
-          },
-        ]
+        Relationships: []
       }
       blocks: {
         Row: {
