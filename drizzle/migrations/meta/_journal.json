@@ -134,6 +134,13 @@
       "when": 1792875152430,
       "tag": "0018_disambiguate_performance_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792875195206,
+      "tag": "0019_include_capacity_in_performance_snapshot",
+      "breakpoints": true
     }
   ]
 }
