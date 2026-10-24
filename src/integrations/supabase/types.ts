@@ -1086,6 +1086,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      can_use_resource: { Args: { p_resource: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

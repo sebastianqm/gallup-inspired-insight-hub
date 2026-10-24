@@ -50,6 +50,13 @@
       "when": 1792864920962,
       "tag": "0006_developer_management_and_live_journeys",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792865314456,
+      "tag": "0007_enforce_managed_data_access",
+      "breakpoints": true
     }
   ]
 }
