@@ -1,4 +1,5 @@
-import { MemberCount } from "@/components/hu/TeamProgress";
+import { MemberCount, teamProgressQ } from "@/components/hu/TeamProgress";
+import { buildOnePager } from "@/lib/one-pager";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -69,44 +70,31 @@ function ManagerHome() {
   });
 
   const downloadPdf = async () => {
-    if (!plan || !signal.data || signal.data.refused) return;
-    const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF();
-    const s = signal.data;
-    let y = 20;
-    const line = (t: string, size = 11, bold = false) => {
-      doc.setFont("helvetica", bold ? "bold" : "normal");
-      doc.setFontSize(size);
-      for (const l of doc.splitTextToSize(t, 175)) { doc.text(l, 18, y); y += size * 0.5; }
-      y += 2;
-    };
-    line("HuddleUp plan one-pager", 18, true);
-    line(`${team?.name} · Manager ${team?.manager_name} · Plan #${planNumber(plans.data, plan.plan_id)}`, 10);
-    y += 4;
-    line("Signal", 13, true);
-    line(`${s.focusItem} ${label(s.focusItem)}: team mean ${fmt(s.baseline, 2)} at baseline (company average ${fmt(s.companyAvg, 2)}), ${fmt(s.current, 2)} at latest pulse, change ${signed(s.delta)}. Confidence ${s.confidence}.`);
-    line("Accepted blocks", 13, true);
-    const accepted = plan.plan_blocks.filter((p) => p.decision === "accepted" || p.decision === "replaced").sort((a, b) => a.position - b.position);
-    if (!accepted.length) line("No blocks accepted yet.");
-    const cited = new Set<string>();
-    for (const pb of accepted) {
-      const b = blocks?.find((x) => x.block_id === (pb.replaced_by_block_id ?? pb.block_id));
-      b?.evidence_source_ids.forEach((i) => cited.add(i));
-      line(`${pb.position}. ${b?.block_id} ${b?.name} — ${b?.actor}, ${b?.duration_minutes} min, ${b?.cadence}. Measure: ${b?.measurement}`);
+    if (!signal.data || signal.data.refused || !team) return;
+    const sg = signal.data;
+    try {
+      const [all, progress] = await Promise.all([qc.fetchQuery(scoresQ()), qc.fetchQuery(teamProgressQ).catch(() => null)]);
+      const mine = (scores.data ?? []).filter((r) => !r.suppressed);
+      const waveName: Record<string, string> = { W0: "Baseline", W1: "Pulse 1", W2: "Pulse 2" };
+      const ids = (items ?? []).map((i) => i.item_id).sort();
+      const doc = await buildOnePager({
+        team: { name: team.name, function: team.function, headcount: team.headcount, manager: fullName || team.manager_name },
+        respondents: sg.respondents ?? null,
+        items: ids.map((id) => {
+          const t = mine.find((r) => r.wave_id === "W0" && r.item_id === id);
+          const co = (all ?? []).filter((r) => r.wave_id === "W0" && r.item_id === id && !r.suppressed).map((r) => Number(r.mean_score));
+          return { id, label: label(id) ?? id, team: t ? Number(t.mean_score) : null, company: co.length ? co.reduce((x, y) => x + y, 0) / co.length : null, favorable: t?.favorable_pct != null ? Number(t.favorable_pct) : null };
+        }),
+        focus: { id: sg.focusItem, label: label(sg.focusItem) ?? sg.focusItem, suggested: sg.focusItem === sg.suggestedItem, trend: mine.filter((r) => r.item_id === sg.focusItem).sort((x, y) => String(x.wave_id).localeCompare(String(y.wave_id))).map((r) => ({ wave: waveName[String(r.wave_id)] ?? String(r.wave_id), value: Number(r.mean_score) })) },
+        plans: (plans.data ?? []).filter((p) => p.status !== "removed").sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).map((p) => {
+          const pr = progress?.plans[p.plan_id];
+          return { number: planNumber(plans.data, p.plan_id), area: p.focus_item ?? "", areaLabel: label(p.focus_item ?? undefined) ?? "", status: p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status, progress: pr ? pr.teamProgress : null, members: pr?.members ?? null, viewed: pr?.viewed ?? null, blocks: [] };
+        }),
+      });
+      doc.save(`${team.name.replace(/\s+/g, "-").toLowerCase()}-team-snapshot.pdf`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not build the one-pager.");
     }
-    line("Sources", 13, true);
-    if (!cited.size) line("No sources cited by accepted blocks.");
-    for (const id of cited) {
-      const src = sources?.find((x) => x.source_id === id);
-      line(`[${id}] ${src?.citation} ${src?.url ?? ""}`, 9);
-    }
-    line("Next follow-up", 13, true);
-    const next = new Date(plan.created_at);
-    next.setDate(next.getDate() + 42);
-    line(`Follow-up pulse due ${next.toISOString().slice(0, 10)} (6 weeks after plan start).`);
-    y = 285;
-    line("Synthetic demo data. Not Gallup data. Results are associations, not proof of cause.", 8);
-    doc.save(`huddleup-plan-${planNumber(plans.data, plan.plan_id)}.pdf`);
   };
 
   const first = (fullName || "").split(" ")[0] || "there";
@@ -146,7 +134,7 @@ function ManagerHome() {
       <PageTitle
         title={`Hi, ${first} 👋`}
         sub={team ? `${team.name} · ${team.function} · ${team.headcount} people. HuddleUp helps you go from results to a conversation and a plan, always with your approval.` : ""}
-        right={plan && <Button help="Download a PDF summary of the current plan, signal, actions and sources." variant="outline" className="rounded-full" onClick={downloadPdf}><Download /> One-pager</Button>}
+        right={s && <Button help="Download a one-page executive snapshot of how your team is doing today: Q12 profile vs. company, focus trend and plan progress." variant="outline" className="rounded-full" onClick={downloadPdf}><Download /> One-pager</Button>}
       />
 
       {signal.isLoading && <div className="h-36 animate-pulse rounded-2xl bg-muted" />}
