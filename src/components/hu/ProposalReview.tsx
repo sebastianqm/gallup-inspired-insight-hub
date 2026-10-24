@@ -11,7 +11,8 @@ export function ProposalReview({ review }: { review: Review }) {
     {review.similar.map(b => <article key={b.block_id} className="space-y-2 rounded-xl border bg-card p-3">
       <div className="font-semibold">{b.name} <Pill tone={b.status === "active" ? "ok" : "warn"}>{b.status}</Pill></div>
       {b.status !== "active" && <p className="text-xs text-muted-foreground">{b.inactive_reason === "poor_performance" ? "Inactive due to poor performance" : b.inactive_reason === "manual" ? "Inactive by manual decision" : "Inactive · reason not recorded"}</p>}
-      <p className="text-xs text-muted-foreground">{b.cycles} comparable 12-week observations · Mean change: {b.avg_delta === null ? "No data" : b.avg_delta.toFixed(2)}</p>
+      <p className="text-xs text-muted-foreground">{b.cycles} comparable 12-week plan observations · Mean change: {b.avg_delta === null ? "No data" : b.avg_delta.toFixed(2)}</p>
+      <p className="text-xs text-muted-foreground">Observed across plans containing this block; not its isolated effect.</p>
       {b.points.length > 0 && <div className="h-40 w-full min-w-0" aria-label={`Historical performance for ${b.name}`}>
         <ResponsiveContainer width="100%" height="100%"><LineChart data={b.points.map(p => ({ ...p, date: p.date.slice(0, 10) }))}><CartesianGrid stroke="var(--border)" /><XAxis dataKey="date" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} /><Tooltip /><Line dataKey="delta" name="Observed change" stroke="var(--primary)" strokeWidth={2} /></LineChart></ResponsiveContainer>
       </div>}

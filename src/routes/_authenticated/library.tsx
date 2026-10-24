@@ -348,6 +348,6 @@ function Library() {
 }
 
 function PendingReview({ block }: { block: BlockRow }) {
-  const details = block.review_details as { similar?: Awaited<ReturnType<typeof proposeBlock>>["similar"]; error?: string | null; matches?: string[] };
-  return <ProposalReview review={{ ok: true, block_id: block.block_id, decision: "pending", similar: details.similar ?? [], reviewError: details.error ?? null, capacityReached: details.matches?.length === 0 }} />;
+  const details = block.review_details as { similar?: Awaited<ReturnType<typeof proposeBlock>>["similar"]; error?: string | null; matches?: string[]; reviewed?: boolean };
+  return <ProposalReview review={{ ok: true, block_id: block.block_id, decision: "pending", similar: details.similar ?? [], reviewError: details.error ?? null, capacityReached: details.reviewed === true && details.matches?.length === 0 }} />;
 }

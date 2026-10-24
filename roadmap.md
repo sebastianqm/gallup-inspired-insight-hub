@@ -1,10 +1,11 @@
 # Roadmap
 
 ## Active-block limits, proposal review and plan lifecycle
-- [ ] HR/Dev-only active-block limit (default 20), enforced atomically
-- [ ] Manager area selection, AI similarity review, automatic approval or pending review with historical performance and labeled team scenarios
-- [ ] Group builder plans by status; enforce edit/delete rules and prevent duplicate in-progress recommendations
-- [ ] Tests and signed-in end-to-end verification
+- [x] HR/Dev-only active-block limit (default 20), enforced atomically
+- [x] Manager area selection, AI similarity review, automatic approval or pending review with historical performance and labeled team scenarios
+- [x] Group builder plans by status; enforce edit/delete rules and prevent duplicate in-progress recommendations
+- [x] 52 tests; signed-in manager similarity review and draft/save/delete/read-only flows verified against stored results
+- [ ] Dev/HR capacity screen end-to-end verification — demo Dev sign-in did not establish a session
 
 - [x] Add developer-only user administration, roles, module/agent permissions, access history and audited create/edit/delete
 - [x] Add live visual user journeys with per-agent tokens and accurately labeled consumption

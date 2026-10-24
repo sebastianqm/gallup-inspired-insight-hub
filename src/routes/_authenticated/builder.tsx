@@ -72,7 +72,7 @@ function Builder() {
   const openPlans = allPlans.filter(p => planTab === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === planTab);
   const plan = allPlans.find(p => p.plan_id === planParam) ?? openPlans[0];
   const editable = !!plan && canEditPlan(plan);
-  const removePlan = useMutation({ mutationFn: () => { if (!plan) throw new Error("Select a plan"); return deletePlan({ data: { planId: plan.plan_id } }); }, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["plans", teamId] }); toast.success("Plan deleted · history retained"); }, onError: e => toast.error(e.message) });
+  const removePlan = useMutation({ mutationFn: () => { if (!plan) throw new Error("Select a plan"); return deletePlan({ data: { planId: plan.plan_id } }); }, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["plans", teamId] }); setPlanTab("removed"); void navTo({ to: "/builder", search: {} }); toast.success("Plan deleted · history retained"); }, onError: e => toast.error(e.message) });
   const focus = plan?.focus_item ?? undefined;
   const eligible = useQuery({ queryKey: ["eligible", teamId, focus ?? ""], queryFn: () => getEligible({ data: { teamId, ...(focus ? { focusItem: focus } : {}) } }) });
 
@@ -128,6 +128,7 @@ function Builder() {
   const totalMin = steps.reduce((a, s) => a + (byId(s.block_id)?.duration_minutes ?? 0), 0);
 
   function addBlock(id: string, at = steps.length) {
+    if (!editable) return;
     if (steps.length >= MAX_PLAN_BLOCKS) { toast.error(`A plan holds up to ${MAX_PLAN_BLOCKS} blocks. Remove one first.`); return; }
     if (seq.includes(id)) { toast.error("That block is already in the plan."); return; }
     const next = [...steps];
