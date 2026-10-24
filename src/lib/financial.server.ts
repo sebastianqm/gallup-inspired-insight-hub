@@ -129,7 +129,16 @@ export async function runFinancialImpact(
     .gte("n_followup", 5)
     .not("delta", "is", null);
   if (ccErr) throw new Error(`outcomes: ${ccErr.message}`);
-  const illustrative = isIllustrative(comparableCycles ?? 0);
+
+  // Per-block comparable observations (read-only; same reportability rule as the Follow-up associations table)
+  const { data: portfolio, error: pfErr } = await (db.rpc as any)("block_portfolio_metrics");
+  if (pfErr) throw new Error(`block_portfolio_metrics: ${pfErr.message}`);
+  const allObservations: Record<string, number> = {};
+  for (const row of (portfolio ?? []) as { block_id: string; observations: number | null }[]) {
+    allObservations[row.block_id] = Number(row.observations ?? 0);
+  }
+  // Suppressed runs have no credited blocks, so they are always illustrative.
+  let illustrative = runIsIllustrative([], {});
 
   const inputsBase = {
     assumptions: aRow,
@@ -190,6 +199,8 @@ export async function runFinancialImpact(
     a: assumptions,
   });
   const attribution = attributeImpact(impact.total ?? 0, items, windowPlans);
+  illustrative = runIsIllustrative(attribution.blocks.map((b) => b.blockId), allObservations);
+  const blockObservations = Object.fromEntries(attribution.blocks.map((b) => [b.blockId, allObservations[b.blockId] ?? 0]));
 
   // Implementation cost across ALL live blocks of window plans (FUP blocks included: no credit, real cost)
   const liveBlockIds = [...new Set(windowPlans.flatMap((p) => p.blockIds))];
@@ -242,6 +253,7 @@ export async function runFinancialImpact(
     productivity_reference: impact.productivityReference ?? null,
     missing_cost_blocks: missingCostBlocks,
     comparable_cycles: comparableCycles ?? 0,
+    block_observations: blockObservations,
     headcount,
   };
 
