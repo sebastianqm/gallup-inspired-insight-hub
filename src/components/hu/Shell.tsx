@@ -33,6 +33,7 @@ const HR_NAV = [
 export function Shell({ children }: { children: ReactNode }) {
   const { teamId, fullName, email, role, sessionId, canAccess } = useApp();
   const isDev = role === "Developer";
+  const isHr = role === "HR";
   const { data: teams } = useQuery(teamsQ);
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -45,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const items = (isDev ? DEV_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
+  const items = (isDev ? DEV_NAV : isHr ? HR_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
   const module = moduleFromPath(path);
   const devBlocked = !module || !canAccess(`module:${module}`);
   useEffect(() => {
@@ -96,6 +97,8 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="text-sm">
             {isDev ? (
               <span className="font-semibold">Developer workspace</span>
+            ) : isHr ? (
+              <span className="font-semibold">HR workspace</span>
             ) : (
               <>
                 <span className="text-xs font-semibold text-muted-foreground">Your team </span>
@@ -121,7 +124,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </footer>
       </div>
 
-      {path !== "/coach" && !isDev && canAccess("agent:orchestrator") && (
+      {path !== "/coach" && !isDev && !isHr && canAccess("agent:orchestrator") && (
         <>
           {chatOpen && (
             <div className="fixed bottom-24 right-4 z-40 flex h-[560px] max-h-[75vh] w-[min(420px,calc(100vw-2rem))] flex-col rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
