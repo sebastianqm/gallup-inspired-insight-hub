@@ -362,7 +362,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
     const res = (r?.results ?? {}) as Record<string, any>;
     const num = (k: string) => (res[k] == null ? null : Number(res[k]));
     if (r && !r.suppressed) {
-      for (const b of (((r.attribution as any)?.blocks ?? []) as { blockId: string; impact: number }[]) {
+      for (const b of (((r.attribution as any)?.blocks ?? []) as { blockId: string; impact: number }[])) {
         perBlockImpact[b.blockId] = (perBlockImpact[b.blockId] ?? 0) + Number(b.impact ?? 0);
       }
     }
