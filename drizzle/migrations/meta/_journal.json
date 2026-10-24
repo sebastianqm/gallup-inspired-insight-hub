@@ -218,6 +218,13 @@
       "when": 1792881301934,
       "tag": "0030_revoke_anon_financial_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1792883626278,
+      "tag": "0031_ai_agent_management_foundations",
+      "breakpoints": true
     }
   ]
 }
