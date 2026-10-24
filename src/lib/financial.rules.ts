@@ -1,6 +1,32 @@
 // Deterministic financial impact rules. No database or network access.
 // Financial figures must never feed block ranking, selection, maturity or trials.
 
+export const COST_FORMATS = ["one_on_one", "team_meeting", "individual_task", "manager_task"] as const;
+export type CostFormat = typeof COST_FORMATS[number];
+export const COST_FORMAT_LABELS: Record<CostFormat, string> = { one_on_one: "1:1 with each member", team_meeting: "Team meeting", individual_task: "Individual task", manager_task: "Manager task" };
+export interface TimeCostInput { format: CostFormat; sessions: number; durationMinutes: number; members: number; hourlyRate: number; laborMultiplier: number; materials: number }
+export function blockTimeCost(v: TimeCostInput) {
+  const people = v.format === "one_on_one" ? 2 * v.members : v.format === "team_meeting" ? v.members + 1 : v.format === "individual_task" ? v.members : 1;
+  const hours = v.sessions * v.durationMinutes / 60 * people;
+  const cost = hours * v.hourlyRate * v.laborMultiplier + v.materials;
+  const description = v.format === "one_on_one" ? `1:1 with each of ${v.members} members` : COST_FORMAT_LABELS[v.format];
+  const formula = `${v.sessions} session${v.sessions === 1 ? "" : "s"} x ${v.durationMinutes} min / 60 x ${people} people (${description}) x $${v.hourlyRate.toFixed(2)}/h x ${v.laborMultiplier} labor multiplier + $${v.materials.toFixed(2)} materials = $${cost.toFixed(2)}`;
+  return { people, hours, cost, formula };
+}
+export interface CostBreakdownLine {
+  plan_id?: string; block_id: string | null; label?: string; format?: CostFormat;
+  sessions?: number; duration_minutes?: number | null; members?: number; people?: number;
+  hours?: number; hourly_rate?: number; labor_multiplier?: number; materials?: number;
+  cost: number | null; formula?: string;
+}
+export function managerTimeInvested(lines: CostBreakdownLine[]) {
+  return lines.map((l) => ({ blockId: l.block_id, label: l.label ?? l.block_id ?? "Program overhead", hours: l.hours ?? null, cost: l.cost }));
+}
+export function totalTimeCost(lines: CostBreakdownLine[], planCount: number, overhead: number): number | null {
+  if (lines.some(l => l.cost == null)) return null;
+  return lines.reduce((sum, l) => sum + (l.cost ?? 0), 0) + (planCount > 0 ? overhead : 0);
+}
+
 export interface Assumptions {
   adCoef: number;
   neCoef: number;

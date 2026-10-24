@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Empty, Label, Panel, Pill, Stat, fmt, money, signed } from "./kit";
 import { HelpLabel } from "./Hint";
+import { COST_FORMATS, COST_FORMAT_LABELS, type CostFormat } from "@/lib/financial.rules";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type AdminData = Awaited<ReturnType<typeof getFinancialImpactAdmin>>;
 const time = (v: string | null) => (v ? new Date(v).toLocaleString() : "—");
@@ -49,6 +51,7 @@ export function FinancialAdmin({ blocks }: { blocks: { block_id: string; name: s
 
           <section>
             <h2 className="mb-3 text-xl font-bold">By team</h2>
+            <p className="mb-4 text-sm text-muted-foreground">Cost = sessions x minutes / 60 x people x hourly rate x labor multiplier + materials. Hourly rate = team average salary / annual hours.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b text-xs text-muted-foreground">
@@ -56,7 +59,7 @@ export function FinancialAdmin({ blocks }: { blocks: { block_id: string; name: s
                 </thead>
                 <tbody>
                   {d.teams.map((t) => (
-                    <tr key={t.team_id} className="border-b">
+                    <Fragment key={t.team_id}><tr className="border-b">
                       <td className="px-2 py-2 font-semibold">{t.name}</td>
                       <td className="px-2 py-2 tabular-nums">{t.n ?? "—"}</td>
                       <td className="px-2 py-2 tabular-nums">{signed(t.grand_mean_change)}</td>
@@ -72,6 +75,8 @@ export function FinancialAdmin({ blocks }: { blocks: { block_id: string; name: s
                       <td className="px-2 py-2 text-xs text-muted-foreground">{time(t.last_run)}</td>
                       <td className="px-2 py-2"><Button size="sm" variant="outline" disabled={recalc.isPending} help="Recalculate only this team with the latest waves and current inputs." onClick={() => recalc.mutate(t.team_id)}><RefreshCw /> Recalculate</Button></td>
                     </tr>
+                    {!t.suppressed && <tr className="border-b"><td colSpan={11} className="px-2 py-3"><details><summary className="cursor-pointer text-sm font-semibold text-primary">Cost breakdown · {t.name}</summary><div className="mt-3 space-y-3">{t.cost_breakdown.length === 0 && <p>No time-based breakdown stored.</p>}{t.cost_breakdown.map((l, i) => <div key={i} className="border-l-2 border-primary pl-3"><p className="font-semibold">{l.block_id ?? l.label} {l.plan_id ? `· ${l.plan_id}` : ""}</p><p className="break-words">{l.formula ?? `${l.label}: ${money(l.cost)}`}</p>{l.hourly_rate != null && <p className="text-xs text-muted-foreground">Hourly rate: ${l.hourly_rate.toFixed(8)}/h · People-hours: {l.hours?.toFixed(4)}</p>}</div>)}</div></details></td></tr>}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -79,7 +84,7 @@ export function FinancialAdmin({ blocks }: { blocks: { block_id: string; name: s
           </section>
 
           <TeamFinancialsEditor rows={d.teamFinancials} teams={d.teams} onSaved={refresh} />
-          <BlockCostsEditor blocks={blocks} costs={d.blockCosts} onSaved={refresh} />
+          <BlockCostsEditor blocks={blocks} costs={d.costDrivers} onSaved={refresh} />
           <AssumptionsEditor assumptions={d.assumptions} history={d.history} onSaved={refresh} />
 
           <section>
@@ -137,34 +142,22 @@ function TeamFinRow({ team, row, saving, onSave }: { team: AdminData["teams"][nu
   );
 }
 
-function BlockCostsEditor({ blocks, costs, onSaved }: { blocks: { block_id: string; name: string }[]; costs: AdminData["blockCosts"]; onSaved: () => void }) {
-  const save = useMutation({
-    mutationFn: (v: { block_id: string; cost_per_team: number | null }) => saveBlockCost({ data: v }),
-    onSuccess: () => { onSaved(); toast.success("Cost saved. All teams recalculated."); },
-    onError: (e) => toast.error(e.message),
-  });
-  return (
-    <section>
-      <h2 className="mb-1 text-xl font-bold"><HelpLabel help="Cost per team cycle for each block. Empty means not set: any plan using the block reports Cost not set. Saving recalculates all teams.">Block costs</HelpLabel></h2>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {blocks.map((b) => <BlockCostRow key={b.block_id} block={b} cost={costs[b.block_id] ?? null} saving={save.isPending} onSave={(c) => save.mutate({ block_id: b.block_id, cost_per_team: c })} />)}
-      </div>
-    </section>
-  );
+function BlockCostsEditor({ blocks, costs, onSaved }: { blocks: { block_id: string; name: string }[]; costs: AdminData["costDrivers"]; onSaved: () => void }) {
+  const save = useMutation({ mutationFn: (v: { block_id: string; format: CostFormat; sessions: number; materials_cost: number }) => saveBlockCost({ data: v }), onSuccess: () => { onSaved(); toast.success("Drivers saved. All teams recalculated."); }, onError: e => toast.error(e.message) });
+  return <section><h2 className="mb-3 text-xl font-bold"><HelpLabel help="Time format, sessions over the cycle and non-labor materials. Missing drivers mean unknown cost; manager proposals remain unknown.">Cost drivers</HelpLabel></h2><div className="divide-y border-y">{blocks.map(b => <BlockCostRow key={b.block_id} block={b} driver={costs[b.block_id]} saving={save.isPending} onSave={v => save.mutate({ block_id: b.block_id, ...v })} />)}</div></section>;
 }
-
-function BlockCostRow({ block, cost, saving, onSave }: { block: { block_id: string; name: string }; cost: number | null; saving: boolean; onSave: (cost: number | null) => void }) {
-  const [v, setV] = useState(cost == null ? "" : String(cost));
-  return (
-    <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm"><span className="font-mono text-xs font-semibold text-primary">{block.block_id}</span> {block.name}</span>
-      <Input aria-label={`Cost ${block.block_id}`} type="number" min={0} className="w-24" placeholder="not set" value={v} onChange={(e) => setV(e.target.value)} />
-      <Button size="sm" variant="ghost" disabled={saving} aria-label={`Save cost ${block.block_id}`} onClick={() => onSave(v === "" ? null : Number(v))}><Save /></Button>
-    </div>
-  );
+function BlockCostRow({ block, driver, saving, onSave }: { block: { block_id: string; name: string }; driver: AdminData["costDrivers"][string] | undefined; saving: boolean; onSave: (v: { format: CostFormat; sessions: number; materials_cost: number }) => void }) {
+  const [format, setFormat] = useState<CostFormat | "">((driver?.format as CostFormat) ?? "");
+  const [sessions, setSessions] = useState(String(driver?.sessions ?? ""));
+  const [materials, setMaterials] = useState(String(driver?.materials_cost ?? 0));
+  if (block.block_id.startsWith("MGR_")) return <div className="py-3 text-sm">{block.name} · No driver — cost unknown</div>;
+  return <div className="flex flex-wrap items-end gap-3 py-3"><span className="min-w-48 flex-1 text-sm font-semibold">{block.block_id} · {block.name}</span><label className="text-xs">Format<Select value={format} onValueChange={v => setFormat(v as CostFormat)}><SelectTrigger aria-label={`Format ${block.block_id}`} className="mt-1 w-48"><SelectValue placeholder="Unknown" /></SelectTrigger><SelectContent>{COST_FORMATS.map(f => <SelectItem key={f} value={f}>{COST_FORMAT_LABELS[f]}</SelectItem>)}</SelectContent></Select></label><label className="text-xs">Sessions<Input aria-label={`Sessions ${block.block_id}`} type="number" min={1} step={1} className="mt-1 w-20" value={sessions} onChange={e => setSessions(e.target.value)} /></label><label className="text-xs">Materials ($)<Input aria-label={`Materials ${block.block_id}`} type="number" min={0} className="mt-1 w-24" value={materials} onChange={e => setMaterials(e.target.value)} /></label><Button size="icon" variant="ghost" aria-label={`Save drivers ${block.block_id}`} disabled={saving || !format || !Number.isInteger(Number(sessions)) || Number(sessions) <= 0 || Number(materials) < 0} onClick={() => { if (format) onSave({ format, sessions: Number(sessions), materials_cost: Number(materials) }); }}><Save /></Button></div>;
 }
 
 const ASSUMPTION_FIELDS: { key: string; label: string; note: string; placeholder?: boolean; pct?: boolean }[] = [
+  { key: "annual_hours", label: "Annual hours", note: "Annual paid hours used to convert average salary to an hourly rate. Default 2080." },
+  { key: "labor_cost_multiplier", label: "Labor cost multiplier", note: "1.0 = salary only; about 1.3 includes benefits. Allowed range: 1–3." },
+  { key: "program_overhead_per_team", label: "Program overhead per team", note: "PLACEHOLDER: platform license and HR admin time per team per cycle, not included unless set.", placeholder: true },
   { key: "ad_coef", label: "Actively disengaged cost (% of salary)", note: "Gallup estimate: 34% of salary per actively disengaged employee.", pct: true },
   { key: "ne_coef", label: "Not engaged cost (% of salary)", note: "No published Gallup figure; kept at 0 for the most conservative view.", pct: true },
   { key: "engaged_cutoff", label: "Engaged cutoff (mean)", note: "GrandMean at or above which a person counts as Engaged." },
@@ -198,11 +191,11 @@ function AssumptionsEditor({ assumptions, history, onSaved }: { assumptions: Adm
   });
   return (
     <section>
-      <h2 className="mb-3 text-xl font-bold"><HelpLabel help="Coefficients of the deterministic estimate. Saving writes a history entry. Runs already stored are not recalculated automatically.">Finance assumptions</HelpLabel></h2>
+      <h2 className="mb-3 text-xl font-bold"><HelpLabel help="Coefficients of the deterministic estimate. Saving writes a history entry. Saving recalculates all teams; historical runs retain their original inputs.">Finance assumptions</HelpLabel></h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {ASSUMPTION_FIELDS.map((f) => (
           <label key={f.key} className="text-sm font-semibold">
-            <span className="flex items-center gap-2">{f.label}{f.placeholder && <Pill tone="warn" help="Placeholder value until real quartile data exists.">PLACEHOLDER</Pill>}</span>
+            <span className="flex items-center gap-2">{f.label}{f.placeholder && <Pill tone="warn" help="Placeholder estimate; not a measured input.">PLACEHOLDER</Pill>}</span>
             <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{f.note}</span>
             <Input aria-label={f.label} type="number" step="any" className="mt-1 w-32" value={vals[f.key] ?? ""} onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))} />
           </label>
@@ -214,7 +207,7 @@ function AssumptionsEditor({ assumptions, history, onSaved }: { assumptions: Adm
           </span>
         </label>
       </div>
-      <Button className="mt-4" disabled={save.isPending} help="Validate and save all coefficients. Existing runs keep the assumptions they were calculated with." onClick={() => save.mutate()}><Save /> {save.isPending ? "Saving…" : "Save assumptions"}</Button>
+      <Button className="mt-4" disabled={save.isPending} help="Validate and save all coefficients. All teams are recalculated; historical runs keep their original assumptions." onClick={() => save.mutate()}><Save /> {save.isPending ? "Saving…" : "Save assumptions"}</Button>
 
       <h3 className="mb-2 mt-8 text-lg font-bold"><HelpLabel help="Last 10 assumption changes, written automatically by the database trigger.">Assumption history</HelpLabel></h3>
       {history.length === 0 && <Empty>No assumption changes recorded yet.</Empty>}

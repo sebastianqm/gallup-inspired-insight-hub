@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
 import { useApp } from "@/lib/app-state";
 import { getFinancialImpactAdmin } from "@/lib/financial.functions";
+import { COST_FORMAT_LABELS, type CostFormat } from "@/lib/financial.rules";
 import { money } from "@/components/hu/kit";
 import { toast } from "sonner";
 import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, setActiveBlockLimit, manageBlockMaturity, type BlockInput } from "@/lib/blocks.functions";
@@ -248,7 +249,7 @@ function Library() {
                     <span>Teams using it: <b className="text-foreground">{s?.teams.length ?? 0}</b></span>
                     <span><HelpLabel help="Average observed plan-outcome change for plans using this block. Association only, not proof that this block caused the change.">Avg outcome delta</HelpLabel>: <b className={cn("text-foreground", (s?.avgDelta ?? 0) > 0 && "text-success", (s?.avgDelta ?? 0) < 0 && "text-destructive")}>{s?.avgDelta === null || s?.avgDelta === undefined ? "No data yet" : s.avgDelta}</b></span>
                     <span><HelpLabel help="Sum of this block's attributed financial impact across teams' latest runs. Shown for context. Does not affect ranking, selection or trials.">Est. impact</HelpLabel>: <b className="text-foreground">{finQ.data?.perBlockImpact[b.block_id] != null ? money(finQ.data.perBlockImpact[b.block_id]) : "—"}</b></span>
-                    <span><HelpLabel help="Cost per team cycle from the block costs table. Shown for context. Does not affect ranking, selection or trials.">Cost per team</HelpLabel>: <b className="text-foreground">{finQ.data ? (finQ.data.blockCosts[b.block_id] != null ? money(finQ.data.blockCosts[b.block_id]) : "not set") : "—"}</b></span>
+                    <span><HelpLabel help="Cost is computed per team from time spent; see Financial impact">Cost drivers</HelpLabel>: <b className="text-foreground">{(() => { const d = finQ.data?.costDrivers[b.block_id]; return d?.format && d.sessions ? `${COST_FORMAT_LABELS[d.format as CostFormat]}, ${d.sessions} session${d.sessions === 1 ? "" : "s"} x ${b.duration_minutes ?? "?"} min` : "Unknown"; })()}</b></span>
                   </div>
                 </summary>
                 <table className="mt-4 w-full text-left text-sm">

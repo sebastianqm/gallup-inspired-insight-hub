@@ -1,5 +1,12 @@
 # Roadmap
 
+## Time-based financial costs
+- [x] Migration 0036 adds/backfills 20 drivers and three assumptions; deprecated manual field retained. Pure time-cost and aggregate tests preserve impact/ranking math.
+- [x] Per-plan driver snapshots and stored breakdowns, all 12 teams recalculated, read-only F6 reproduces T12 cost 171.6346153846 and net 1374.1987179487.
+- [x] Standalone HR/Dev Financial impact formula/driver editor and assumptions; library Performance driver text; manager time table with explicit rate-free DTO.
+- [x] 152/152 tests, build OK; F1–F6 passed in real Dev browser (engine 12/13: existing Q07 gap). Driver save/reload and real Manager panel/dialog/mobile verified without page errors. SQL, team before/after and T12 JSON delivered in validation report.
+- [ ] HR browser acceptance — available demo login did not reach financial editor; fresh authorized HR session unavailable. Existing HR/Dev permission tests remain passing.
+
 ## AI Agents Management
 - [x] Approved plan; additive registry, immutable configuration/prompt versions, owner-scoped conversation/events, sourced memory, export jobs and audit; explicit browser grants/RLS and transactional completion/import
 - [x] Eight-tab Dev console, create/edit/clone/status controls, prompt drafts/publication/diff/restore/files, provider configuration, real isolated tests, history/search, sourced unverified memory/index/invalidation/redaction and manual retention application

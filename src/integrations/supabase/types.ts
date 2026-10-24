@@ -449,21 +449,30 @@ export type Database = {
         Row: {
           block_id: string
           cost_per_team: number | null
+          format: string | null
+          materials_cost: number
           note: string | null
+          sessions: number | null
           updated_at: string
           updated_by: string | null
         }
         Insert: {
           block_id: string
           cost_per_team?: number | null
+          format?: string | null
+          materials_cost?: number
           note?: string | null
+          sessions?: number | null
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
           block_id?: string
           cost_per_team?: number | null
+          format?: string | null
+          materials_cost?: number
           note?: string | null
+          sessions?: number | null
           updated_at?: string
           updated_by?: string | null
         }
@@ -883,14 +892,17 @@ export type Database = {
           absence_gap: number
           ad_coef: number
           ad_cutoff: number
+          annual_hours: number
           engaged_cutoff: number
           gm_bottom: number
           gm_top: number
           id: boolean
           include_turnover_absence: boolean
+          labor_cost_multiplier: number
           ne_coef: number
           percentile_gap: number
           productivity_gap: number
+          program_overhead_per_team: number
           replacement_multiplier: number
           turnover_gap_high: number
           turnover_gap_low: number
@@ -903,14 +915,17 @@ export type Database = {
           absence_gap?: number
           ad_coef?: number
           ad_cutoff?: number
+          annual_hours?: number
           engaged_cutoff?: number
           gm_bottom?: number
           gm_top?: number
           id?: boolean
           include_turnover_absence?: boolean
+          labor_cost_multiplier?: number
           ne_coef?: number
           percentile_gap?: number
           productivity_gap?: number
+          program_overhead_per_team?: number
           replacement_multiplier?: number
           turnover_gap_high?: number
           turnover_gap_low?: number
@@ -923,14 +938,17 @@ export type Database = {
           absence_gap?: number
           ad_coef?: number
           ad_cutoff?: number
+          annual_hours?: number
           engaged_cutoff?: number
           gm_bottom?: number
           gm_top?: number
           id?: boolean
           include_turnover_absence?: boolean
+          labor_cost_multiplier?: number
           ne_coef?: number
           percentile_gap?: number
           productivity_gap?: number
+          program_overhead_per_team?: number
           replacement_multiplier?: number
           turnover_gap_high?: number
           turnover_gap_low?: number
