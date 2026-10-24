@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Contextual help uses the shared Hint/HelpLabel and design-system tooltips; Button exposes explicit help and icon-label fallbacks so actions keep their original behavior.
 - Recommendation logic (eligibility, scoring, sequencing, validators) lives in `src/lib/engine.ts` as pure functions with tests; AI never scores or invents blocks.
 - The spec's "edge functions" are implemented as TanStack server functions in `src/lib/huddle.functions.ts`; DB/AI work lives in `src/lib/huddle.server.ts` (dynamically imported) because this stack forbids new Supabase Edge Functions.
 - Browser reads only views/tables with anon SELECT policies; `survey_responses` and `employees` have no client grants and are reached only through the `team_q12_scores` view (suppresses n<5).
