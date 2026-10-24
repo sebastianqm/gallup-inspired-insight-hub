@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
-import { ProposalReview } from "@/components/hu/ProposalReview";
+import { ProposalReviewDialog } from "@/components/hu/ProposalReviewDialog";
 import { canEditPlan, canDeletePlan, planStage } from "@/lib/lifecycle.rules";
 import { cn, planNumber } from "@/lib/utils";
 
@@ -97,7 +97,10 @@ function Builder() {
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [propose, setPropose] = useState<{ name: string; objective: string; instructions: string; duration: string; area: string } | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewProposal, setReviewProposal] = useState({ name: "", area: "" });
   const proposeMut = useMutation({
+    onMutate: () => { setReviewProposal({ name: propose?.name ?? "", area: propose?.area ?? "" }); setReviewOpen(true); },
     mutationFn: () => {
       if (!propose) throw new Error("Enter a proposal");
       return proposeBlock({ data: {
@@ -105,8 +108,8 @@ function Builder() {
         duration_minutes: propose.duration ? Number(propose.duration) : null, cadence: null, measurement: null, risk_notes: null, engagement_need: null,
       } });
     },
-    onSuccess: r => { setPropose(null); void qc.invalidateQueries({ queryKey: ["blocks"] }); void qc.invalidateQueries({ queryKey: ["edges"] }); void qc.invalidateQueries({ queryKey: ["eligible"] }); if (r.decision === "auto_rejected") toast.info("Proposal rejected based on an equivalent HR / Dev decision"); else toast.success(r.decision === "auto_approved" ? "Block automatically approved" : "Proposal pending HR / Dev review"); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { setPropose(null); setReviewOpen(true); void qc.invalidateQueries({ queryKey: ["blocks"] }); void qc.invalidateQueries({ queryKey: ["edges"] }); void qc.invalidateQueries({ queryKey: ["eligible"] }); },
+    onError: () => setReviewOpen(true),
   });
   useEffect(() => {
     setSteps(saved);
@@ -250,8 +253,7 @@ function Builder() {
               ) : (
                 <Button help="Suggest a block for a Q12 area. AI checks for similar active and historical blocks before rule-based approval." variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
               )}
-              {proposeMut.isPending && <p role="status" className="animate-pulse text-sm text-primary">AI is checking active and historical blocks…</p>}
-              {proposeMut.data && <ProposalReview review={proposeMut.data} />}
+              {(proposeMut.isPending || proposeMut.data || proposeMut.error) && <Button variant="outline" size="sm" className="w-full" onClick={() => setReviewOpen(true)}><Sparkles />{proposeMut.isPending ? "View AI review" : "View review decision"}</Button>}
             </aside>
 
             {/* Plan canvas */}
@@ -318,6 +320,7 @@ function Builder() {
           <DragOverlay>{draggingBlock ? <div className="rounded-xl border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
         </DndContext>
       )}
+      <ProposalReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} name={reviewProposal.name} area={reviewProposal.area} pending={proposeMut.isPending} review={proposeMut.isPending ? undefined : proposeMut.data} error={proposeMut.isPending ? null : proposeMut.error} />
     </div>
   );
 }
