@@ -1515,6 +1515,59 @@ export type Database = {
       }
     }
     Views: {
+      agent_team_financial_impact: {
+        Row: {
+          ad_pct_change: number | null
+          attribution: Json | null
+          created_at: string | null
+          followup_wave: string | null
+          grand_mean_change: number | null
+          illustrative: boolean | null
+          implementation_cost: number | null
+          net_impact: number | null
+          roi: number | null
+          suppressed: boolean | null
+          team_id: string | null
+          total_impact: number | null
+        }
+        Insert: {
+          ad_pct_change?: never
+          attribution?: never
+          created_at?: string | null
+          followup_wave?: string | null
+          grand_mean_change?: never
+          illustrative?: boolean | null
+          implementation_cost?: never
+          net_impact?: never
+          roi?: never
+          suppressed?: boolean | null
+          team_id?: string | null
+          total_impact?: never
+        }
+        Update: {
+          ad_pct_change?: never
+          attribution?: never
+          created_at?: string | null
+          followup_wave?: string | null
+          grand_mean_change?: never
+          illustrative?: boolean | null
+          implementation_cost?: never
+          net_impact?: never
+          roi?: never
+          suppressed?: boolean | null
+          team_id?: string | null
+          total_impact?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_impact_runs_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
       team_financial_impact_public: {
         Row: {
           ad_pct_change: number | null
