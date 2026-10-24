@@ -8,6 +8,7 @@ import { analyzeTeam } from "@/lib/huddle.functions";
 import { itemsQ, scoresQ, wavesQ } from "@/lib/queries";
 import { Label, PageTitle, Panel, PrivacyHidden, fmt } from "@/components/hu/kit";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { HelpLabel } from "@/components/hu/Hint";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
@@ -58,7 +59,7 @@ function Insights() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-5">
           <Panel className="lg:col-span-3">
-            <Label>Mean score by Q12 item{wave !== "W0" ? " (pulses measure Q04 only)" : ""}</Label>
+            <Label><HelpLabel help="Average team-member response on a 1–5 scale. Pulse surveys measure Q04 only.">Mean score by Q12 item{wave !== "W0" ? " (pulses measure Q04 only)" : ""}</HelpLabel></Label>
             <div className="mt-3 h-72">
               <ResponsiveContainer>
                 <BarChart data={rows.map((r) => ({ item: r.item_id, mean: Number(r.mean_score) }))}>
@@ -114,7 +115,7 @@ function Insights() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2">Item</th><th>Level</th><th className="text-right">Respondents</th><th className="text-right">Mean</th><th className="text-right">Favorable %</th>
+                  <th className="py-2">Item</th><th>Level</th><th className="text-right"><HelpLabel help="Team members who answered this item, excluding managers. Results require at least 5 respondents.">Respondents</HelpLabel></th><th className="text-right"><HelpLabel help="Average response on a 1–5 scale.">Mean</HelpLabel></th><th className="text-right"><HelpLabel help="Share of responses rated 4 or 5.">Favorable %</HelpLabel></th>
                 </tr>
               </thead>
               <tbody>

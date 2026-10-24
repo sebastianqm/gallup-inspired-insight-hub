@@ -40,7 +40,7 @@ function Suite({ id, label, sub }: { id: (typeof SUITES)[number]["id"]; label: s
         </div>
         <div className="flex items-center gap-2">
           {run.data && <Pill tone={passed === run.data.length ? "ok" : "bad"}>{passed} of {run.data.length} passed</Pill>}
-          <Button size="sm" onClick={() => run.mutate()} disabled={run.isPending}><Play /> {run.isPending ? "Running…" : "Run"}</Button>
+          <Button help={id === "engine" ? "Run deterministic engine and privacy checks without AI calls." : "Run live checks for this agent. AI calls consume credits and may take about a minute."} size="sm" onClick={() => run.mutate()} disabled={run.isPending}><Play /> {run.isPending ? "Running…" : "Run"}</Button>
         </div>
       </div>
       {run.error && <div className="mt-3"><Empty>{run.error.message}</Empty></div>}

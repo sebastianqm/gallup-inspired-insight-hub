@@ -10,6 +10,20 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "./ChatPanel";
 import { cn } from "@/lib/utils";
+import { Hint } from "./Hint";
+
+const navHelp: Record<string, string> = {
+  "/": "Review your team's results, choose a focus area and open your plans.",
+  "/insights": "Explore team-level Q12 scores and changes across survey waves.",
+  "/builder": "Review, arrange and schedule approved action blocks.",
+  "/coach": "Prepare, run and record a conversation for a selected block.",
+  "/followup": "Record completed activities and review follow-up results.",
+  "/tests": "Run live checks. Agent checks make AI calls and may consume credits.",
+  "/audit": "Inspect the decisions and checks recorded for a trace.",
+  "/admin": "Manage accounts, access permissions, usage and change history.",
+  "/journey": "Follow recent navigation and agent activity with reported tokens and estimated costs.",
+  "/library": "Manage blocks, pending reviews, capacity and permanent change history.",
+};
 
 const NAV = [
   { to: "/", label: "Home", icon: Home },
@@ -81,9 +95,9 @@ export function Shell({ children }: { children: ReactNode }) {
           {items.map((i) => {
             const active = i.to === "/" ? path === "/" : path.startsWith(i.to);
             return (
-              <Link key={i.to} to={i.to} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
+              <Hint key={i.to} text={navHelp[i.to] ?? i.label}><Link to={i.to} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
                 <i.icon className="size-4" /> {i.label}
-              </Link>
+              </Link></Hint>
             );
           })}
         </nav>
@@ -112,7 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="font-semibold">{fullName}</div>
               <div className="text-muted-foreground">{role} · {email}</div>
             </div>
-            <Button variant="ghost" size="sm" onClick={signOut}><LogOut /> Sign out</Button>
+            <Button help="End your current session and return to sign in." variant="ghost" size="sm" onClick={signOut}><LogOut /> Sign out</Button>
           </div>
         </header>
 
@@ -135,7 +149,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <ChatPanel key={ask?.n ?? 0} className="flex-1" {...(ask ? { initial: ask.q } : {})} />
             </div>
           )}
-          <Button onClick={() => setChatOpen((o) => !o)} size="lg" className="fixed bottom-6 right-6 z-40 rounded-full shadow-[var(--shadow-card)]" aria-label="Open chat">
+          <Button help={chatOpen ? "Close the copilot panel." : "Ask about team results, approved evidence or how to run a block."} onClick={() => setChatOpen((o) => !o)} size="lg" className="fixed bottom-6 right-6 z-40 rounded-full shadow-[var(--shadow-card)]" aria-label={chatOpen ? "Close chat" : "Open chat"}>
             <MessageCircle /> Ask HuddleUp
           </Button>
         </>
