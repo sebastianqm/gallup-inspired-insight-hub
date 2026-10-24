@@ -64,6 +64,13 @@
       "when": 1792869526723,
       "tag": "0008_add_hr_role",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792869540728,
+      "tag": "0009_block_library_management",
+      "breakpoints": true
     }
   ]
 }
