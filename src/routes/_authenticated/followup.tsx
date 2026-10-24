@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { getBlockEffects, logEvent } from "@/lib/huddle.functions";
 import { blocksQ, plansQ } from "@/lib/queries";
+import { planNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 

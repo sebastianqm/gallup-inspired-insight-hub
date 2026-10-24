@@ -238,7 +238,7 @@ function ManagerHome() {
             {openPlans.map((pl) => (
               <Link key={pl.plan_id} to="/builder" search={{ plan: pl.plan_id }} className="block rounded-2xl border p-3 transition hover:-translate-y-0.5 hover:bg-mint/30">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold">{pl.focus_item} · {label(pl.focus_item ?? undefined)}</span>
+                  <span className="text-sm font-bold">Plan #{planNumber(plans.data, pl.plan_id)} · {pl.focus_item} · {label(pl.focus_item ?? undefined)}</span>
                   <Pill tone={statusTone[pl.status as keyof typeof statusTone]}>{pl.status.replace("_", " ")}</Pill>
                 </div>
                 <ol className="mt-2 space-y-1.5">
