@@ -19,4 +19,14 @@ describe("Developer management rules", () => {
     expect(hasAccess("hr", "module:home", { "module:home": true })).toBe(true);
   });
   it("unknown costs remain unknown and currencies stay separate", () => { expect(sumKnownCosts([{ cost: null, currency: "credits" }])).toEqual({}); expect(sumKnownCosts([{ cost: 2, currency: "credits" }, { cost: 1, currency: "USD" }])).toEqual({ credits: 2, USD: 1 }); });
+  it("managers see their team follow-up; only HR/Dev open the library financial tab", () => {
+    expect(hasAccess("manager", "module:followup")).toBe(true);
+    expect(hasAccess("manager", "module:library")).toBe(false);
+    expect(hasAccess("hr", "module:library")).toBe(true);
+    expect(hasAccess("developer", "module:library")).toBe(true);
+  });
+  it("employees see nothing new: no follow-up, no library", () => {
+    expect(hasAccess("employee", "module:followup")).toBe(false);
+    expect(hasAccess("employee", "module:library")).toBe(false);
+  });
 });
