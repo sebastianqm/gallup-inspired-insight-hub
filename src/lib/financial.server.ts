@@ -6,7 +6,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
   attributeImpact,
   computeTeamImpact,
-  isIllustrative,
+  runIsIllustrative,
   mapAssumptions,
   plansInWindow,
   roi,
@@ -40,6 +40,7 @@ export interface FinancialResults {
   productivity_reference: number | null;
   missing_cost_blocks: string[];
   comparable_cycles: number;
+  block_observations: Record<string, number>;
   headcount: number;
 }
 
