@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Automatic performance selection
-- [ ] Automatically select by observed performance, protect the top 15 against HR/Dev modifications and allow tail overrides
-- [ ] Notify HR/Dev about performance differences at the selection boundary; test protected actions and automatic ranking
+- [x] Automatically select by observed performance, protect the top 15 measured performers against all HR/Dev modifications and allow tail overrides until performance changes
+- [x] Notify HR/Dev about selection-boundary performance; 29 tests passed, signed-in Dev saved/reloaded 20/20 selection, UI edit lock and server suspension rejection verified, build OK. Only four blocks currently have reportable performance, so only four are protected until more measured outcomes exist.
 
 ## Notifications and block maturity
 - [x] Add top-right persistent notification bell for relevant team insights/data, plans and library changes, read state and scoped live updates
