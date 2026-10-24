@@ -348,7 +348,10 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
     if (progressError) throw new Error(progressError.message);
     await s.db.from("plan_blocks").update({ note: data.note }).eq("plan_id", plan.plan_id).eq("position", pb.position);
     await s.db.from("events").insert({ plan_id: plan.plan_id, block_id: data.blockId, event_type: "completed", actor_role: "manager" });
-    await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", plan.plan_id).neq("status", "completed");
+    const { data: allBlocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", plan.plan_id);
+    const { data: done } = await s.db.from("events").select("block_id").eq("plan_id", plan.plan_id).eq("event_type", "completed");
+    const live = (allBlocks ?? []).filter(b => b.decision !== "removed");
+    if (live.length && live.every(b => done?.some(e => e.block_id === (b.replaced_by_block_id ?? b.block_id)))) await s.db.from("plans").update({ status: "completed" }).eq("plan_id", plan.plan_id);
     return { ok: true };
   });
 

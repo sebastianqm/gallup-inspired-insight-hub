@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { cn } from "@/lib/utils";
+import { ProposalReview } from "@/components/hu/ProposalReview";
+import type { proposeBlock } from "@/lib/blocks.functions";
 
 export const Route = createFileRoute("/_authenticated/library")({
   head: () => ({
@@ -170,7 +172,7 @@ function Library() {
                     <td className="px-3 py-4">
                       <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
                       <div className="font-bold">{b.name}</div>
-                      {["pending", "reviewing"].includes(b.review_state) && <details className="mt-2 max-w-md text-xs"><summary className="cursor-pointer font-semibold text-warning">{b.review_state === "reviewing" ? "AI reviewing…" : "Pending · review details"}</summary><pre className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{JSON.stringify(b.review_details, null, 2)}</pre></details>}
+                      {["pending", "reviewing"].includes(b.review_state) && <details className="mt-2 max-w-md text-xs"><summary className="cursor-pointer font-semibold text-warning">{b.review_state === "reviewing" ? "AI reviewing…" : "Pending · review details"}</summary><PendingReview block={b} /></details>}
                       {b.objective && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground">{b.objective}</div>}
                     </td>
                     <td className="px-3 py-4"><Pill tone="navy">{b.q12_item}</Pill></td>
@@ -343,4 +345,9 @@ function Library() {
       </Dialog>
     </div>
   );
+}
+
+function PendingReview({ block }: { block: BlockRow }) {
+  const details = block.review_details as { similar?: Awaited<ReturnType<typeof proposeBlock>>["similar"]; error?: string | null; matches?: string[] };
+  return <ProposalReview review={{ ok: true, block_id: block.block_id, decision: "pending", similar: details.similar ?? [], reviewError: details.error ?? null, capacityReached: details.matches?.length === 0 }} />;
 }
