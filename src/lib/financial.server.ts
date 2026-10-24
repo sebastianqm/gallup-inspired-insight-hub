@@ -10,9 +10,12 @@ import {
   mapAssumptions,
   plansInWindow,
   roi,
+  toManagerImpact,
   type AttributionResult,
+  type ManagerFinancialImpact,
   type Mix,
 } from "./financial.rules";
+import type { AuthContext } from "./access.server";
 
 export type FinancialRunStatus = "ok" | "no_followup" | "missing_inputs" | "suppressed";
 
@@ -315,9 +318,6 @@ export async function runFinancialImpactAll(actor: string | null = null): Promis
 }
 
 /* ---------- Stage 4: read surfaces ---------- */
-
-import type { AuthContext } from "./access.server";
-import { toManagerImpact, type ManagerFinancialImpact } from "./financial.rules";
 
 /** Manager-facing impact: public view (own team) + attribution via SECURITY DEFINER fn. No salary/turnover/absence/inputs. */
 export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: ManagerFinancialImpact; assumptions: Record<string, unknown> }> {
