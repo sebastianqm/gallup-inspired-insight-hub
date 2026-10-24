@@ -3,7 +3,7 @@ import type { AuthContext } from "./access.server";
 import type { BlockInput, proposalSchema } from "./blocks.functions";
 import type { z } from "zod";
 import { DEFAULT_ACTIVE_BLOCK_LIMIT, proposalDecision, teamScenario } from "./lifecycle.rules";
-import { learnedDecision, learningSnapshot, sameLearningVersion, type BlockFeedback, type LearningProposal } from "./block-learning.rules";
+import { learnedDecision, sameLearningVersion, type BlockFeedback, type LearningProposal } from "./block-learning.rules";
 
 type Proposal = z.infer<typeof proposalSchema>;
 function checked<T extends { error: { message: string } | null }>(r: T): T { if (r.error) throw new Error(r.error.message); return r; }
@@ -97,16 +97,19 @@ export async function setStatus(ctx: AuthContext, blockId: string, action: "appr
   if ((action === "approve" || action === "reject") && block.status !== "draft") throw new Error("Only a draft proposal can be approved or rejected.");
   if ((action === "approve" || action === "reject") && block.review_state === "reviewing") throw new Error("Wait for the current review to finish.");
   if (action === "reject" && !feedbackReason) throw new Error("Add a reason for rejection.");
-  const next = action === "reject" ? "draft" : action === "suspend" ? "suspended" : "active";
-  if (block.status === next && action !== "reject") return { ok: true };
+  if (action === "approve" || action === "reject") {
+    return checked(await db.rpc("apply_block_review_decision", { p_block_id: blockId, p_action: action, p_reason: feedbackReason ?? "Approved by HR / Dev", p_actor_id: ctx.userId, p_actor_label: await actorLabel(ctx, "hr/dev"), p_expected: block as never })).data as { ok: boolean };
+  }
+  const next = action === "suspend" ? "suspended" : "active";
+  if (block.status === next) return { ok: true };
   if (action === "suspend" && block.status !== "active") throw new Error("Only an active block can be suspended.");
   const details = (block.review_details ?? {}) as Record<string, unknown>;
-  checked(await db.from("blocks").update({ status: next, inactive_reason: action === "reject" ? "manual" : next === "suspended" ? reason : null, review_state: action === "reject" ? "rejected" : next === "active" ? "approved" : "manual", review_details: { ...details, humanReason: feedbackReason ?? null } as never, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("block_id", blockId));
+  checked(await db.from("blocks").update({ status: next, inactive_reason: next === "suspended" ? reason : null, review_state: next === "active" ? "approved" : "manual", review_details: { ...details, humanReason: feedbackReason ?? null } as never, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("block_id", blockId));
   // Approved/activated blocks must sit on the Action Graph or the engine can never pick them; link them to the follow-up step.
   if (next === "active" && blockId !== "FUP_01") {
     await db.from("block_edges").upsert({ from_block_id: blockId, to_block_id: "FUP_01" } as never, { onConflict: "from_block_id,to_block_id", ignoreDuplicates: true });
   }
-  await record(blockId, ctx, "hr/dev", action === "approve" ? "approved" : action === "reject" ? "rejected" : action === "suspend" ? "suspended" : "activated", { status: { before: block.status, after: next }, reason: feedbackReason ?? (next === "suspended" ? reason : null), ...((action === "approve" || action === "reject") ? { learning: { version: 1, decision: action, proposal: learningSnapshot(block) } } : {}) });
+  await record(blockId, ctx, "hr/dev", action === "suspend" ? "suspended" : "activated", { status: { before: block.status, after: next }, reason: next === "suspended" ? reason : null });
   return { ok: true };
 }
 
