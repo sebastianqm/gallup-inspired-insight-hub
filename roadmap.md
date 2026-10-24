@@ -1,5 +1,11 @@
 # Roadmap
 
+## Notifications and block maturity
+- [ ] Add top-right notification bell for relevant team insights/data, plans and library changes
+- [ ] Separate origin labels from maturity; add time-limited trials and awaiting-decision state
+- [ ] Enforce default 20 active blocks; recommend selection by observed performance and allow approved new-block trials
+- [ ] Verify scoped notifications, capacity and trial lifecycle with tests and signed-in flows
+
 ## Manager proposal pop-up
 - [x] Show actual AI review state, safeguards and final approval/pending/rejection in a reopenable dialog
 - [x] Verified real signed-in manager submission: reviewing → pending HR/Dev with similar-block results; close/reopen works, no browser errors, 15 regression tests passed and build OK
