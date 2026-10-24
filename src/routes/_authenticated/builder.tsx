@@ -20,6 +20,7 @@ import { AlertTriangle, ArrowDown, CalendarDays, Check, CheckCircle2, ChevronDow
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
+import { proposeBlock } from "@/lib/blocks.functions";
 import { blocksQ, edgesQ, plansQ } from "@/lib/queries";
 import { MAX_PLAN_BLOCKS, checkManagerSequence, isEdge } from "@/lib/engine";
 import { Button } from "@/components/ui/button";
@@ -88,6 +89,20 @@ function Builder() {
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const [propose, setPropose] = useState<{ name: string; objective: string; instructions: string; duration: string } | null>(null);
+  const proposeMut = useMutation({
+    mutationFn: () =>
+      proposeBlock({
+        data: {
+          name: propose!.name, q12_item: focus ?? "any", actor: "Manager",
+          objective: propose!.objective || null, instructions: propose!.instructions || null,
+          duration_minutes: propose!.duration ? Number(propose!.duration) : null,
+          cadence: null, measurement: null, risk_notes: null, engagement_need: null,
+        },
+      }),
+    onSuccess: (r) => { setPropose(null); toast.success(`Proposed as ${r.block_id}. HR will review it before your team can use it.`); },
+    onError: (e) => toast.error(e.message),
+  });
   useEffect(() => {
     setSteps(saved);
     setDirty(false);
@@ -207,6 +222,22 @@ function Builder() {
               ))}
               {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
               <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
+              {propose ? (
+                <form className="space-y-2 rounded-xl border bg-card p-3" onSubmit={(e) => { e.preventDefault(); proposeMut.mutate(); }}>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propose a new block</div>
+                  <Input required aria-label="Block name" placeholder="Name, e.g. Peer recognition circle" value={propose.name} onChange={(e) => setPropose({ ...propose, name: e.target.value })} />
+                  <Textarea aria-label="Why it helps" rows={2} placeholder="Why would this help your team?" value={propose.objective} onChange={(e) => setPropose({ ...propose, objective: e.target.value })} />
+                  <Textarea aria-label="How it works" rows={2} placeholder="How would you run it?" value={propose.instructions} onChange={(e) => setPropose({ ...propose, instructions: e.target.value })} />
+                  <Input aria-label="Duration in minutes" type="number" min={5} max={240} placeholder="Minutes" value={propose.duration} onChange={(e) => setPropose({ ...propose, duration: e.target.value })} />
+                  <div className="flex gap-2">
+                    <Button size="sm" type="submit" disabled={proposeMut.isPending}>{proposeMut.isPending ? "Sending…" : "Send to HR"}</Button>
+                    <Button size="sm" variant="ghost" type="button" onClick={() => setPropose(null)}>Cancel</Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">It arrives as a draft. HR or a developer reviews and approves it before it can join any plan.</p>
+                </form>
+              ) : (
+                <Button variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "" })}><Plus /> Propose a new block</Button>
+              )}
             </aside>
 
             {/* Plan canvas */}

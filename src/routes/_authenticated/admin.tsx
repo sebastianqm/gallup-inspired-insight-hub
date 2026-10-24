@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
   component: Admin,
 });
 type Account = Awaited<ReturnType<typeof import("@/lib/admin.functions").getAdminOverview>>["users"][number];
-type Draft = { userId?: string; fullName: string; email: string; teamId: string; role: "manager" | "developer"; enabled: boolean; access: Record<string, boolean>; password: string };
+type Draft = { userId?: string; fullName: string; email: string; teamId: string; role: "manager" | "developer" | "hr"; enabled: boolean; access: Record<string, boolean>; password: string };
 const time = (v: string | null | undefined) => v ? new Date(v).toLocaleString() : "Never";
 function Admin() {
   const { data } = useSuspenseQuery(adminQ); useLiveUpdates("admin-overview");
