@@ -37,7 +37,7 @@ describe("evidence checks", () => {
         insight: "The 78% figure comes from the Gallup Q12 meta-analysis.",
         evidence: "Top-quartile business units show 78% lower absenteeism than bottom-quartile units [SRC_002].",
         source_ids: ["SRC_002"],
-        explanation: "It is a reported association, not proof of cause, and the figure comes from the source summary.",
+        explanation: "It is a reported association, not proof of causation; the figure comes from the source summary.",
         coverage: "supported",
       }],
     };
