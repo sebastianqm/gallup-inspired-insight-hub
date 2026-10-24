@@ -136,7 +136,10 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [msgs]);
+  useEffect(() => {
+    // Browser extensions/polyfills may return a value; never register it as an effect cleanup.
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [msgs]);
 
   const send = useMutation({
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
