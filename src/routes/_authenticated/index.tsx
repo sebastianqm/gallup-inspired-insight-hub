@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { analyzeTeam, recommendPlan } from "@/lib/huddle.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ } from "@/lib/queries";
+import { HelpLabel } from "@/components/hu/Hint";
 import { Button } from "@/components/ui/button";
 import { Empty, Meter, PageTitle, Panel, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 
@@ -129,7 +130,7 @@ function ManagerHome() {
       <PageTitle
         title={`Hi, ${first} 👋`}
         sub={team ? `${team.name} · ${team.function} · ${team.headcount} people. HuddleUp helps you go from results to a conversation and a plan, always with your approval.` : ""}
-        right={plan && <Button variant="outline" className="rounded-full" onClick={downloadPdf}><Download /> One-pager</Button>}
+        right={plan && <Button help="Download a PDF summary of the current plan, signal, actions and sources." variant="outline" className="rounded-full" onClick={downloadPdf}><Download /> One-pager</Button>}
       />
 
       {signal.isLoading && <div className="h-36 animate-pulse rounded-2xl bg-muted" />}
@@ -201,8 +202,8 @@ function ManagerHome() {
       <div className="grid gap-5 lg:grid-cols-5">
         <Panel className="scroll-mt-24 lg:col-span-3">
           <div id="areas" className="mb-1 flex items-center justify-between">
-            <h3 className="text-lg font-bold">Pick an area to work on</h3>
-            <Pill>Baseline · aggregated</Pill>
+            <h3 className="text-lg font-bold"><HelpLabel help="Choose any Q12 area, not only the suggested priority. An area already in progress opens its existing plan.">Pick an area to work on</HelpLabel></h3>
+            <Pill help="Initial survey results aggregated across team members, excluding managers; groups below 5 respondents are hidden.">Baseline · aggregated</Pill>
           </div>
           <p className="mb-3 text-sm text-muted-foreground">Tap any Q12 item to focus on it. You can run more than one plan at the same time.</p>
           {!baseline.length && <Empty>No visible results for this team.</Empty>}

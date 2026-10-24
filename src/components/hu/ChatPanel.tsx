@@ -183,20 +183,20 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         <div className="mb-2 rounded-lg border bg-secondary p-2.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold">Coaching: {blockId} {coach.name}</span>
-            <Button size="sm" variant="ghost" className="h-7" onClick={() => end.mutate()} disabled={end.isPending}><Square className="size-3" /> End session</Button>
+            <Button help="End this coaching session and clear its current conversation from this panel." size="sm" variant="ghost" className="h-7" onClick={() => end.mutate()} disabled={end.isPending}><Square className="size-3" /> End session</Button>
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
             {(["prepare", "run", "record"] as const).map((s) => <Pill key={s} tone={coach.stage === s ? "navy" : "soft"}>{s[0]!.toUpperCase() + s.slice(1)}</Pill>)}
             <span className="ml-auto text-muted-foreground">Turn {coach.turn} of {coach.limit}</span>
           </div>
           {coach.stage === "record" && note === null && (
-            <Button size="sm" variant="outline" className="mt-2 h-7" onClick={() => draft.mutate()} disabled={draft.isPending}><FileText className="size-3" /> {draft.isPending ? "Drafting…" : "Draft follow-up note"}</Button>
+            <Button help="Generate a follow-up note you can review and edit before saving." size="sm" variant="outline" className="mt-2 h-7" onClick={() => draft.mutate()} disabled={draft.isPending}><FileText className="size-3" /> {draft.isPending ? "Drafting…" : "Draft follow-up note"}</Button>
           )}
           {note !== null && (
             <div className="mt-2 space-y-1.5">
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} />
               <div className="flex gap-2">
-                <Button size="sm" className="h-7" onClick={() => save.mutate()} disabled={save.isPending || !note.trim()}>Save and mark completed</Button>
+                <Button help="Save this note and record the selected block as completed." size="sm" className="h-7" onClick={() => save.mutate()} disabled={save.isPending || !note.trim()}>Save and mark completed</Button>
                 <Button size="sm" variant="ghost" className="h-7" onClick={() => setNote(null)}>Cancel</Button>
               </div>
             </div>

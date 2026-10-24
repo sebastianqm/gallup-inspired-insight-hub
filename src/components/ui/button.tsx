@@ -3,6 +3,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip";
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -34,14 +35,20 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  help?: string | undefined;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, help, title, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
-    return (
+    const content = (
       <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
     );
+    const tip = help ?? title ?? (size === "icon" ? props["aria-label"] : undefined);
+    if (!tip) return content;
+    return <TooltipProvider delayDuration={350}><Tooltip><TooltipTrigger asChild>
+      {props.disabled ? <span tabIndex={0} aria-label={props["aria-label"] ?? tip} className="inline-flex max-w-full rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">{content}</span> : content}
+    </TooltipTrigger><TooltipContent>{tip}</TooltipContent></Tooltip></TooltipProvider>;
   },
 );
 Button.displayName = "Button";
