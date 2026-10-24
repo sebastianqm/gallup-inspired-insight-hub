@@ -1,0 +1,1 @@
+DO $$ DECLARE definition text; BEGIN SELECT pg_get_functiondef('public.reconcile_block_performance()'::regprocedure) INTO definition; definition:=replace(definition,$old$md5(coalesce(string_agg(block_id$old$,$new$md5(lim::text||':'||coalesce(string_agg(block_id$new$); EXECUTE definition; END $$;

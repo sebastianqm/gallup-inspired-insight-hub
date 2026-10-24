@@ -3,6 +3,8 @@ import type { AuthContext } from "./access.server";
 import { hasAccess, type AccessMap, type ManagedRole } from "./access.rules";
 import { availableBlock } from "./maturity.rules";
 export async function listNotifications(ctx:AuthContext,state:{role:ManagedRole;access:AccessMap;enabled:boolean}) {
+  const reconciledPerformance=await db.rpc("reconcile_block_performance");
+  if(reconciledPerformance.error) throw new Error("Could not update performance selection");
   const [blocks,settings,history]=await Promise.all([
     db.from("blocks").select("block_id,name,status,maturity,trial_ends_at,created_by"),
     db.from("library_settings").select("max_active_blocks").eq("id",true).maybeSingle(),
@@ -14,7 +16,7 @@ export async function listNotifications(ctx:AuthContext,state:{role:ManagedRole;
   const alerts:{user_id:string;event_key:string;category:string;title:string;body:string;module:string;entity_id?:string}[]=[];
   if(active>limit) alerts.push({user_id:ctx.userId,event_key:`capacity:${active}:${limit}`,category:"capacity",title:"Active-block limit exceeded",body:`${active} active / ${limit} maximum. HR / Dev must choose the active selection; approved trials also use a slot.`,module:state.role==="manager"?"builder":"library"});
   const reconciled=history.data?.[0];
-  if(reconciled) alerts.push({user_id:ctx.userId,event_key:`reconciled:${reconciled.id}`,category:"capacity",title:"Active library brought within its limit",body:`The initial selection now respects the ${limit}-block limit, prioritizing observed performance. HR / Dev can revise the selection and reserve slots for trials.`,module:state.role==="manager"?"builder":"library"});
+  if(reconciled) alerts.push({user_id:ctx.userId,event_key:`reconciled:${reconciled.id}`,category:"capacity",title:"Active library brought within its limit",body:`Automatic selection respects the ${limit}-block limit. The top 15 measured performers are protected; HR / Dev can adjust remaining slots for trials.`,module:state.role==="manager"?"builder":"library"});
   for(const b of blocks.data??[]) {
     if(b.maturity!=="trial"||!b.trial_ends_at) continue;
     if(state.role==="manager"&&b.created_by!==ctx.userId) continue;

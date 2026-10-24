@@ -113,6 +113,34 @@
       "when": 1792874654907,
       "tag": "0015_fix_maturity_transition_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792874903392,
+      "tag": "0016_automatic_performance_portfolio",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792875078602,
+      "tag": "0017_fix_performance_record_alias",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792875152430,
+      "tag": "0018_disambiguate_performance_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792875195206,
+      "tag": "0019_include_capacity_in_performance_snapshot",
+      "breakpoints": true
     }
   ]
 }

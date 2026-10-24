@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { availableBlock, maturityLabel, rankPortfolio, selectionWithinLimit } from "./maturity.rules";
+import { availableBlock, maturityLabel, rankPortfolio, selectionWithinLimit, protectedPortfolioIds } from "./maturity.rules";
 describe("block maturity", () => {
+  it("protects exactly the best 15 observed performers, leaving ranks 16–20 adjustable", () => {const rows=Array.from({length:20},(_,i)=>({block_id:`B${i+1}`,observations:5,avg_delta:20-i}));expect(protectedPortfolioIds(rows)).toEqual(rows.slice(0,15).map(r=>r.block_id));expect(protectedPortfolioIds(rows)).not.toContain("B16");});
+  it("never labels blocks without observed performance as protected leaders",()=>{expect(protectedPortfolioIds([{block_id:"unknown",observations:0,avg_delta:null},{block_id:"known",observations:5,avg_delta:0.2}])).toEqual(["known"]);});
   it("limits the default active selection to 20", () => { expect(selectionWithinLimit(Array.from({length:20},(_,i)=>String(i)))).toBe(true); expect(selectionWithinLimit(Array.from({length:21},(_,i)=>String(i)))).toBe(false); });
   it("prioritizes observed performance without treating unknown as zero", () => { expect(rankPortfolio([{block_id:"unknown",observations:0,avg_delta:null},{block_id:"lower",observations:9,avg_delta:0.1},{block_id:"best",observations:2,avg_delta:0.5}]).map(b=>b.block_id)).toEqual(["best","lower","unknown"]); });
   it("permits approved trials only before their lifespan expires", () => { const b={block_id:"new",status:"active",maturity:"trial",trial_ends_at:"2026-10-25T00:00:00Z"}; expect(availableBlock(b,Date.parse("2026-10-24T00:00:00Z"))).toBe(true); expect(availableBlock(b,Date.parse("2026-10-25T00:00:00Z"))).toBe(false); expect(maturityLabel(b,Date.parse("2026-10-25T00:00:00Z"))).toBe("Ready for decision"); });
