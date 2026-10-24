@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coachPreRule, coachValidators, nextStage, postRoute, preRoute, unsupportedNumbers } from "./agents.rules";
+import { coachPreRule, coachValidators, numbersIn, nextStage, postRoute, preRoute, unsupportedNumbers } from "./agents.rules";
 
 describe("orchestrator rules", () => {
   it("refuses block edits by rule before the model", () => expect(preRoute("Create a new block for remote teams.", "Manager")?.reason_code).toBe("block_edit_request"));
@@ -11,11 +11,21 @@ describe("orchestrator rules", () => {
   it("never routes to coach without a selected block", () => expect(postRoute({ route: "coach", reason_code: "coach_help", confidence: 0.9 }, { blockId: null, role: "Manager", coachSessionOpen: false }).reason_code).toBe("coach_without_block"));
   it("keeps vague follow-ups with an open coach session", () => expect(postRoute({ route: "clarify", reason_code: "unclear", confidence: 0.9 }, { blockId: "REC_02", role: "Manager", coachSessionOpen: true }).rule_id).toBe("coach_followup"));
   it("treats invalid model output as clarify", () => expect(postRoute({ route: "x" }, { blockId: null, role: "Manager", coachSessionOpen: false }).reason_code).toBe("model_output_invalid"));
+  it("routes a dollar question to the data agent", () => {
+    const d = postRoute({ route: "data", reason_code: "financial_question", confidence: 0.9 }, { blockId: null, role: "Manager", coachSessionOpen: false, message: "How much did my team recover this cycle?" });
+    expect(d).toMatchObject({ route: "data", reason_code: "financial_question" });
+  });
+  it("forces financial questions to data even if the model misroutes them", () =>
+    expect(postRoute({ route: "evidence", reason_code: "financial_question", confidence: 0.9 }, { blockId: null, role: "Manager", coachSessionOpen: false }).route).toBe("data"));
 });
 
 describe("number check", () => {
   it("accepts numbers that are in the rows", () => expect(unsupportedNumbers("Q04 is 3.11 with 9 respondents.", [3.11, 9])).toEqual([]));
   it("rejects invented numbers", () => expect(unsupportedNumbers("Recognition rose by 20%.", [3.11])).toEqual(["20"]));
+  it("reads thousands separators as one number", () => expect(numbersIn("The estimate is $1,450.45 across 12,000 employees.")).toEqual(["1450.45", "12000"]));
+  it("accepts $1,450.45 when 1450.45 is in the rows", () => expect(unsupportedNumbers("Estimated impact is $1,450.45.", [1450.45])).toEqual([]));
+  it("rejects $1,450 when only 1450.45 is allowed (no silent money rounding)", () => expect(unsupportedNumbers("Estimated impact is $1,450.", [1450.45])).toEqual(["1450"]));
+  it("accepts 1,450 when 1450 is in the rows", () => expect(unsupportedNumbers("Cost is 1,450 USD.", [1450])).toEqual([]));
 });
 
 describe("coach rules", () => {
