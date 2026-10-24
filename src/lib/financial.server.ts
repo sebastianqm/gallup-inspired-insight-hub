@@ -391,7 +391,7 @@ export async function getManagerImpact(ctx: AuthContext) {
   const viewRow = view.data?.[0];
   let timeInvested: ReturnType<typeof managerTimeInvested> = [];
   // Derive scope from the RLS-filtered view, never from a caller-supplied team or run ID.
-  if (viewRow && !viewRow.suppressed) {
+  if (viewRow?.run_id && viewRow.team_id && !viewRow.suppressed) {
     const { data: run, error } = await db.from("financial_impact_runs").select("results").eq("run_id", viewRow.run_id).eq("team_id", viewRow.team_id).maybeSingle();
     if (error) throw new Error(`financial cost read: ${error.message}`);
     timeInvested = managerTimeInvested(((run?.results as any)?.cost_breakdown ?? []) as CostBreakdownLine[]);
@@ -432,7 +432,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
       total_impact: num("total_impact"), implementation_cost: num("implementation_cost"),
       net_impact: num("net_impact"), roi: num("roi"),
       illustrative: r?.illustrative ?? null, suppressed: r?.suppressed ?? null, last_run: r?.created_at ?? null,
-      cost_breakdown: (r?.suppressed ? [] : res.cost_breakdown ?? []) as CostBreakdownLine[],
+      cost_breakdown: (r?.suppressed ? [] : res["cost_breakdown"] ?? []) as CostBreakdownLine[],
     };
   });
   const visible = teamRows.filter((t) => t.suppressed === false);
@@ -472,7 +472,7 @@ export async function saveTeamFinancials(ctx: AuthContext, row: { team_id: strin
   if (error) throw new Error(`team_financials: ${error.message}`);
 }
 
-export async function saveBlockCost(ctx: AuthContext, driver: { block_id: string; format: CostFormat; sessions: number; materials_cost: number; note?: string }) {
+export async function saveBlockCost(ctx: AuthContext, driver: { block_id: string; format: CostFormat; sessions: number; materials_cost: number; note?: string | undefined }) {
   if (driver.block_id.startsWith("MGR_")) throw new Error("Manager-proposed blocks have no cost driver.");
   const { error } = await ctx.supabase.from("block_costs").upsert({ ...driver, updated_by: ctx.userId, updated_at: new Date().toISOString() } as any);
   if (error) throw new Error(`block_costs: ${error.message}`);

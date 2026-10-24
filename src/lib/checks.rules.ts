@@ -1,5 +1,6 @@
 export type CheckProgress = { phase: "running" | "finished"; position: number; name: string; description: string; pass?: boolean; detail?: string };
 const FINANCIAL_DESCRIPTIONS: Record<string, string> = {
+  "Cost breakdown reproduces": "Read the latest T12 run; reconstruct every time-cost line from its stored drivers, members, salary and assumptions, and compare each line and the team total within one cent. No writes.",
   "Financial rules match the known case": "Run the deterministic impact formula with the documented Test A inputs and compare the computed total with the hand-verified figure.",
   "Financial run reproduces from stored inputs": "Recompute impact and attribution from the latest stored T12 run's own inputs and trace, without writing anything, and compare every figure.",
   "Financial impact never changes block ranking": "Hash the block portfolio ranking, run the T12 financial calculation, hash again, and require the hashes and the run's own ranking validator to agree.",

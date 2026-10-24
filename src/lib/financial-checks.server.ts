@@ -2,7 +2,7 @@
 // Financial impact System Checks (engine suite, F1–F5). All read-only except F3,
 // which runs the real T12 calculation and proves the block ranking is untouched.
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { attributeImpact, computeTeamImpact, mapAssumptions, DEFAULT_ASSUMPTIONS, type Mix } from "./financial.rules";
+import { attributeImpact, blockTimeCost, computeTeamImpact, mapAssumptions, DEFAULT_ASSUMPTIONS, type Mix } from "./financial.rules";
 
 export interface FinancialCheckDef {
   name: string;
@@ -143,6 +143,37 @@ export function financialCheckDefs(): FinancialCheckDef[] {
           leaks.length === 0,
           `suppressed teams: ${suppressedTeams.sort().join(", ") || "none"}; latest runs suppressed with null figures${leaks.length ? `; LEAKS: ${leaks.join(",")}` : ""}`,
         ];
+      },
+    },
+    {
+      name: "Cost breakdown reproduces",
+      run: async () => {
+        const { data: run, error } = await db.from("financial_impact_runs").select("inputs, results").eq("team_id", "T12").order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (error) throw new Error(error.message);
+        if (!run) return [false, "No T12 run"];
+        const inputs = run.inputs as any, results = run.results as any;
+        if (results.cost_method !== "time-based v1") return [false, "Latest T12 run is not time-based v1"];
+        const drivers = new Map<string, any>((inputs.cost_drivers ?? []).map((d: any) => [d.block_id, d]));
+        const expected = (inputs.plans ?? []).flatMap((p: any) => p.blockIds.map((id: string) => ({ plan: p.planId, id })));
+        const lines: any[] = results.cost_breakdown ?? [];
+        const blockLines = lines.filter(l => l.block_id != null);
+        const failures: string[] = [];
+        let total = 0;
+        if (expected.length !== blockLines.length) failures.push("line count");
+        for (let i = 0; i < expected.length; i++) {
+          const e = expected[i], l = blockLines[i], d = drivers.get(e.id);
+          if (!l || l.block_id !== e.id || l.plan_id !== e.plan || !d?.format || d.duration_minutes == null) { failures.push(e.id); continue; }
+          const hourlyRate = Number(inputs.team_financials.avg_salary) / Number(inputs.assumptions.annual_hours);
+          const v = blockTimeCost({ format: d.format, sessions: Number(d.sessions), durationMinutes: Number(d.duration_minutes), members: Number(inputs.members), hourlyRate, laborMultiplier: Number(inputs.assumptions.labor_cost_multiplier), materials: Number(d.materials_cost) });
+          total += v.cost;
+          if (!close(v.cost, l.cost, .01) || !close(v.hours, l.hours, .01) || v.people !== l.people || l.members !== inputs.members || !close(hourlyRate, l.hourly_rate, 1e-6) || l.sessions !== d.sessions || l.format !== d.format || l.duration_minutes !== d.duration_minutes || l.labor_multiplier !== Number(inputs.assumptions.labor_cost_multiplier) || l.materials !== Number(d.materials_cost)) failures.push(e.id);
+        }
+        const overhead = inputs.plans?.length ? Number(inputs.assumptions.program_overhead_per_team) : 0;
+        total += overhead;
+        const overheadLines = lines.filter(l => l.block_id == null);
+        if (overhead > 0 ? overheadLines.length !== 1 || !close(overheadLines[0]?.cost, overhead, .01) : overheadLines.length !== 0) failures.push("overhead");
+        if (!close(total, results.implementation_cost, .01)) failures.push("total");
+        return [failures.length === 0, `${blockLines.length} block lines; recomputed ${total.toFixed(8)}, stored ${results.implementation_cost}; ${failures.length ? `MISMATCH: ${failures.join(", ")}` : "all costs match within 0.01 (read only)"}`];
       },
     },
   ];
