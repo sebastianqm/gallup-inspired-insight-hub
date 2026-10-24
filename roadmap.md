@@ -1,5 +1,11 @@
 # Roadmap
 
+## Provider account management
+- [x] Dev-only encrypted personal/business accounts with write-only replacement and disable controls; server-only vault, no browser grants
+- [x] Account selection/resolution in isolated agent settings, activation and tests; existing production agents unchanged
+- [x] Real Dev creation/reload/edit/business label/disable verified; key field blank on reopen, metadata-only responses, no page errors, 157 tests and build OK
+- [ ] Live own-provider acceptance — requires a real supplied API key; synthetic acceptance account is disabled and never sent to a provider
+
 ## Time-based financial costs
 - [x] Migration 0036 adds/backfills 20 drivers and three assumptions; deprecated manual field retained. Pure time-cost and aggregate tests preserve impact/ranking math.
 - [x] Per-plan driver snapshots and stored breakdowns, all 12 teams recalculated, read-only F6 reproduces T12 cost 171.6346153846 and net 1374.1987179487.

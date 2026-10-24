@@ -445,6 +445,45 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_provider_accounts: {
+        Row: {
+          account_type: string
+          created_at: string
+          created_by: string
+          credential_ciphertext: string
+          enabled: boolean
+          id: string
+          label: string
+          provider: string
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          account_type: string
+          created_at?: string
+          created_by: string
+          credential_ciphertext: string
+          enabled?: boolean
+          id?: string
+          label: string
+          provider: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          account_type?: string
+          created_at?: string
+          created_by?: string
+          credential_ciphertext?: string
+          enabled?: boolean
+          id?: string
+          label?: string
+          provider?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: []
+      }
       block_costs: {
         Row: {
           block_id: string
