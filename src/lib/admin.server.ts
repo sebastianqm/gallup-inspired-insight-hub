@@ -14,7 +14,7 @@ async function users() {
   for (const r of [profiles, roles, states, access]) checked(r);
   return list.map(u => {
     const p = profiles.data?.find(p => p.id === u.id); const state = states.data?.find(s => s.user_id === u.id);
-    return { id: u.id, email: u.email ?? "", fullName: p?.full_name ?? "", teamId: p?.team_id ?? "", role: roles.data?.some(r => r.user_id === u.id && r.role === "developer") ? "developer" as const : "manager" as const,
+    return { id: u.id, email: u.email ?? "", fullName: p?.full_name ?? "", teamId: p?.team_id ?? "", role: roles.data?.some(r => r.user_id === u.id && r.role === "developer") ? "developer" as const : roles.data?.some(r => r.user_id === u.id && r.role === "hr") ? "hr" as const : "manager" as const,
       enabled: state?.enabled ?? true, createdAt: u.created_at, updatedAt: state?.updated_at ?? u.updated_at ?? u.created_at, lastSignIn: u.last_sign_in_at ?? null, lastSeen: state?.last_seen_at ?? null,
       access: Object.fromEntries((access.data ?? []).filter(g => g.user_id === u.id).map(g => [g.resource, g.allowed])) };
   });
