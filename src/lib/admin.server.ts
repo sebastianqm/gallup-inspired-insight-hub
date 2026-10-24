@@ -74,8 +74,11 @@ export async function deleteUser(actor: string, userId: string, confirmation: st
   return { ok: true };
 }
 export async function recordActivity(userId: string, data: { sessionId: string; module: string; kind: string }) {
-  checked(await db.from("user_admin_state").upsert({ user_id: userId, last_seen_at: new Date().toISOString() }, { onConflict: "user_id", ignoreDuplicates: false }));
-  if (data.kind !== "heartbeat") checked(await db.from("journey_events").insert({ user_id: userId, session_id: data.sessionId, module: data.module, kind: data.kind }));
+  const now = new Date().toISOString();
+  // A heartbeat must never overwrite an administrator's disabled-account setting.
+  checked(await db.from("user_admin_state").upsert({ user_id: userId, last_seen_at: now }, { onConflict: "user_id", ignoreDuplicates: true }));
+  checked(await db.from("user_admin_state").update({ last_seen_at: now }).eq("user_id", userId));
+  if (data.kind !== "heartbeat") checked(await db.from("journey_events").insert({ user_id: userId, session_id: `${userId}:${data.sessionId}`, module: data.module, kind: data.kind }));
   return { ok: true };
 }
 export async function journeys() {

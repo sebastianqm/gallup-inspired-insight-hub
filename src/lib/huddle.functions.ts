@@ -82,12 +82,26 @@ export const savePlan = createServerFn({ method: "POST" })
   });
 
 export const analyzeTeam = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ teamId: z.string(), focusItem: z.string().optional() }))
-  .handler(async ({ data }) => (await srv()).analyze(data.teamId, data.focusItem));
+  .handler(async ({ data, context }) => {
+    const { requireAccess } = await import("./access.server");
+    const state = await (await import("./access.server")).readAccess(context);
+    const allowed = ["home", "insights", "builder", "followup", "tests"].some(m => {
+      const key = `module:${m}`;
+      return state.role === "developer" ? m === "tests" && state.access[key] !== false : state.access[key] !== false;
+    });
+    if (!allowed) throw new Error("No access to engagement analysis.");
+    if (state.role === "manager" && await managerTeam(context) !== data.teamId) throw new Error("You can only analyze your own team.");
+    return (await srv()).analyze(data.teamId, data.focusItem);
+  });
 
 export const getEligible = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ teamId: z.string(), focusItem: z.string().optional() }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
+    if (await managerTeam(context) !== data.teamId) throw new Error("You can only plan for your own team.");
     const s = await srv();
     const r = await s.recommendCore(data.teamId, "Manager", data.focusItem);
     return r.eligible.map((b) => b.block_id);
@@ -155,8 +169,13 @@ export const recommendPlan = createServerFn({ method: "POST" })
   });
 
 export const getReplaceOptions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string(), position: z.number() }))
-  .handler(async ({ data }) => (await srv()).replaceOptionsFor(data.planId, data.position));
+  .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
+    await assertPlanOwner(context, data.planId);
+    return (await srv()).replaceOptionsFor(data.planId, data.position);
+  });
 
 export const decideBlock = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -200,7 +219,8 @@ export const logEvent = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const getBlockEffects = createServerFn({ method: "POST" }).handler(async () => {
+export const getBlockEffects = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  await (await import("./access.server")).requireAccess(context, "module:followup");
   const s = await srv();
   const { blockEffects } = await import("./engine");
   const [{ data: ev }, { data: out }] = await Promise.all([
@@ -215,8 +235,10 @@ export const getBlockEffects = createServerFn({ method: "POST" }).handler(async 
 });
 
 export const rebuildFromTrace = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ traceId: z.string() }))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:audit");
     const s = await srv();
     const { data: t } = await s.db.from("traces").select("*").eq("trace_id", data.traceId).single();
     if (!t) throw new Error("Trace not found");
