@@ -111,15 +111,29 @@ function ManagerHome() {
 
   const first = (fullName || "").split(" ")[0] || "there";
   const s = signal.data && !signal.data.refused ? signal.data : null;
+  const s0 = () => s;
   const hasPlan = !!plan;
-  const accepted = plan && ["accepted", "in_progress", "completed"].includes(plan.status);
-  const running = plan && ["in_progress", "completed"].includes(plan.status);
+  const rank: Record<string, number> = { in_progress: 0, accepted: 1, proposed: 2, completed: 3 };
+  const planFor = (id?: string) => (plans.data ?? []).filter((p) => p.focus_item === id && p.status !== "removed").sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const areaStage = (id?: string) => { const p = planFor(id); return !p ? "none" : p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status; };
+  const stageInfo: Record<string, { text: string; cls: string }> = {
+    none: { text: "No plan yet", cls: "bg-card text-muted-foreground" },
+    new: { text: "● New plan to review", cls: "bg-lavender text-lavender-foreground" },
+    draft: { text: "● Draft plan", cls: "bg-lavender text-lavender-foreground" },
+    accepted: { text: "● Accepted · starting", cls: "bg-sun text-sun-foreground" },
+    in_progress: { text: "● Plan in progress", cls: "bg-peach text-peach-foreground" },
+    completed: { text: "✓ Plan completed", cls: "bg-mint text-mint-foreground" },
+  };
+  const cyclePlan = planFor(s0()?.focusItem);
+  const st0 = cyclePlan?.status;
+  const accepted = !!st0 && ["accepted", "in_progress", "completed"].includes(st0);
+  const running = !!st0 && ["in_progress", "completed"].includes(st0);
   const steps = [
     { label: "Understand", to: "/insights", state: "done" },
     { label: "Plan", to: "/builder", state: accepted ? "done" : "now" },
     { label: "Talk", to: "/coach", state: running ? "done" : accepted ? "now" : "next" },
-    { label: "Follow up", to: "/followup", state: plan?.status === "completed" ? "done" : running ? "now" : "next" },
-    { label: "Learn", to: "/followup", state: plan?.status === "completed" ? "now" : "next" },
+    { label: "Follow up", to: "/followup", state: st0 === "completed" ? "done" : running ? "now" : "next" },
+    { label: "Learn", to: "/followup", state: st0 === "completed" ? "now" : "next" },
   ] as const;
   const baseline = (scores.data ?? []).filter((r) => r.wave_id === "W0" && !r.suppressed).sort((x, y) => String(x.item_id).localeCompare(String(y.item_id)));
   const ask = (q: string) => window.dispatchEvent(new CustomEvent("hu:ask", { detail: q }));
@@ -166,9 +180,12 @@ function ManagerHome() {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Panel className="lg:col-span-2">
-          <h3 className="text-lg font-bold">Your engagement cycle</h3>
-          <p className="text-sm text-muted-foreground">You lead every step. The AI only helps.</p>
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-lg font-bold">Your engagement cycle</h3>
+            {s && <span key={s.focusItem} className={cn("animate-in fade-in rounded-full px-3 py-1 text-xs font-semibold", stageInfo[areaStage(s.focusItem)]!.cls)}>{s.focusItem} · {label(s.focusItem)} — {stageInfo[areaStage(s.focusItem)]!.text.replace(/^[●✓] /, "")}</span>}
+          </div>
+          <p className="text-sm text-muted-foreground">{s ? (cyclePlan ? `Showing where Plan #${planNumber(plans.data, cyclePlan.plan_id)} for this area stands.` : "No plan for this area yet. Start with Plan.") : "You lead every step. The AI only helps."}</p>
+          <div key={s?.focusItem ?? "none"} className="mt-5 grid grid-cols-2 gap-2 animate-in fade-in slide-in-from-bottom-1 duration-500 sm:grid-cols-5">
             {steps.map((st, i) => (
               <Link
                 key={st.label}
@@ -214,7 +231,7 @@ function ManagerHome() {
               const low = r.item_id === s?.focusItem;
               const id = String(r.item_id);
               const has = approved.has(id);
-              const running = openPlans.some((p) => p.focus_item === id && p.status === "in_progress");
+              const stg = areaStage(id);
               return (
                 <button
                   key={id}
@@ -226,7 +243,12 @@ function ManagerHome() {
                     <span className="font-bold tabular-nums">{fmt(r.mean_score, 1)}</span>
                   </div>
                   <div className="mt-2"><Meter value={(Number(r.mean_score) / 5) * 100} tone={low ? "peach" : "primary"} /></div>
-                  <div className="mt-1.5 text-[11px] text-muted-foreground">{running ? "● plan in progress" : id === s?.suggestedItem ? "Suggested" : has ? "Blocks available" : "No approved blocks yet"}</div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className={cn("rounded-full px-2 py-0.5 font-semibold", stageInfo[stg]!.cls)}>{stageInfo[stg]!.text}</span>
+                    {id === s?.suggestedItem && <span className="rounded-full bg-card px-2 py-0.5 font-semibold text-foreground">Suggested</span>}
+                    {stg === "none" && <span className="text-muted-foreground">{has ? "Blocks available" : "No approved blocks yet"}</span>}
+                    {low && <span className="ml-auto font-semibold text-foreground">Selected</span>}
+                  </div>
                 </button>
               );
             })}
