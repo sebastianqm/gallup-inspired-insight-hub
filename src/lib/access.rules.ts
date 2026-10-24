@@ -9,6 +9,7 @@ export const MODULES = [
   { id: "admin", label: "User management", path: "/admin", devOnly: true },
   { id: "journey", label: "User journeys", path: "/journey", devOnly: true },
   { id: "library", label: "Block library", path: "/library", devOnly: false },
+  { id: "financial", label: "Financial impact", path: "/financial", devOnly: false },
   { id: "myplan", label: "My team plan", path: "/my-plan", devOnly: false },
 ] as const;
 export const AGENTS = ["orchestrator", "data", "evidence", "coach"] as const;
@@ -26,6 +27,7 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
     if (mod.devOnly) return role === "developer";
     // The block library is managed only by HR and developers; overrides cannot open it to managers.
     if (id === "library") return role === "hr" || role === "developer";
+    if (id === "financial") return (role === "hr" || role === "developer") && (overrides[resource] ?? true);
     if (role === "developer") return ["tests", "audit"].includes(id ?? "") ? overrides[resource] ?? true : false;
     if (role === "hr") return overrides[resource] ?? false;
     return overrides[resource] ?? id !== "audit";

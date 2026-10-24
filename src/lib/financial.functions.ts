@@ -11,7 +11,7 @@ export const recalculateFinancialImpact = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ teamId: z.string().trim().min(1).max(20).optional() }))
   .handler(async ({ context, data }) => {
-    await (await import("./access.server")).requireLibraryManager(context);
+    await (await import("./access.server")).requireAccess(context, "module:financial");
     const fin = await import("./financial.server");
     if (data.teamId) return fin.runFinancialImpact(data.teamId, { actor: context.userId });
     return fin.runFinancialImpactAll(context.userId);
@@ -25,11 +25,11 @@ export const getMyFinancialImpact = createServerFn({ method: "POST" })
     return (await import("./financial.server")).getManagerImpact(context);
   });
 
-/** HR/Dev financial admin data for the library "Financial impact" tab. */
+/** HR/Dev financial admin data for the standalone Financial impact module. */
 export const getFinancialImpactAdmin = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await (await import("./access.server")).requireLibraryManager(context);
+    await (await import("./access.server")).requireAccess(context, "module:financial");
     return (await import("./financial.server")).getAdminFinancialData(context);
   });
 
@@ -43,7 +43,7 @@ export const saveTeamFinancials = createServerFn({ method: "POST" })
     revenue_per_employee: z.number().positive().max(1000000000).nullable(),
   }))
   .handler(async ({ context, data }) => {
-    await (await import("./access.server")).requireLibraryManager(context);
+    await (await import("./access.server")).requireAccess(context, "module:financial");
     const fin = await import("./financial.server");
     await fin.saveTeamFinancials(context, data);
     return fin.runFinancialImpact(data.team_id, { actor: context.userId });
@@ -57,7 +57,7 @@ export const saveBlockCost = createServerFn({ method: "POST" })
     note: z.string().trim().max(300).optional(),
   }))
   .handler(async ({ context, data }) => {
-    await (await import("./access.server")).requireLibraryManager(context);
+    await (await import("./access.server")).requireAccess(context, "module:financial");
     const fin = await import("./financial.server");
     await fin.saveBlockCost(context, data.block_id, data.cost_per_team, data.note);
     return fin.runFinancialImpactAll(context.userId);
@@ -80,7 +80,7 @@ export const saveFinanceAssumptions = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ context, data }) => {
-    await (await import("./access.server")).requireLibraryManager(context);
+    await (await import("./access.server")).requireAccess(context, "module:financial");
     const fin = await import("./financial.server");
     await fin.saveAssumptions(context, data);
     return fin.runFinancialImpactAll(context.userId);

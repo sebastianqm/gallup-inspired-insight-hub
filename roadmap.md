@@ -59,6 +59,7 @@
 - [x] Tests + end-to-end verification (manager denied + proposal; HR full lifecycle incl. CSV, delete guard; 45 vitest)
 
 ## Financial impact (Gallup coefficients)
+- [x] Separate Financial impact into /financial for Dev/HR with independent server permissions and user-management controls; manager Follow-up and financial math unchanged. Real Dev browser verified totals/team inputs, library tab removal and HR/manager permission controls; no browser errors, 42 tests passed, build OK.
 - [x] Team financial inputs, Gallup coefficient assumptions with change history, deterministic per-team impact runs with traces and validators, block attribution, privacy-safe manager view and HR/Dev admin
 - [x] Manager Follow-up panel (impact, cost, net, ROI, illustrative pill, attribution, "How is this calculated?"), Library Financial impact tab, one-pager EST. IMPACT tile
 - [x] Data agent answers financial questions from the scoped `agent_team_financial_impact` view (service_role only); orchestrator routes `financial_question`; approved sources SRC_002–SRC_004
