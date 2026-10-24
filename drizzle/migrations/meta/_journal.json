@@ -232,6 +232,13 @@
       "when": 1792883746879,
       "tag": "0032_ai_agent_import_and_memory_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1792884402977,
+      "tag": "0033_ai_agent_import_version_scope_fix",
+      "breakpoints": true
     }
   ]
 }
