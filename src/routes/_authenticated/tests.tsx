@@ -1,9 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, Play, XCircle } from "lucide-react";
+import { useMutation,useQuery } from "@tanstack/react-query";
+import {useState} from 'react';
+import { CheckCircle2, Play, XCircle,Loader2 } from "lucide-react";
 import { runAgentChecks, runChecks } from "@/lib/huddle.functions";
 import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
+import {getCheckProgress} from '@/lib/checks.functions';
+import {CoachDiagnostics} from '@/components/hu/CoachDiagnostics';
+import {useApp} from '@/lib/app-state';
+import {cn} from '@/lib/utils';
 
 export const Route = createFileRoute("/_authenticated/tests")({
   head: () => ({
@@ -29,7 +34,9 @@ const SUITES = [
 ] as const;
 
 function Suite({ id, label, sub }: { id: (typeof SUITES)[number]["id"]; label: string; sub: string }) {
-  const run = useMutation<Check[]>({ mutationFn: () => (id === "engine" ? runChecks() : runAgentChecks({ data: { suite: id } })) });
+  const [runId,setRunId]=useState<string|null>(null);
+  const progress=useQuery({queryKey:['check-progress',runId],queryFn:()=>runId?getCheckProgress({data:{runId}}):Promise.resolve([]),enabled:!!runId,refetchInterval:1000});
+  const run = useMutation<Check[],Error,string>({ mutationFn: (runId) => (id === "engine" ? runChecks({data:{runId}}) : runAgentChecks({ data: { suite: id,runId } })),onSettled:()=>void progress.refetch() });
   const passed = run.data?.filter((c) => c.pass).length ?? 0;
   return (
     <Panel tint>
@@ -40,12 +47,15 @@ function Suite({ id, label, sub }: { id: (typeof SUITES)[number]["id"]; label: s
         </div>
         <div className="flex items-center gap-2">
           {run.data && <Pill tone={passed === run.data.length ? "ok" : "bad"}>{passed} of {run.data.length} passed</Pill>}
-          <Button help={id === "engine" ? "Run deterministic engine and privacy checks without AI calls." : "Run live checks for this agent. AI calls consume credits and may take about a minute."} size="sm" onClick={() => run.mutate()} disabled={run.isPending}><Play /> {run.isPending ? "Running…" : "Run"}</Button>
+          <Button help={id === "engine" ? "Run deterministic engine and privacy checks without AI calls." : "Run live checks for this agent. AI calls consume credits and may take about a minute."} size="sm" onClick={() => {const next=crypto.randomUUID();setRunId(next);run.mutate(next);}} disabled={run.isPending}><Play /> {run.isPending ? "Running…" : "Run"}</Button>
         </div>
       </div>
       {run.error && <div className="mt-3"><Empty>{run.error.message}</Empty></div>}
+      {progress.error&&<p className="mt-3 text-sm text-destructive">Progress unavailable: {progress.error.message}</p>}
+      {run.isPending&&!progress.data?.length&&<p className="mt-3 text-sm text-muted-foreground">Awaiting the first confirmed check step…</p>}
+      {!!progress.data?.length&&<ol className="mt-5 space-y-3" aria-live="polite">{progress.data.map(s=><li key={s.id} className={cn('rounded-lg border p-4',s.status==='running'&&run.isPending?'border-primary bg-primary/10 ring-2 ring-primary/20':'bg-background',s.status==='failed'&&'border-destructive/40')}><div className="flex items-center gap-2 text-sm font-bold">{s.status==='running'&&run.isPending?<Loader2 className="size-4 text-primary motion-safe:animate-spin"/>:s.status==='passed'?<CheckCircle2 className="size-4 text-success"/>:<XCircle className="size-4 text-destructive"/>}<span className="min-w-0 break-words">{s.position+1}. {s.name}</span><span className="ml-auto shrink-0 text-xs text-muted-foreground">{s.status==='running'&&!run.isPending?'Interrupted':s.status}</span></div><p className="mt-2 text-xs text-muted-foreground">{s.description}</p>{s.detail&&<pre className="mt-2 whitespace-pre-wrap break-words text-xs">{s.detail}</pre>}<p className="mt-2 text-xs text-muted-foreground">Started {new Date(s.started_at).toLocaleTimeString()}{s.finished_at?` · ${((Date.parse(s.finished_at)-Date.parse(s.started_at))/1000).toFixed(1)}s`:''}</p></li>)}</ol>}
       <div className="mt-3 space-y-1.5">
-        {(run.data ?? []).map((c) => (
+        {(!progress.data?.length?run.data??[]:[]).map((c) => (
           <div key={c.name} className="flex items-start gap-2.5 rounded-md bg-background p-2">
             {c.pass ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" />}
             <div className="min-w-0">
@@ -60,9 +70,11 @@ function Suite({ id, label, sub }: { id: (typeof SUITES)[number]["id"]; label: s
 }
 
 function Tests() {
+  const {role}=useApp();
   return (
     <div>
-      <PageTitle title="System Checks" sub="Runs live checks against the database and the four agents. Each agent suite takes about a minute." />
+      <PageTitle title="System Checks" sub="Live agent checks, confirmed step details and browser incidents." />
+      {role==='Developer'&&<CoachDiagnostics/>}
       <div className="space-y-4">{SUITES.map((s) => <Suite key={s.id} {...s} />)}</div>
     </div>
   );
