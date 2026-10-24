@@ -9,7 +9,7 @@ export async function readAccess(ctx: AuthContext) {
     ctx.supabase.from("user_access").select("resource,allowed").eq("user_id", ctx.userId),
   ]);
   if (roles.error || state.error || grants.error) throw new Error("Could not verify account access.");
-  const role: ManagedRole | null = roles.data.some(r => r.role === "developer") ? "developer" : roles.data.some(r => r.role === "hr") ? "hr" : roles.data.some(r => r.role === "manager") ? "manager" : null;
+  const role: ManagedRole | null = roles.data.some(r => r.role === "developer") ? "developer" : roles.data.some(r => r.role === "hr") ? "hr" : roles.data.some(r => r.role === "manager") ? "manager" : roles.data.some(r => r.role === "employee") ? "employee" : null;
   if (!role || state.data?.enabled === false) throw new Error("This account is disabled or has no access.");
   return { role, enabled: state.data?.enabled ?? true, access: Object.fromEntries(grants.data.map(g => [g.resource, g.allowed])) as AccessMap };
 }
