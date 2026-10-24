@@ -1,5 +1,9 @@
 # Roadmap
 
+- [ ] Add developer-only user administration, roles, module/agent permissions, access history and audited create/edit/delete
+- [ ] Add live visual user journeys with per-agent tokens and accurately labeled consumption
+- [ ] Verify permissions, user-management lifecycle and live journey end-to-end
+
 - [x] Implement optional own-key Agent 1 routing, provider/model provenance, and System Checks check
 - [ ] Verify direct Anthropic routing — awaiting ANTHROPIC_API_KEY (ANTHROPIC_MODEL optional); no direct-provider live request made
 - [x] Run router regression tests (21 passed) and verify three saved gateway/rule chat traces through signed-in UI

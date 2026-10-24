@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { getMyAccess } from "./admin.functions";
+import { hasAccess, type AccessMap } from "./access.rules";
 
 /** Only the Manager role exists for now. It is a real role stored on the server (user_roles). */
 export type Role = "Manager" | "Developer" | "HR Leader" | "Auditor";
@@ -13,6 +15,7 @@ type State = {
   blockId: string | null;
   sessionId: string;
   setBlockId: (b: string | null) => void;
+  canAccess: (resource: string) => boolean;
 };
 const Ctx = createContext<State | null>(null);
 
@@ -24,13 +27,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     queryFn: async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Not signed in");
+      const permissions = await getMyAccess();
       const [{ data: p }, { data: r }] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
       ]);
-      return { user: u.user, profile: p, isManager: (r ?? []).some((x) => x.role === "manager"), isDev: (r ?? []).some((x) => x.role === "developer") };
+      return { user: u.user, profile: p, permissions, isManager: (r ?? []).some((x) => x.role === "manager"), isDev: (r ?? []).some((x) => x.role === "developer") };
     },
   });
+  useEffect(() => {
+    if (!me.data?.user.id) return;
+    setSessionId(crypto.randomUUID());
+  }, [me.data?.user.id]);
 
   useEffect(() => {
     try {
@@ -61,14 +69,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider
       value={{
-        teamId: profile.team_id!,
-        role: (me.data.isManager ? "Manager" : "Developer") as Role,
+        teamId: profile.team_id ?? "",
+        role: (me.data.isDev ? "Developer" : "Manager") as Role,
         userId: user.id,
         fullName: profile.full_name ?? user.email ?? "Manager",
         email: user.email ?? "",
         blockId,
         sessionId,
         setBlockId,
+        canAccess: resource => hasAccess(me.data.permissions.role, resource, me.data.permissions.access as AccessMap, me.data.permissions.enabled),
       }}
     >
       {children}

@@ -14,6 +14,105 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit: {
+        Row: {
+          action: string
+          actor_id: string
+          changes: Json
+          completed_at: string | null
+          created_at: string
+          id: string
+          status: string
+          target_id: string | null
+          target_label: string
+        }
+        Insert: {
+          action: string
+          actor_id: string
+          changes?: Json
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          target_id?: string | null
+          target_label: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          changes?: Json
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          status?: string
+          target_id?: string | null
+          target_label?: string
+        }
+        Relationships: []
+      }
+      agent_usage: {
+        Row: {
+          agent: string
+          cached_tokens: number | null
+          completed_at: string | null
+          cost: number | null
+          cost_kind: string
+          created_at: string
+          currency: string | null
+          id: string
+          input_tokens: number | null
+          latency_ms: number | null
+          model: string | null
+          output_tokens: number | null
+          provider: string
+          run_id: string | null
+          session_id: string
+          status: string
+          trace_id: string | null
+          user_id: string
+        }
+        Insert: {
+          agent: string
+          cached_tokens?: number | null
+          completed_at?: string | null
+          cost?: number | null
+          cost_kind?: string
+          created_at?: string
+          currency?: string | null
+          id?: string
+          input_tokens?: number | null
+          latency_ms?: number | null
+          model?: string | null
+          output_tokens?: number | null
+          provider: string
+          run_id?: string | null
+          session_id: string
+          status?: string
+          trace_id?: string | null
+          user_id: string
+        }
+        Update: {
+          agent?: string
+          cached_tokens?: number | null
+          completed_at?: string | null
+          cost?: number | null
+          cost_kind?: string
+          created_at?: string
+          currency?: string | null
+          id?: string
+          input_tokens?: number | null
+          latency_ms?: number | null
+          model?: string | null
+          output_tokens?: number | null
+          provider?: string
+          run_id?: string | null
+          session_id?: string
+          status?: string
+          trace_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       block_edges: {
         Row: {
           from_block_id: string
@@ -291,6 +390,45 @@ export type Database = {
             referencedColumns: ["plan_id"]
           },
         ]
+      }
+      journey_events: {
+        Row: {
+          agent: string | null
+          created_at: string
+          id: string
+          kind: string
+          metadata: Json
+          module: string
+          session_id: string
+          status: string
+          trace_id: string | null
+          user_id: string
+        }
+        Insert: {
+          agent?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          metadata?: Json
+          module: string
+          session_id: string
+          status?: string
+          trace_id?: string | null
+          user_id: string
+        }
+        Update: {
+          agent?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          metadata?: Json
+          module?: string
+          session_id?: string
+          status?: string
+          trace_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
       }
       outcomes: {
         Row: {
@@ -834,6 +972,51 @@ export type Database = {
         }
         Relationships: []
       }
+      user_access: {
+        Row: {
+          allowed: boolean
+          resource: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          allowed: boolean
+          resource: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          allowed?: boolean
+          resource?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_admin_state: {
+        Row: {
+          deleted_at: string | null
+          enabled: boolean
+          last_seen_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          deleted_at?: string | null
+          enabled?: boolean
+          last_seen_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          deleted_at?: string | null
+          enabled?: boolean
+          last_seen_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -890,6 +1073,19 @@ export type Database = {
       }
     }
     Functions: {
+      admin_update_user_settings: {
+        Args: {
+          p_access: Json
+          p_actor: string
+          p_enabled: boolean
+          p_label: string
+          p_name: string
+          p_role: Database["public"]["Enums"]["app_role"]
+          p_target: string
+          p_team: string
+        }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

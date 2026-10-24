@@ -104,7 +104,7 @@ type Msg = { role: "system" | "user" | "assistant"; content: string };
 
 type JsonSchema = { name: string; schema: Record<string, unknown> };
 
-export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: string; model: string }> {
+export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: string; model: string; usage: import("./usage.server").ModelUsage; runId?: string | null }> {
   const endpoint = process.env["AZURE_OPENAI_ENDPOINT"];
   const key = process.env["AZURE_OPENAI_KEY"];
   const dep = process.env["AZURE_OPENAI_DEPLOYMENT"];
@@ -117,7 +117,7 @@ export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: s
     });
     if (!r.ok) throw new Error(`AI request failed (${r.status})`);
     const j = await r.json();
-    return { text: j.choices?.[0]?.message?.content ?? "", model: `azure:${dep}` };
+    return { text: j.choices?.[0]?.message?.content ?? "", model: `azure:${dep}`, usage: { input: j.usage?.prompt_tokens ?? null, output: j.usage?.completion_tokens ?? null, cached: j.usage?.prompt_tokens_details?.cached_tokens ?? null } };
   }
   const model = "openai/gpt-6-astra";
   const apiKey = process.env["LOVABLE_API_KEY"] ?? "";
@@ -145,6 +145,8 @@ export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: s
   const dec = new TextDecoder();
   let buf = "";
   let text = "";
+  let actualModel = model;
+  let usage: import("./usage.server").ModelUsage = { input: null, output: null, cached: null };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -158,12 +160,16 @@ export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: s
       try {
         const ev = JSON.parse(d);
         if (ev.type === "response.output_text.delta") text += ev.delta ?? "";
+        if (ev.type === "response.completed") {
+          actualModel = ev.response?.model ?? model;
+          usage = { input: ev.response?.usage?.input_tokens ?? null, output: ev.response?.usage?.output_tokens ?? null, cached: ev.response?.usage?.input_tokens_details?.cached_tokens ?? null };
+        }
       } catch {
         /* partial line */
       }
     }
   }
-  return { text, model };
+  return { text, model: actualModel, usage, runId: r.headers.get("X-Lovable-AIG-Run-ID") };
 }
 
 export const SYSTEM_RULES = `System rules: Do not invent interventions; only approved blocks from the library may be used. Do not compute metrics; numbers come from the database only. Never show individual responses or any team below 5 respondents. No medical, legal, or HR disciplinary advice. Use "associated with", never causal wording. Keep answers short and plain.`;

@@ -1,6 +1,7 @@
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
+import { journeyEvent, meterCall, meteredLlm, type UsageContext, type ModelUsage } from "./usage.server";
 import {
   COACH_TURN_LIMIT,
   CAUSAL,
@@ -63,7 +64,7 @@ const ROUTE_TOOL = {
 type RouterProvider = "anthropic" | "lovable_gateway" | "rule";
 class RouterTerminalError extends Error {}
 
-async function claudeRoute(userText: string, gatewayOnly = false): Promise<{ input: unknown; model: string; provider: RouterProvider }> {
+async function claudeRoute(userText: string, gatewayOnly = false, usageContext?: UsageContext): Promise<{ input: unknown; model: string; provider: RouterProvider }> {
   const ownKey = gatewayOnly ? undefined : process.env["ANTHROPIC_API_KEY"];
   const provider = ownKey ? "anthropic" : "lovable_gateway";
   const requestedModel = ownKey ? process.env["ANTHROPIC_MODEL"] || "claude-haiku-5-5" : ROUTER_MODEL;
@@ -71,6 +72,7 @@ async function claudeRoute(userText: string, gatewayOnly = false): Promise<{ inp
   const controller = ownKey ? new AbortController() : undefined;
   const timer = controller ? setTimeout(() => controller.abort(), 8000) : undefined;
   try {
+  return await meterCall(usageContext, "orchestrator", provider, async () => {
   const r = await fetch(ownKey ? "https://api.anthropic.com/v1/messages" : "https://ai.gateway.lovable.dev/v1/messages", {
     method: "POST",
     headers: ownKey
@@ -98,6 +100,7 @@ async function claudeRoute(userText: string, gatewayOnly = false): Promise<{ inp
   let json = "";
   let model = requestedModel;
   let refused = false;
+  let usage: ModelUsage = { input: null, output: null, cached: null };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -109,6 +112,8 @@ async function claudeRoute(userText: string, gatewayOnly = false): Promise<{ inp
       try {
         const ev = JSON.parse(line.slice(5).trim());
         if (ev.type === "message_start" && ev.message?.model) model = ev.message.model;
+        if (ev.type === "message_start" && ev.message?.usage) usage = { input: ev.message.usage.input_tokens ?? null, output: ev.message.usage.output_tokens ?? null, cached: ev.message.usage.cache_read_input_tokens ?? null, cacheWrite: ev.message.usage.cache_creation_input_tokens ?? null, cacheWrite1h: ev.message.usage.cache_creation?.ephemeral_1h_input_tokens ?? null };
+        if (ev.type === "message_delta" && ev.usage?.output_tokens !== undefined) usage.output = ev.usage.output_tokens;
         if (ev.type === "content_block_delta" && ev.delta?.type === "input_json_delta") json += ev.delta.partial_json ?? "";
         if (ev.type === "message_delta" && ev.delta?.stop_reason === "refusal") refused = true;
         if (ev.type === "error") {
@@ -122,9 +127,10 @@ async function claudeRoute(userText: string, gatewayOnly = false): Promise<{ inp
     }
   }
   if (refused) throw new RouterTerminalError("Router provider refused this request.");
-  return { input: json ? JSON.parse(json) : null, model, provider };
+  return { input: json ? JSON.parse(json) : null, model, provider, usage, runId: r.headers.get("X-Lovable-AIG-Run-ID") };
+  });
   } catch (error) {
-    if (ownKey && !(error instanceof RouterTerminalError)) return await claudeRoute(userText, true);
+    if (ownKey && !(error instanceof RouterTerminalError)) return await claudeRoute(userText, true, usageContext);
     throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
@@ -140,6 +146,7 @@ export async function orchestrator(input: {
   blockId: string | null;
   coachSessionOpen: boolean;
   lastMessages: { role: string; content: string }[];
+  usageContext?: UsageContext | undefined;
 }): Promise<RouteDecision & { latency_ms: number; model: string; provider: RouterProvider }> {
   const t0 = Date.now();
   const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
@@ -147,7 +154,7 @@ export async function orchestrator(input: {
   const ctx = input.lastMessages.length ? `Recent messages (context only):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 300)}`).join("\n")}\n\n` : "";
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
   try {
-    const r = await claudeRoute(`${ctx}${sel}\nNew message: ${input.message}`);
+    const r = await claudeRoute(`${ctx}${sel}\nNew message: ${input.message}`, false, input.usageContext);
     return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model, provider: r.provider };
   } catch (error) {
     if (error instanceof RouterTerminalError) throw error;
@@ -208,7 +215,8 @@ function scopeGuard(sql: string, teamId: string): string | null {
   return null;
 }
 
-export async function dataAgent(question: string, teamId: string): Promise<DataOut> {
+export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext): Promise<DataOut> {
+  const llm = meteredLlm(usageContext, "data");
   const base = (s: DataOut["status"], answer: string, extra: Partial<DataOut> = {}): DataOut => ({
     status: s,
     answer,
@@ -356,7 +364,8 @@ export type EvidenceOut = {
 
 const NEW_ACTION = /\b(make|create|invent|design|build)\b.{0,30}\b(block|action|activity)\b/i;
 
-export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan" }): Promise<EvidenceOut> {
+export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined }): Promise<EvidenceOut> {
+  const llm = meteredLlm(opts.usageContext, "evidence");
   const empty = (status: EvidenceOut["status"], answer: string): EvidenceOut => ({ status, mode: "question", items: [], note: answer, answer, packetSources: [], missing: [], scores: [], validators: [], retried: false, model: "rule" });
   if (NEW_ACTION.test(message)) return empty("refused", "Only approved blocks can be used. To swap a block, use Replace in the Action Plan Builder.");
   const a = await analyze(opts.teamId);
@@ -535,7 +544,8 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
   return !!data?.length;
 }
 
-export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null }): Promise<CoachOut> {
+export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
+  const llm = meteredLlm(opts.usageContext, "coach");
   const { data: b } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes").eq("block_id", opts.blockId).single();
   if (!b) throw new Error("Block not found");
   const sess = await openCoachSession(opts.sessionId, opts.teamId, opts.blockId, opts.userId, opts.planId);
@@ -609,7 +619,8 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
 }
 
 /** Record step: draft a short follow-up note from the block's measurement + this session only. */
-export async function draftFollowupNote(sessionId: string, blockId: string) {
+export async function draftFollowupNote(sessionId: string, blockId: string, usageContext?: UsageContext) {
+  const llm = meteredLlm(usageContext, "coach");
   const { data: b } = await db.from("blocks").select("name, measurement").eq("block_id", blockId).single();
   const { data: sess } = await db.from("coach_sessions").select("started_at").eq("session_id", sessionId).eq("block_id", blockId).order("started_at", { ascending: false }).limit(1).maybeSingle();
   const { data: hist } = await db.from("chat_messages").select("role, content").eq("session_id", sessionId).eq("block_id", blockId).eq("role", "user").gte("created_at", sess?.started_at ?? "1970-01-01").order("created_at");
@@ -631,8 +642,12 @@ export async function draftFollowupNote(sessionId: string, blockId: string) {
 // One chat turn: orchestrator -> agent, all under one trace_id made in code
 // ======================================================================
 export type ChatIn = { message: string; sessionId: string; teamId: string; role: string; blockId: string | null; userId: string | null; forceAgent?: "coach" | "evidence_plan" };
-export async function handleChat(i: ChatIn) {
+export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => Promise<void>) {
   const traceId = crypto.randomUUID();
+  const usageContext = i.userId ? { userId: i.userId, sessionId: i.sessionId, traceId } : undefined;
+  if (usageContext) await journeyEvent(usageContext, "agents", "chat_started", "orchestrator", "running");
+  try {
+  await authorizeAgent?.("orchestrator");
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
@@ -644,13 +659,15 @@ export async function handleChat(i: ChatIn) {
       ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule", provider: "rule" as const }
       : i.forceAgent === "evidence_plan"
         ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule", provider: "rule" as const }
-        : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: [...(last ?? [])].reverse() });
+        : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: [...(last ?? [])].reverse(), usageContext });
+  if (!["refuse", "clarify"].includes(d.route)) await authorizeAgent?.(d.route);
+  if (usageContext) await journeyEvent(usageContext, "agents", "route_selected", "orchestrator", "completed", { route: d.route, provider: d.provider, model: d.model });
   const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms, provider: d.provider, model: d.model }];
   await db.from("traces").insert({
     trace_id: traceId,
     plan_id: planId,
     request_type: "chat_route",
-    inputs: { message: i.message, session_id: i.sessionId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId } as never,
+    inputs: { message: i.message, session_id: i.sessionId, user_id: i.userId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId } as never,
     module_calls: calls as never,
     validator_results: [],
     model_version: d.model,
@@ -665,7 +682,7 @@ export async function handleChat(i: ChatIn) {
   if (d.route === "refuse" || d.route === "clarify") {
     answer = fixedMessage(d.reason_code);
   } else if (d.route === "data") {
-    const r = await dataAgent(i.message, i.teamId);
+    const r = await dataAgent(i.message, i.teamId, usageContext);
     answer = r.answer;
     model = r.model;
     payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
@@ -675,15 +692,16 @@ export async function handleChat(i: ChatIn) {
       { name: "number_check", pass: r.checks.number_check !== "fail_used_template", detail: r.checks.number_check, agent: "data" },
     ];
   } else if (d.route === "evidence") {
-    const r = await evidenceAgent(i.message, { teamId: i.teamId, planId, blockId: i.blockId, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
+    const r = await evidenceAgent(i.message, { teamId: i.teamId, planId, blockId: i.blockId, usageContext, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, mode: r.mode, items: r.items, note: r.note, packetSources: r.packetSources, missing: r.missing, scores: r.scores };
     calls.push({ module: "evidence", status: r.status, mode: r.mode, packet_sources: r.packetSources, missing: r.missing, retry: r.retried, latency_ms: Date.now() - t0 });
-    await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
+    await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, user_id: i.userId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
   } else {
-    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId!, userId: i.userId, planId });
+    if (!i.blockId) throw new Error("Select a block before using the coach.");
+    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, usageContext });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
@@ -692,5 +710,10 @@ export async function handleChat(i: ChatIn) {
   }
   await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: d.model }).eq("trace_id", traceId);
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? i.blockId : null });
+  if (usageContext) await journeyEvent(usageContext, "agents", "chat_finished", agent, "completed", { route: d.route });
   return { answer, agent, traceId, route: d.route, reasonCode: d.reason_code, decidedBy: d.decided_by, ruleId: d.rule_id, payload, validators, calls };
+  } catch (e) {
+    if (usageContext) await journeyEvent(usageContext, "agents", "chat_failed", undefined, "failed");
+    throw e;
+  }
 }
