@@ -26,7 +26,7 @@ export const getJourneyOverview = createServerFn({ method: "POST" }).middleware(
   await (await import("./access.server")).requireDeveloper(context);
   return (await import("./admin.server")).journeys();
 });
-export const recordJourney = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ sessionId: z.string().min(1).max(100), module: z.enum(["home", "insights", "builder", "coach", "followup", "tests", "audit", "admin", "journey", "library", "financial", "myplan"]), kind: z.enum(["module_view", "heartbeat", "chat_open", "chat_close", "sign_out"]) })).handler(async ({ context, data }) => {
+export const recordJourney = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ sessionId: z.string().min(1).max(100), module: z.enum(["home", "insights", "builder", "coach", "followup", "tests", "audit", "admin", "journey", "library", "financial", "myplan", "agents"]), kind: z.enum(["module_view", "heartbeat", "chat_open", "chat_close", "sign_out"]) })).handler(async ({ context, data }) => {
   await (await import("./access.server")).requireAccess(context, `module:${data.module}`);
   return (await import("./admin.server")).recordActivity(context.userId, data);
 });
