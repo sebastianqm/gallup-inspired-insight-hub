@@ -1519,11 +1519,15 @@ export type Database = {
         Row: {
           ad_pct_change: number | null
           baseline_wave: string | null
+          block_observations: Json | null
+          carried_items: Json | null
           created_at: string | null
           followup_wave: string | null
           grand_mean_change: number | null
           illustrative: boolean | null
           implementation_cost: number | null
+          measured_items: Json | null
+          n: number | null
           net_impact: number | null
           roi: number | null
           run_id: string | null
@@ -1630,6 +1634,16 @@ export type Database = {
           p_label: string
         }
         Returns: Json
+      }
+      my_team_financial_attribution: {
+        Args: never
+        Returns: {
+          block_id: string
+          block_name: string
+          impact: number
+          is_unattributed: boolean
+          share: number
+        }[]
       }
       ranked_block_portfolio: {
         Args: never

@@ -183,6 +183,13 @@
       "when": 1792878831312,
       "tag": "0025_team_financials_demo_comment",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792879611936,
+      "tag": "0026_financial_attribution_fn_and_view_columns",
+      "breakpoints": true
     }
   ]
 }
