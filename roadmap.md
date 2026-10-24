@@ -1,5 +1,10 @@
 # Roadmap
 
+## Provider account management
+- [ ] Dev-only encrypted personal/business accounts with write-only replacement and disable controls
+- [ ] Account selection/resolution in isolated agent settings, activation and tests; preserve existing production agents
+- [ ] Verify permissions, persistence, encryption and no credential exposure; live own-provider call requires a real supplied key
+
 ## Time-based financial costs
 - [x] Migration 0036 adds/backfills 20 drivers and three assumptions; deprecated manual field retained. Pure time-cost and aggregate tests preserve impact/ranking math.
 - [x] Per-plan driver snapshots and stored breakdowns, all 12 teams recalculated, read-only F6 reproduces T12 cost 171.6346153846 and net 1374.1987179487.
