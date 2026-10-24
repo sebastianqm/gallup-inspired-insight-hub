@@ -8,6 +8,7 @@ const srv = () => import("./huddle.server");
 type AuthCtx = { supabase: import("@supabase/supabase-js").SupabaseClient<import("@/integrations/supabase/types").Database>; userId: string };
 /** Verifies the caller holds the manager role and returns the team they manage. */
 async function managerTeam(ctx: AuthCtx) {
+  await (await import("./access.server")).readAccess(ctx);
   const [{ data: ok }, { data: p }] = await Promise.all([
     ctx.supabase.rpc("has_role", { _user_id: ctx.userId, _role: "manager" }),
     ctx.supabase.from("profiles").select("team_id").eq("id", ctx.userId).maybeSingle(),
@@ -36,6 +37,7 @@ export const savePlan = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
     const team = await assertPlanOwner(context, data.planId);
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
@@ -96,6 +98,7 @@ export const recommendPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ teamId: z.string(), role, dryRun: z.boolean().optional(), focusItem: z.string().optional() }))
   .handler(async ({ data: input, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
     const team = await managerTeam(context);
     if (input.teamId !== team) throw new Error("You can only plan for your own team.");
     const data = { ...input, role: "Manager" as const };
@@ -125,11 +128,14 @@ export const recommendPlan = createServerFn({ method: "POST" })
         .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > ") })
         .select("plan_id")
         .single();
-      planId = plan!.plan_id;
+      if (!plan) throw new Error("Could not create a plan.");
+      planId = plan.plan_id;
       await s.db.from("plan_blocks").insert(
         r.seq.map((id, i) => {
-          const { block_id: _b, ...sc } = r.scored.find((x) => x.block_id === id)!;
-          return { plan_id: planId!, position: i + 1, block_id: id, decision: "pending", ...sc };
+          const scored = r.scored.find((x) => x.block_id === id);
+          if (!scored) throw new Error("Block score not found.");
+          const { block_id: _b, ...sc } = scored;
+          return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", ...sc };
         }),
       );
     }
@@ -164,6 +170,7 @@ export const decideBlock = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
     const { data: pb } = await s.db.from("plan_blocks").select("*").eq("plan_id", data.planId).eq("position", data.position).single();
@@ -185,6 +192,7 @@ export const logEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), role }))
   .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
     await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
@@ -233,8 +241,13 @@ export const chat = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const team = await managerTeam(context);
+    const { requireAccess } = await import("./access.server");
+    if (data.forceAgent === "coach") await requireAccess(context, "module:coach");
+    if (data.forceAgent === "evidence_plan") await requireAccess(context, "module:builder");
+    // Bind histories to the authenticated identity, not a browser-supplied session alone.
+    const sessionId = `${context.userId}:${data.sessionId}`;
     const { handleChat } = await import("./agents.server");
-    const r = await handleChat({ message: data.message, sessionId: data.sessionId, teamId: team, role: "Manager", blockId: data.blockId, userId: context.userId, ...(data.forceAgent ? { forceAgent: data.forceAgent } : {}) });
+    const r = await handleChat({ message: data.message, sessionId, teamId: team, role: "Manager", blockId: data.blockId, userId: context.userId, ...(data.forceAgent ? { forceAgent: data.forceAgent } : {}) }, async agent => { await requireAccess(context, `agent:${agent}`); });
     return { json: JSON.stringify(r) };
   });
 
@@ -243,8 +256,9 @@ export const endCoachSession = createServerFn({ method: "POST" })
   .inputValidator(z.object({ sessionId: z.string().min(1).max(100) }))
   .handler(async ({ data, context }) => {
     const team = await managerTeam(context);
+    await (await import("./access.server")).requireAccess(context, "module:coach");
     const s = await srv();
-    await s.db.from("coach_sessions").update({ status: "closed", close_reason: "ended_by_user", closed_at: new Date().toISOString() }).eq("session_id", data.sessionId).eq("team_id", team).eq("status", "open");
+    await s.db.from("coach_sessions").update({ status: "closed", close_reason: "ended_by_user", closed_at: new Date().toISOString() }).eq("session_id", `${context.userId}:${data.sessionId}`).eq("team_id", team).eq("status", "open");
     return { ok: true };
   });
 
@@ -253,8 +267,12 @@ export const coachDraftNote = createServerFn({ method: "POST" })
   .inputValidator(z.object({ sessionId: z.string().min(1).max(100), blockId: z.string() }))
   .handler(async ({ data, context }) => {
     await managerTeam(context);
+    const { requireAccess } = await import("./access.server");
+    await requireAccess(context, "module:coach");
+    await requireAccess(context, "agent:coach");
     const { draftFollowupNote } = await import("./agents.server");
-    return { note: await draftFollowupNote(data.sessionId, data.blockId) };
+    const sessionId = `${context.userId}:${data.sessionId}`;
+    return { note: await draftFollowupNote(sessionId, data.blockId, { userId: context.userId, sessionId }) };
   });
 
 /** Manager saves the record: note on the plan step + completed event. The coach never writes these. */
@@ -263,6 +281,7 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
   .inputValidator(z.object({ blockId: z.string(), note: z.string().max(1000) }))
   .handler(async ({ data, context }) => {
     const team = await managerTeam(context);
+    await (await import("./access.server")).requireAccess(context, "module:coach");
     const s = await srv();
     const { data: plan } = await s.db.from("plans").select("plan_id, plan_blocks(position, block_id, replaced_by_block_id)").eq("team_id", team).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!plan) throw new Error("Your team has no plan yet.");
@@ -279,6 +298,10 @@ export const runAgentChecks = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ suite: z.enum(["orchestrator", "data", "evidence", "coach"]) }))
   .handler(async ({ data, context }) => {
+    const { requireAccess } = await import("./access.server");
+    await requireAccess(context, "module:tests");
+    // Routing suites can dispatch any agent: verify every agent before running them.
+    for (const agent of data.suite === "orchestrator" ? ["orchestrator", "data", "evidence", "coach"] : [data.suite, ...(data.suite === "coach" ? ["orchestrator"] : [])]) await requireAccess(context, `agent:${agent}`);
     const [{ data: m }, { data: d }] = await Promise.all([
       context.supabase.rpc("has_role", { _user_id: context.userId, _role: "manager" }),
       context.supabase.rpc("has_role", { _user_id: context.userId, _role: "developer" }),
@@ -289,7 +312,8 @@ export const runAgentChecks = createServerFn({ method: "POST" })
   });
 
 /** Nine end-to-end checks for the Auditor test page. */
-export const runChecks = createServerFn({ method: "POST" }).handler(async () => {
+export const runChecks = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  await (await import("./access.server")).requireAccess(context, "module:tests");
   const s = await srv();
   const out: { name: string; pass: boolean; detail: string }[] = [];
   const add = (name: string, pass: boolean, detail: string) => out.push({ name, pass, detail });
@@ -315,7 +339,8 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
     add("Plan has 1 to 3 blocks", core.seq.length >= 1 && core.seq.length <= 3, core.seq.join(" → "));
   });
   await safe("All validators pass", async () => {
-    const v = core!.validators;
+    if (!core) throw new Error("Recommendation check did not complete.");
+    const v = core.validators;
     add("All validators pass", v.every((x) => x.pass), v.map((x) => `${x.name}:${x.pass ? "pass" : "fail"}`).join(", "));
   });
   await safe("Replace lists eligible blocks only", async () => {
@@ -329,19 +354,21 @@ export const runChecks = createServerFn({ method: "POST" }).handler(async () => 
       request_type: "recommend_dry_run", inputs: { team_id: "T01", role: "Manager" }, module_calls: first.calls as never,
       validator_results: first.validators as never, model_version: "rec-v1 (deterministic)",
     }).select("*").single();
-    const calls = t!.module_calls as { module: string; output: unknown }[];
+    if (!t) throw new Error("Trace was not created.");
+    const calls = t.module_calls as { module: string; output: unknown }[];
     const original = calls.find((c) => c.module === "recommend")?.output as string[];
-    const r = await s.recommendCore((t!.inputs as { team_id: string }).team_id, "Manager");
-    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${t!.trace_id}: ${original.join("→")} vs ${r.seq.join("→")}`);
+    const r = await s.recommendCore((t.inputs as { team_id: string }).team_id, "Manager");
+    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${t.trace_id}: ${original.join("→")} vs ${r.seq.join("→")}`);
   });
   return out;
 });
 
 /** Reloads the team's CSV demo dataset. Auditor only. */
 export const importDemoData = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ role }))
-  .handler(async ({ data }) => {
-    if (data.role !== "Auditor") throw new Error("Only the Auditor can reset demo data.");
+  .handler(async ({ context }) => {
+    await (await import("./access.server")).requireDeveloper(context);
     const { loadDemoData } = await import("./seed.server");
     return loadDemoData();
   });
