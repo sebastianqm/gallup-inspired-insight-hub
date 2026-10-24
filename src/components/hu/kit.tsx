@@ -100,5 +100,6 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-2xl border border-dashed bg-muted/40 p-6 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
+export const money = (n: unknown) => (n === null || n === undefined ? "—" : `${Number(n) < 0 ? "-" : ""}$${Math.abs(Number(n)).toLocaleString("en-US", { maximumFractionDigits: 0 })}`);
 export const fmt = (n: unknown, d = 1) => (n === null || n === undefined ? "—" : Number(n).toFixed(d));
 export const signed = (n: unknown) => (n === null || n === undefined ? "—" : `${Number(n) > 0 ? "+" : ""}${Number(n).toFixed(2)}`);

@@ -15,3 +15,68 @@ export const recalculateFinancialImpact = createServerFn({ method: "POST" })
     if (data.teamId) return fin.runFinancialImpact(data.teamId, { actor: context.userId });
     return fin.runFinancialImpactAll(context.userId);
   });
+
+/** Manager read: own team's latest run via the public view + attribution fn. Never returns salary, turnover, absence or inputs. */
+export const getMyFinancialImpact = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:followup");
+    return (await import("./financial.server")).getManagerImpact(context);
+  });
+
+/** HR/Dev financial admin data for the library "Financial impact" tab. */
+export const getFinancialImpactAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./financial.server")).getAdminFinancialData(context);
+  });
+
+export const saveTeamFinancials = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    team_id: z.string().trim().min(1).max(20),
+    avg_salary: z.number().positive().max(100000000),
+    annual_turnover: z.number().min(0).max(1),
+    absence_days_per_employee: z.number().min(0).max(365),
+    revenue_per_employee: z.number().positive().max(1000000000).nullable(),
+  }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    const fin = await import("./financial.server");
+    await fin.saveTeamFinancials(context, data);
+    return fin.runFinancialImpact(data.team_id, { actor: context.userId });
+  });
+
+export const saveBlockCost = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    block_id: z.string().trim().min(1).max(30),
+    cost_per_team: z.number().min(0).max(100000000).nullable(),
+    note: z.string().trim().max(300).optional(),
+  }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    const fin = await import("./financial.server");
+    await fin.saveBlockCost(context, data.block_id, data.cost_per_team, data.note);
+    return fin.runFinancialImpactAll(context.userId);
+  });
+
+const coef = z.number().min(0).max(1);
+export const saveFinanceAssumptions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      ad_coef: coef, ne_coef: coef, engaged_cutoff: z.number().min(1).max(5), ad_cutoff: z.number().min(1).max(5),
+      turnover_gap_high: coef, turnover_gap_low: coef, turnover_split: coef,
+      absence_gap: coef, productivity_gap: coef, replacement_multiplier: z.number().min(0).max(10),
+      working_days: z.number().int().min(1).max(366), percentile_gap: z.number().min(1).max(100),
+      gm_bottom: z.number().min(1).max(5), gm_top: z.number().min(1).max(5),
+      include_turnover_absence: z.boolean(),
+    }).refine((v) => v.gm_top > v.gm_bottom, { message: "Top quartile mean must be greater than bottom quartile mean." }),
+  )
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireLibraryManager(context);
+    await (await import("./financial.server")).saveAssumptions(context, data);
+    return { ok: true };
+  });

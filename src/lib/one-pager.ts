@@ -11,6 +11,7 @@ export type OnePagerInput = {
   respondents: number | null;
   focus: { id: string; label: string; trend: { wave: string; value: number }[]; suggested: boolean } | null;
   plans: { number: number; area: string; areaLabel: string; status: string; progress: number | null; members: number | null; viewed: number | null; blocks: string[] }[];
+  financial?: { total: number | null; illustrative: boolean };
 };
 const f2 = (n: number | null | undefined) => (n == null ? "—" : n.toFixed(2));
 const sgn = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
@@ -69,7 +70,10 @@ export async function buildOnePager(d: OnePagerInput) {
     { k: "Plans underway", v: String(active.length), s: avgProg != null ? `${Math.round(avgProg * 100)}% avg. progress` : "none active", tone: C.mint },
     { k: "Team participation", v: participation != null ? `${Math.round(participation * 100)}%` : "—", s: "opened their plan", tone: C.lav },
   ];
-  const kw = (W - 2 * M - 4 * 3) / 5;
+  if (d.financial && d.financial.total != null) {
+    kpis.push({ k: "Est. impact", v: `$${Math.abs(d.financial.total).toLocaleString("en-US", { maximumFractionDigits: 0 })}`, s: d.financial.illustrative ? "illustrative estimate" : "estimated impact", tone: C.peach });
+  }
+  const kw = (W - 2 * M - (kpis.length - 1) * 3) / kpis.length;
   kpis.forEach((k, i) => {
     const x = M + i * (kw + 3);
     fill(k.tone); doc.roundedRect(x, y, kw, 24, 3, 3, "F");
@@ -147,6 +151,6 @@ export async function buildOnePager(d: OnePagerInput) {
 
   // Footer
   doc.setDrawColor(...C.line); doc.line(M, 284, W - M, 284);
-  text(`Method: team means exclude the manager; groups under 5 respondents are hidden. ${d.respondents ? `${d.respondents} respondents. ` : ""}Changes are associations, not proof of cause. Synthetic demo data — not Gallup data.`, M, 288, { size: 6.5, c: C.muted, maxW: W - 2 * M });
+  text(`Method: team means exclude the manager; groups under 5 respondents are hidden. ${d.respondents ? `${d.respondents} respondents. ` : ""}Changes are associations, not proof of cause. Synthetic demo data — not Gallup data.${d.financial && d.financial.total != null ? " Dollar figures use Gallup coefficients and are estimates." : ""}`, M, 288, { size: 6.5, c: C.muted, maxW: W - 2 * M });
   return doc;
 }

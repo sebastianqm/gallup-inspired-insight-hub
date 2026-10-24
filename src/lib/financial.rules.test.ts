@@ -5,6 +5,8 @@ import {
   DEFAULT_ASSUMPTIONS,
   isIllustrative,
   roi,
+  runIsIllustrative,
+  toManagerImpact,
   type Mix,
 } from "./financial.rules";
 
@@ -12,6 +14,52 @@ const close = (actual: number | undefined, expected: number) => {
   expect(actual).toBeDefined();
   expect(Math.abs((actual as number) - expected)).toBeLessThan(1e-6);
 };
+
+describe("runIsIllustrative", () => {
+  it("is illustrative when the team has no credited block", () => {
+    expect(runIsIllustrative([], {})).toBe(true);
+  });
+  it("is illustrative when any credited block has fewer than 10 observations", () => {
+    expect(runIsIllustrative(["REC_01", "REC_02"], { REC_01: 21, REC_02: 9 })).toBe(true);
+  });
+  it("is illustrative when a credited block has no observations recorded", () => {
+    expect(runIsIllustrative(["REC_01"], {})).toBe(true);
+  });
+  it("is not illustrative when every credited block has 10 or more observations", () => {
+    expect(runIsIllustrative(["REC_01", "FUP_01"], { REC_01: 10, FUP_01: 14 })).toBe(false);
+  });
+});
+
+describe("toManagerImpact", () => {
+  const viewRow = {
+    team_id: "T12", baseline_wave: "W0", followup_wave: "W2",
+    grand_mean_change: "0.037", ad_pct_change: "-0.05", total_impact: "1545.83",
+    implementation_cost: "1800", net_impact: "-254.17", roi: "-0.141",
+    illustrative: false, suppressed: false, created_at: "2026-10-24T00:00:00Z", run_id: "FIR_1",
+    n: 10, measured_items: ["Q04"], carried_items: ["Q01"], block_observations: { REC_01: 21 },
+  };
+  it("returns the safe manager payload for a normal run", () => {
+    const out = toManagerImpact(viewRow, [{ blockId: "REC_01", blockName: "Recognition", impact: 772.92, share: 0.5, unattributed: false }]);
+    expect(out.status).toBe("ok");
+    expect(out.totalImpact).toBeCloseTo(1545.83);
+    expect(out.measuredItems).toEqual(["Q04"]);
+    expect(out.attribution).toHaveLength(1);
+  });
+  it("never exposes salary, turnover, absence or run inputs", () => {
+    const out = toManagerImpact(viewRow, []);
+    const json = JSON.stringify(out).toLowerCase();
+    for (const forbidden of ["salary", "turnover", "absence", "inputs", "avg_salary"]) {
+      expect(json).not.toContain(forbidden);
+    }
+    expect(Object.keys(out).sort()).toEqual(
+      ["status", "grandMeanChange", "adPctChange", "totalImpact", "implementationCost", "netImpact", "roi", "illustrative", "measuredItems", "carriedItems", "attribution", "createdAt"].sort(),
+    );
+  });
+  it("marks suppressed runs and missing runs distinctly", () => {
+    expect(toManagerImpact({ ...viewRow, suppressed: true }, []).status).toBe("suppressed");
+    expect(toManagerImpact(null, []).status).toBe("no_run");
+  });
+});
 
 const baseMix: Mix = { grandMean: 3.34, pctEngaged: 0.08, pctNotEngaged: 0.76, pctActivelyDisengaged: 0.16 };
 const followMix: Mix = { grandMean: 3.44, pctEngaged: 0.12, pctNotEngaged: 0.8, pctActivelyDisengaged: 0.08 };

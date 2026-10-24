@@ -10,6 +10,7 @@ import { EXAMPLES } from "@/components/hu/ChatPanel";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { analyzeTeam, recommendPlan } from "@/lib/huddle.functions";
+import { getMyFinancialImpact } from "@/lib/financial.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ } from "@/lib/queries";
 import { HelpLabel } from "@/components/hu/Hint";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ function ManagerHome() {
     if (!signal.data || signal.data.refused || !team) return;
     const sg = signal.data;
     try {
-      const [all, progress] = await Promise.all([qc.fetchQuery(scoresQ()), qc.fetchQuery(teamProgressQ).catch(() => null)]);
+      const [all, progress, fin] = await Promise.all([qc.fetchQuery(scoresQ()), qc.fetchQuery(teamProgressQ).catch(() => null), getMyFinancialImpact().catch(() => null)]);
       const mine = (scores.data ?? []).filter((r) => !r.suppressed);
       const waveName: Record<string, string> = { W0: "Baseline", W1: "Pulse 1", W2: "Pulse 2" };
       const ids = (items ?? []).map((i) => i.item_id).sort();
@@ -90,6 +91,7 @@ function ManagerHome() {
           const pr = progress?.plans[p.plan_id];
           return { number: planNumber(plans.data, p.plan_id), area: p.focus_item ?? "", areaLabel: label(p.focus_item ?? undefined) ?? "", status: p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status, progress: pr ? pr.teamProgress : null, members: pr?.members ?? null, viewed: pr?.viewed ?? null, blocks: [] };
         }),
+        ...(fin && fin.impact.status === "ok" ? { financial: { total: fin.impact.totalImpact, illustrative: fin.impact.illustrative } } : {}),
       });
       doc.save(`${team.name.replace(/\s+/g, "-").toLowerCase()}-team-snapshot.pdf`);
     } catch (e) {

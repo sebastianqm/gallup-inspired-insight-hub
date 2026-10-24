@@ -198,6 +198,57 @@ export function isIllustrative(comparableCycles: number): boolean {
   return comparableCycles < 10;
 }
 
+/**
+ * Illustrative flag for a run, consistent with the Follow-up "Block associations" rule:
+ * a block is reportable only with 10+ comparable cycles. A run is illustrative when the
+ * team has no credited block, or any credited block has fewer than 10 observations.
+ */
+export function runIsIllustrative(creditedBlockIds: string[], blockObservations: Record<string, number>): boolean {
+  if (creditedBlockIds.length === 0) return true;
+  return creditedBlockIds.some((id) => isIllustrative(blockObservations[id] ?? 0));
+}
+
+/** Safe manager-facing payload: never salary, turnover, absence or raw run inputs. */
+export interface ManagerFinancialImpact {
+  status: "ok" | "suppressed" | "no_run";
+  grandMeanChange: number | null;
+  adPctChange: number | null;
+  totalImpact: number | null;
+  implementationCost: number | null;
+  netImpact: number | null;
+  roi: number | null;
+  illustrative: boolean;
+  measuredItems: string[];
+  carriedItems: string[];
+  attribution: { blockId: string | null; blockName: string | null; impact: number; share: number | null; unattributed: boolean }[];
+  createdAt: string | null;
+}
+
+export function toManagerImpact(
+  viewRow: Record<string, unknown> | null,
+  attribution: ManagerFinancialImpact["attribution"],
+): ManagerFinancialImpact {
+  if (!viewRow) {
+    return { status: "no_run", grandMeanChange: null, adPctChange: null, totalImpact: null, implementationCost: null, netImpact: null, roi: null, illustrative: true, measuredItems: [], carriedItems: [], attribution: [], createdAt: null };
+  }
+  const num = (k: string) => (viewRow[k] == null ? null : Number(viewRow[k]));
+  const list = (k: string) => (Array.isArray(viewRow[k]) ? (viewRow[k] as string[]) : []);
+  return {
+    status: viewRow["suppressed"] ? "suppressed" : "ok",
+    grandMeanChange: num("grand_mean_change"),
+    adPctChange: num("ad_pct_change"),
+    totalImpact: num("total_impact"),
+    implementationCost: num("implementation_cost"),
+    netImpact: num("net_impact"),
+    roi: num("roi"),
+    illustrative: Boolean(viewRow["illustrative"]),
+    measuredItems: list("measured_items"),
+    carriedItems: list("carried_items"),
+    attribution,
+    createdAt: (viewRow["created_at"] as string) ?? null,
+  };
+}
+
 /** Maps the snake_case finance_assumptions row to the camelCase Assumptions type. Every field is mapped explicitly. */
 export function mapAssumptions(row: Record<string, unknown>): Assumptions {
   const n = (k: string) => Number(row[k]);
