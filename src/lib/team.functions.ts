@@ -22,6 +22,8 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
   await db.rpc("start_due_plans");
   const { data: plans, error } = await db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).in("status", OPEN).order("created_at");
   if (error) throw new Error(error.message);
+  const { data: allPlans } = await db.from("plans").select("plan_id,created_at").eq("team_id", me.team);
+  const { planNumber } = await import("./utils");
   const now = new Date();
   for (const p of plans ?? []) {
     if (p.status === "completed") continue;
@@ -37,11 +39,11 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
     db.from("plan_member_activity").select("plan_id,block_id").eq("employee_id", me.employeeId).eq("kind", "completed").in("plan_id", ids.length ? ids : [""]),
     db.from("blocks").select("block_id,name,objective,instructions,duration_minutes,q12_item"),
   ]);
-  return (plans ?? []).map((p, i) => {
+  return (plans ?? []).map((p) => {
     const seq = live(p);
     const done = (mine ?? []).filter(m => m.plan_id === p.plan_id).map(m => m.block_id);
     return {
-      planId: p.plan_id, number: i + 1, status: p.status, focus: p.focus_item,
+      planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id), status: p.status, focus: p.focus_item,
       progress: memberProgress(done, seq),
       steps: seq.map(id => { const b = blocks?.find(x => x.block_id === id); const pb = p.plan_blocks.find(x => (x.replaced_by_block_id ?? x.block_id) === id); return { blockId: id, name: b?.name ?? id, objective: b?.objective ?? null, instructions: b?.instructions ?? null, minutes: b?.duration_minutes ?? null, due: pb?.due_date ?? null, done: done.includes(id) }; }),
     };
