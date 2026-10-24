@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  attributeImpact,
+  computeTeamImpact,
+  DEFAULT_ASSUMPTIONS,
+  isIllustrative,
+  roi,
+  type Mix,
+} from "./financial.rules";
+
+const close = (actual: number | undefined, expected: number) => {
+  expect(actual).toBeDefined();
+  expect(Math.abs((actual as number) - expected)).toBeLessThan(1e-6);
+};
+
+const baseMix: Mix = { grandMean: 3.34, pctEngaged: 0.08, pctNotEngaged: 0.76, pctActivelyDisengaged: 0.16 };
+const followMix: Mix = { grandMean: 3.44, pctEngaged: 0.12, pctNotEngaged: 0.8, pctActivelyDisengaged: 0.08 };
+
+const baseInput = {
+  headcount: 25,
+  avgSalary: 62000,
+  annualTurnover: 0.22,
+  absenceDays: 6,
+  revenuePerEmployee: null,
+  base: baseMix,
+  follow: followMix,
+  suppressed: false,
+  a: DEFAULT_ASSUMPTIONS,
+};
+
+describe("computeTeamImpact", () => {
+  it("A: computes the full worked example", () => {
+    const r = computeTeamImpact(baseInput);
+    expect(r.suppressed).toBe(false);
+    close(r.costBaseline, 84320);
+    close(r.costFollowup, 42160);
+    close(r.lensA, 42160);
+    close(r.impactFraction, 0.125);
+    close(r.turnoverGap, 0.51);
+    close(r.exitsAvoided, 0.350625);
+    close(r.turnoverSavings, 10869.375);
+    close(r.daysSaved, 14.625);
+    close(r.absenceSavings, 3487.5);
+    close(r.total, 56516.875);
+    expect(r.productivityReference).toBeNull();
+  });
+
+  it("B: excludes turnover and absence when the assumption is off", () => {
+    const r = computeTeamImpact({ ...baseInput, a: { ...DEFAULT_ASSUMPTIONS, includeTurnoverAbsence: false } });
+    close(r.total, 42160);
+  });
+
+  it("C: suppressed input returns only the suppression flag", () => {
+    const r = computeTeamImpact({ ...baseInput, suppressed: true });
+    expect(r).toEqual({ suppressed: true });
+    expect(computeTeamImpact({ ...baseInput, base: null })).toEqual({ suppressed: true });
+  });
+
+  it("D: clamps the impact fraction to [-1, 1]", () => {
+    const up = computeTeamImpact({ ...baseInput, follow: { ...followMix, grandMean: baseMix.grandMean + 2 } });
+    const down = computeTeamImpact({ ...baseInput, follow: { ...followMix, grandMean: baseMix.grandMean - 2 } });
+    close(up.impactFraction, 1);
+    close(down.impactFraction, -1);
+  });
+
+  it("E: high-turnover teams use the 0.21 gap", () => {
+    const r = computeTeamImpact({ ...baseInput, annualTurnover: 0.48 });
+    close(r.turnoverGap, 0.21);
+  });
+
+  it("F: percentiles override grand-mean change", () => {
+    const r = computeTeamImpact({ ...baseInput, percentileBase: 40, percentileFollow: 70 });
+    close(r.impactFraction, 0.4);
+  });
+});
+
+describe("attributeImpact", () => {
+  it("G: measurement blocks get no credit and the rest is unattributed", () => {
+    const items = { Q04: { base: 3, follow: 3.4 }, Q01: { base: 3, follow: 3.2 }, Q07: { base: 3, follow: 2.9 } };
+    const r = attributeImpact(1000, items, [{ planId: "P1", focusItem: "Q04", blockIds: ["REC_02", "FUP_01"] }]);
+    const rec = r.blocks.find((b) => b.blockId === "REC_02");
+    close(rec?.impact, 666.6666666667);
+    expect(r.blocks.some((b) => b.blockId === "FUP_01")).toBe(false);
+    close(r.unattributed, 333.3333333333);
+    close(r.totalGain, 0.6);
+  });
+
+  it("H: an item's gain splits evenly across plans, then across credited blocks", () => {
+    const items = { Q04: { base: 3, follow: 3.3 } };
+    const r = attributeImpact(900, items, [
+      { planId: "P1", focusItem: "Q04", blockIds: ["REC_01", "REC_02", "FUP_01"] },
+      { planId: "P2", focusItem: "Q04", blockIds: ["REC_02", "FUP_01"] },
+    ]);
+    close(r.blocks.find((b) => b.blockId === "REC_01")?.impact, 225);
+    close(r.blocks.find((b) => b.blockId === "REC_02")?.impact, 675);
+    close(r.unattributed, 0);
+  });
+
+  it("I: negative team totals attribute nothing to blocks", () => {
+    const items = { Q04: { base: 3, follow: 3.4 } };
+    const r = attributeImpact(-500, items, [{ planId: "P1", focusItem: "Q04", blockIds: ["REC_02"] }]);
+    expect(r.blocks.every((b) => b.impact === 0)).toBe(true);
+    close(r.unattributed, -500);
+  });
+
+  it("zero total gain leaves everything unattributed", () => {
+    const r = attributeImpact(100, { Q04: { base: 3, follow: 2.9 } }, [{ planId: "P1", focusItem: "Q04", blockIds: ["REC_02"] }]);
+    expect(r.totalGain).toBe(0);
+    expect(r.blocks.every((b) => b.share === 0 && b.impact === 0)).toBe(true);
+    close(r.unattributed, 100);
+  });
+});
+
+describe("roi and illustrative flags", () => {
+  it("J: roi is null without a positive cost", () => {
+    expect(roi(100, null)).toBeNull();
+    expect(roi(100, 0)).toBeNull();
+    close(roi(100, 50) as number, 2);
+  });
+
+  it("K: fewer than 10 comparable cycles is illustrative", () => {
+    expect(isIllustrative(9)).toBe(true);
+    expect(isIllustrative(10)).toBe(false);
+  });
+});
