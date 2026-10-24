@@ -1,5 +1,10 @@
 # Roadmap
 
+## System Checks diagnostic flow
+- [ ] Show recorded Coach/browser failures separately from agent checks; isolated reproduction of the previous cleanup error
+- [ ] Persist real check-step progress and show descriptions/details with the active step highlighted
+- [ ] Verify signed-in Dev diagnostic flow, failure reproduction and regression tests
+
 ## Automatic performance selection
 - [x] Automatically select by observed performance, protect the top 15 measured performers against all HR/Dev modifications and allow tail overrides until performance changes
 - [x] Notify HR/Dev about selection-boundary performance; 29 tests passed, signed-in Dev saved/reloaded 20/20 selection, UI edit lock and server suspension rejection verified, build OK. Only four blocks currently have reportable performance, so only four are protected until more measured outcomes exist.
