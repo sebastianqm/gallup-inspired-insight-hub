@@ -141,6 +141,13 @@
       "when": 1792875195206,
       "tag": "0019_include_capacity_in_performance_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792875346197,
+      "tag": "0020_system_checks_progress_and_browser_errors",
+      "breakpoints": true
     }
   ]
 }

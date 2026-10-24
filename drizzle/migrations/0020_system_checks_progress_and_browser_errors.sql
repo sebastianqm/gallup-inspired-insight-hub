@@ -1,0 +1,11 @@
+CREATE TABLE public.system_check_steps(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),run_id uuid NOT NULL,user_id uuid NOT NULL,suite text NOT NULL,position integer NOT NULL,name text NOT NULL,description text NOT NULL,status text NOT NULL DEFAULT 'running',detail text,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,UNIQUE(run_id,position));
+GRANT SELECT ON public.system_check_steps TO authenticated; GRANT ALL ON public.system_check_steps TO service_role;
+ALTER TABLE public.system_check_steps ENABLE ROW LEVEL SECURITY;
+CREATE POLICY developer_check_steps ON public.system_check_steps FOR SELECT TO authenticated USING(public.has_role(auth.uid(),'developer') OR user_id=auth.uid());
+CREATE INDEX check_steps_run ON public.system_check_steps(run_id,position);
+CREATE TABLE public.browser_error_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),fingerprint text NOT NULL,category text NOT NULL,message text NOT NULL,path text NOT NULL,source text NOT NULL,browser text NOT NULL,frames text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.browser_error_events TO authenticated; GRANT ALL ON public.browser_error_events TO service_role;
+ALTER TABLE public.browser_error_events ENABLE ROW LEVEL SECURITY;
+CREATE POLICY developer_browser_errors ON public.browser_error_events FOR SELECT TO authenticated USING(public.has_role(auth.uid(),'developer'));
+CREATE INDEX browser_error_created ON public.browser_error_events(created_at DESC);
+CREATE INDEX browser_error_fingerprint ON public.browser_error_events(fingerprint,created_at DESC);
