@@ -266,6 +266,42 @@ export type Database = {
         }
         Relationships: []
       }
+      browser_error_events: {
+        Row: {
+          browser: string
+          category: string
+          created_at: string
+          fingerprint: string
+          frames: string
+          id: string
+          message: string
+          path: string
+          source: string
+        }
+        Insert: {
+          browser: string
+          category: string
+          created_at?: string
+          fingerprint: string
+          frames: string
+          id?: string
+          message: string
+          path: string
+          source: string
+        }
+        Update: {
+          browser?: string
+          category?: string
+          created_at?: string
+          fingerprint?: string
+          frames?: string
+          id?: string
+          message?: string
+          path?: string
+          source?: string
+        }
+        Relationships: []
+      }
       chat_messages: {
         Row: {
           agent: string | null
@@ -1029,6 +1065,48 @@ export type Database = {
           wave_date?: string
           wave_id?: string
           wave_type?: string
+        }
+        Relationships: []
+      }
+      system_check_steps: {
+        Row: {
+          description: string
+          detail: string | null
+          finished_at: string | null
+          id: string
+          name: string
+          position: number
+          run_id: string
+          started_at: string
+          status: string
+          suite: string
+          user_id: string
+        }
+        Insert: {
+          description: string
+          detail?: string | null
+          finished_at?: string | null
+          id?: string
+          name: string
+          position: number
+          run_id: string
+          started_at?: string
+          status?: string
+          suite: string
+          user_id: string
+        }
+        Update: {
+          description?: string
+          detail?: string | null
+          finished_at?: string | null
+          id?: string
+          name?: string
+          position?: number
+          run_id?: string
+          started_at?: string
+          status?: string
+          suite?: string
+          user_id?: string
         }
         Relationships: []
       }
