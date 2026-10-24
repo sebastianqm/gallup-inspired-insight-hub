@@ -43,6 +43,13 @@
       "when": 1792521099515,
       "tag": "0005_add_developer_role",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792864920962,
+      "tag": "0006_developer_management_and_live_journeys",
+      "breakpoints": true
     }
   ]
 }
