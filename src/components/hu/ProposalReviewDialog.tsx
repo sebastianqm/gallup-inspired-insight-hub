@@ -13,7 +13,7 @@ export function ProposalReviewDialog({ open, onOpenChange, name, area, pending, 
   name: string;
   area: string;
   pending: boolean;
-  review?: Review;
+  review: Review | undefined;
   error: Error | null;
 }) {
   const approved = review?.decision === "auto_approved";
@@ -30,7 +30,7 @@ export function ProposalReviewDialog({ open, onOpenChange, name, area, pending, 
     : "Your proposal needs a human decision. It is not active yet.";
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-xl">
+    <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-xl">
       <DialogHeader className="pr-6">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-primary"><Sparkles className="size-4" /> New block review</div>
         <DialogTitle className="text-2xl leading-tight">{title}</DialogTitle>
