@@ -186,6 +186,7 @@ export type Database = {
           exclusion_rules: Json
           inactive_reason: string | null
           instructions: string | null
+          maturity: string
           measurement: string | null
           name: string
           objective: string | null
@@ -196,6 +197,8 @@ export type Database = {
           review_state: string
           risk_notes: string | null
           status: string
+          trial_ends_at: string | null
+          trial_started_at: string | null
           updated_at: string
           updated_by: string | null
           version: number
@@ -213,6 +216,7 @@ export type Database = {
           exclusion_rules?: Json
           inactive_reason?: string | null
           instructions?: string | null
+          maturity?: string
           measurement?: string | null
           name: string
           objective?: string | null
@@ -223,6 +227,8 @@ export type Database = {
           review_state?: string
           risk_notes?: string | null
           status?: string
+          trial_ends_at?: string | null
+          trial_started_at?: string | null
           updated_at?: string
           updated_by?: string | null
           version?: number
@@ -240,6 +246,7 @@ export type Database = {
           exclusion_rules?: Json
           inactive_reason?: string | null
           instructions?: string | null
+          maturity?: string
           measurement?: string | null
           name?: string
           objective?: string | null
@@ -250,6 +257,8 @@ export type Database = {
           review_state?: string
           risk_notes?: string | null
           status?: string
+          trial_ends_at?: string | null
+          trial_started_at?: string | null
           updated_at?: string
           updated_by?: string | null
           version?: number
@@ -499,6 +508,45 @@ export type Database = {
           max_active_blocks?: number
           updated_at?: string
           updated_by?: string | null
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          category: string
+          created_at: string
+          entity_id: string | null
+          event_key: string
+          id: string
+          module: string
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body: string
+          category: string
+          created_at?: string
+          entity_id?: string | null
+          event_key: string
+          id?: string
+          module: string
+          read_at?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          category?: string
+          created_at?: string
+          entity_id?: string | null
+          event_key?: string
+          id?: string
+          module?: string
+          read_at?: string | null
+          title?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -1172,6 +1220,14 @@ export type Database = {
         }
         Returns: Json
       }
+      block_portfolio_metrics: {
+        Args: never
+        Returns: {
+          avg_delta: number
+          block_id: string
+          observations: number
+        }[]
+      }
       block_review_metrics: {
         Args: { p_ids: string[]; p_item: string; p_team: string }
         Returns: Json
@@ -1183,6 +1239,16 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      manage_block_maturity: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_days?: number
+          p_ids: string[]
+          p_label: string
+        }
+        Returns: Json
       }
       run_readonly_query: { Args: { sql: string }; Returns: Json }
       search_sources: {
