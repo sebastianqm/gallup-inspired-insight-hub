@@ -64,8 +64,11 @@ export async function overview() {
     s.avgDelta = deltas.length ? Math.round((deltas.reduce((a, d) => a + d, 0) / deltas.length) * 100) / 100 : null;
   }
   const portfolio = checked(await db.rpc("block_portfolio_metrics")).data ?? [];
-  return { blocks: blocks.data ?? [], history: history.data ?? [], teams: teams.data ?? [], stats, portfolio: portfolio.map(p => ({ ...p, observations: Number(p.observations), avg_delta: p.avg_delta == null ? null : Number(p.avg_delta) })), maxActiveBlocks: checked(settings).data?.max_active_blocks ?? DEFAULT_ACTIVE_BLOCK_LIMIT };
+  const ranked = checked(await db.rpc("ranked_block_portfolio")).data ?? [];
+  return { blocks: blocks.data ?? [], history: history.data ?? [], teams: teams.data ?? [], stats, protectedIds: ranked.filter(r=>r.protected).map(r=>r.block_id), rankedIds:ranked.map(r=>r.block_id), portfolio: portfolio.map(p => ({ ...p, observations: Number(p.observations), avg_delta: p.avg_delta == null ? null : Number(p.avg_delta) })), maxActiveBlocks: checked(settings).data?.max_active_blocks ?? DEFAULT_ACTIVE_BLOCK_LIMIT };
 }
+
+export async function reconcilePerformance() {return checked(await db.rpc("reconcile_block_performance")).data;}
 
 export async function manageMaturity(ctx: AuthContext, ids: string[], action: "select" | "trial" | "activate" | "pause" | "expire", days = DEFAULT_TRIAL_DAYS) {
   return checked(await db.rpc("manage_block_maturity", {p_actor:ctx.userId,p_label:await actorLabel(ctx,"hr/dev"),p_ids:ids,p_action:action,p_days:days})).data;
@@ -75,6 +78,7 @@ export async function setLimit(ctx: AuthContext, limit: number) {
   const previous = checked(await db.from("library_settings").select("max_active_blocks").eq("id", true).maybeSingle()).data?.max_active_blocks ?? DEFAULT_ACTIVE_BLOCK_LIMIT;
   checked(await db.from("library_settings").upsert({ id: true, max_active_blocks: limit, updated_by: ctx.userId, updated_at: new Date().toISOString() }));
   await record("LIBRARY_SETTINGS", ctx, "hr/dev", "capacity_changed", { max_active_blocks: { before: previous, after: limit } });
+  await reconcilePerformance();
   return { ok: true };
 }
 

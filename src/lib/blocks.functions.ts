@@ -21,7 +21,7 @@ export type BlockInput = z.infer<typeof blockInputSchema>;
 export const proposalSchema = blockInputSchema.omit({ block_id: true }).extend({ q12_item: z.string().regex(/^Q(0[1-9]|1[0-2])$/), objective: z.string().trim().min(3).max(500), instructions: z.string().trim().min(10).max(2000) });
 
 export const setActiveBlockLimit = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ limit: z.number().int().min(1).max(10000) }))
+  .inputValidator(z.object({ limit: z.number().int().min(15).max(10000) }))
   .handler(async ({ context, data }) => {
     await (await import("./access.server")).requireLibraryManager(context);
     return (await import("./blocks.server")).setLimit(context, data.limit);
@@ -29,7 +29,7 @@ export const setActiveBlockLimit = createServerFn({ method: "POST" }).middleware
 
 export const getLibraryOverview = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await (await import("./access.server")).requireLibraryManager(context);
-  await (await import("./blocks.server")).manageMaturity(context, [], "expire");
+  await (await import("./blocks.server")).reconcilePerformance();
   return (await import("./blocks.server")).overview();
 });
 
