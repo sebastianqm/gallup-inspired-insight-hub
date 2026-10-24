@@ -33,8 +33,8 @@ export async function buildOnePager(d: OnePagerInput) {
   const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const teamMean = avg(vis.map(i => i.team)), coMean = avg(vis.map(i => i.company)), fav = avg(vis.map(i => i.favorable));
   const gaps = vis.map(i => ({ ...i, gap: (i.team ?? 0) - (i.company ?? i.team ?? 0) }));
-  const strong = [...vis].sort((a, b) => (b.team ?? 0) - (a.team ?? 0)).slice(0, 2);
-  const weak = [...vis].sort((a, b) => (a.team ?? 0) - (b.team ?? 0)).slice(0, 2);
+  const strong = [...gaps].sort((a, b) => b.gap - a.gap || (b.team ?? 0) - (a.team ?? 0)).slice(0, 2);
+  const weak = [...gaps.filter(g => g.gap < -0.05).sort((a, b) => a.gap - b.gap), ...[...gaps].sort((a, b) => (a.team ?? 0) - (b.team ?? 0))].filter((g, i, arr) => arr.findIndex(x => x.id === g.id) === i).slice(0, 2);
   const below = gaps.filter(g => g.gap < -0.05).length;
   const active = d.plans.filter(p => ["accepted", "in_progress"].includes(p.status));
   const totMembers = active.reduce((a, p) => a + (p.members ?? 0), 0), totViewed = active.reduce((a, p) => a + (p.viewed ?? 0), 0);
@@ -53,7 +53,7 @@ export async function buildOnePager(d: OnePagerInput) {
 
   // Bottom line
   let y = 43;
-  fill(C.mint); doc.roundedRect(M, y - 5, W - 2 * M, 25, 3, 3, "F");
+  fill(C.mint); doc.roundedRect(M, y - 5, W - 2 * M, 22, 3, 3, "F");
   text("THE BOTTOM LINE", M + 5, y + 1, { size: 7.5, bold: true, c: C.mintFg });
   const bl = `Engagement is ${verdict}${teamMean != null && coMean != null ? ` (${f2(teamMean)} vs. ${f2(coMean)})` : ""}. ` +
     `Strengths: ${strong.map(s => s.label).join(" and ")}. Biggest opportunity: ${weak.map(s => s.label).join(" and ")}. ` +
@@ -61,7 +61,7 @@ export async function buildOnePager(d: OnePagerInput) {
   text(bl, M + 5, y + 7, { size: 10, bold: true, c: C.ink, maxW: W - 2 * M - 10 });
 
   // KPI tiles
-  y = 75;
+  y = 70;
   const kpis: { k: string; v: string; s: string; tone: RGB }[] = [
     { k: "Engagement mean", v: f2(teamMean), s: coMean != null && teamMean != null ? `${sgn(teamMean - coMean)} vs. company` : "", tone: C.mint },
     { k: "Favorable (4–5)", v: fav != null ? `${Math.round(fav)}%` : "—", s: "avg. across Q12 items", tone: C.lav },
@@ -79,7 +79,7 @@ export async function buildOnePager(d: OnePagerInput) {
   });
 
   // Chart: Q12 profile team vs company
-  y = 108;
+  y = 102;
   text("Q12 profile — team vs. company", M, y, { size: 11, bold: true });
   text("Bar = team mean · tick = company mean · orange = below company", M, y + 4.5, { size: 7.5, c: C.muted });
   const cx = M + 62, cw = 92, rowH = 6.1;
@@ -104,7 +104,7 @@ export async function buildOnePager(d: OnePagerInput) {
   fill([255, 255, 255]); doc.roundedRect(M, y, half, 58, 3, 3, "F");
   text(d.focus ? `Focus area: ${d.focus.id} ${d.focus.label}` : "Focus area", M + 4, y + 6, { size: 9.5, bold: true, maxW: half - 8 });
   if (d.focus) {
-    text(d.focus.suggested ? "Lowest-scoring item, suggested by the engine" : "Chosen by the manager", M + 4, y + 11, { size: 7, c: C.muted });
+    text(d.focus.suggested ? "Lowest-scoring item, suggested by the engine" : "Chosen by the manager", M + 4, y + 16, { size: 7, c: C.muted });
     const tr = d.focus.trend, bx = M + 8, bw = half - 16, by = y + 50, bh = 30;
     const step = bw / Math.max(1, tr.length);
     tr.forEach((t, i) => {
@@ -113,7 +113,7 @@ export async function buildOnePager(d: OnePagerInput) {
       text(t.value.toFixed(2), x + step * 0.3, by - h - 1.5, { size: 7.5, bold: true, align: "center" });
       text(t.wave, x + step * 0.3, by + 4, { size: 6.5, c: C.muted, align: "center" });
     });
-    if (tr.length > 1) { const dlt = tr[tr.length - 1]!.value - tr[0]!.value; text(`Change since baseline: ${sgn(dlt)}`, M + half - 4, y + 11, { size: 7.5, bold: true, c: dlt >= 0 ? C.mintFg : C.red, align: "right" }); }
+    if (tr.length > 1) { const dlt = tr[tr.length - 1]!.value - tr[0]!.value; text(`Change since baseline: ${sgn(dlt)}`, M + 4, y + 11, { size: 7.5, bold: true, c: dlt >= 0 ? C.mintFg : C.red }); }
   } else text("No focus area visible.", M + 4, y + 16, { size: 8, c: C.muted });
 
   const px = M + half + 6;
@@ -123,11 +123,11 @@ export async function buildOnePager(d: OnePagerInput) {
   const shown = d.plans.filter(p => p.status !== "removed").slice(0, 5);
   if (!shown.length) text("No plans yet.", px + 4, py + 2, { size: 8, c: C.muted });
   for (const p of shown) {
-    text(`Plan #${p.number} · ${p.area} ${p.areaLabel}`, px + 4, py, { size: 7.8, bold: true, maxW: half - 34 });
+    { font(7.8, true); let t = `Plan #${p.number} · ${p.area} ${p.areaLabel}`; while (doc.getTextWidth(t) > half - 36 && t.length > 8) t = t.slice(0, -2); if (t !== `Plan #${p.number} · ${p.area} ${p.areaLabel}`) t = t.trimEnd() + "…"; text(t, px + 4, py, { size: 7.8, bold: true }); }
     const tone: RGB = p.status === "completed" ? C.mint : p.status === "in_progress" ? C.peach : C.lav;
     fill(tone); doc.roundedRect(px + half - 28, py - 3.2, 24, 4.4, 2, 2, "F");
     text(p.status.replace("_", " "), px + half - 16, py, { size: 6.5, bold: true, align: "center" });
-    const pr = p.progress ?? (p.status === "completed" ? 1 : 0);
+    const pr = p.status === "completed" ? 1 : p.progress ?? 0;
     fill(C.line); doc.roundedRect(px + 4, py + 2, half - 34, 1.8, 0.9, 0.9, "F");
     fill(C.green); doc.roundedRect(px + 4, py + 2, Math.max(0.5, (half - 34) * pr), 1.8, 0.9, 0.9, "F");
     text(`${Math.round(pr * 100)}%${p.members != null ? ` · ${p.viewed ?? 0}/${p.members} engaged` : ""}`, px + half - 4, py + 3.6, { size: 6.5, c: C.muted, align: "right" });
@@ -135,7 +135,7 @@ export async function buildOnePager(d: OnePagerInput) {
   }
 
   // Recommended next moves
-  y += 64;
+  y += 63;
   text("What leadership should know", M, y, { size: 11, bold: true });
   const moves = [
     `Protect the strengths: ${strong.map(s => `${s.id} ${s.label} (${f2(s.team)})`).join(", ")}.`,
