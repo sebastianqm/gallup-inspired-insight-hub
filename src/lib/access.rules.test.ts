@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasAccess, sumKnownCosts } from "./access.rules";
+import { hasAccess, moduleFromPath, sumKnownCosts } from "./access.rules";
 describe("Developer management rules", () => {
   it("only developers can open user management", () => { expect(hasAccess("manager", "module:admin", { "module:admin": true })).toBe(false); expect(hasAccess("developer", "module:admin")).toBe(true); });
   it("only developers can open live journeys", () => { expect(hasAccess("manager", "module:journey", { "module:journey": true })).toBe(false); expect(hasAccess("developer", "module:journey")).toBe(true); });
@@ -12,14 +12,14 @@ describe("Developer management rules", () => {
     expect(hasAccess("manager", "module:library")).toBe(false);
     expect(hasAccess("manager", "module:library", { "module:library": true })).toBe(false);
   });
-  it("HR sees only the library by default and no agents", () => {
+  it("HR has no general workspace or agent access by default", () => {
     expect(hasAccess("hr", "module:home")).toBe(false);
     expect(hasAccess("hr", "module:admin")).toBe(false);
     expect(hasAccess("hr", "agent:coach")).toBe(false);
     expect(hasAccess("hr", "module:home", { "module:home": true })).toBe(true);
   });
   it("unknown costs remain unknown and currencies stay separate", () => { expect(sumKnownCosts([{ cost: null, currency: "credits" }])).toEqual({}); expect(sumKnownCosts([{ cost: 2, currency: "credits" }, { cost: 1, currency: "USD" }])).toEqual({ credits: 2, USD: 1 }); });
-  it("managers see their team follow-up; only HR/Dev open the library financial tab", () => {
+  it("managers retain their team financial follow-up", () => {
     expect(hasAccess("manager", "module:followup")).toBe(true);
     expect(hasAccess("manager", "module:library")).toBe(false);
     expect(hasAccess("hr", "module:library")).toBe(true);
@@ -28,5 +28,17 @@ describe("Developer management rules", () => {
   it("employees see nothing new: no follow-up, no library", () => {
     expect(hasAccess("employee", "module:followup")).toBe(false);
     expect(hasAccess("employee", "module:library")).toBe(false);
+  });
+  it("Financial impact is a standalone module for HR and Dev only", () => {
+    expect(moduleFromPath("/financial")).toBe("financial");
+    expect(hasAccess("hr", "module:financial")).toBe(true);
+    expect(hasAccess("developer", "module:financial")).toBe(true);
+    expect(hasAccess("manager", "module:financial", { "module:financial": true })).toBe(false);
+    expect(hasAccess("employee", "module:financial", { "module:financial": true })).toBe(false);
+  });
+  it("financial module denial and disabled accounts remain enforced", () => {
+    expect(hasAccess("hr", "module:financial", { "module:financial": false })).toBe(false);
+    expect(hasAccess("developer", "module:financial", {}, false)).toBe(false);
+    expect(hasAccess("developer", "module:financial", { "module:library": false })).toBe(true);
   });
 });
