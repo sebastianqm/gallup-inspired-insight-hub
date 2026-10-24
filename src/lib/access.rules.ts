@@ -23,7 +23,7 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
     if (mod.devOnly) return role === "developer";
     // The block library is managed only by HR and developers; overrides cannot open it to managers.
     if (id === "library") return role === "hr" || role === "developer";
-    if (role === "developer") return ["tests", "audit"].includes(id ?? "");
+    if (role === "developer") return ["tests", "audit"].includes(id ?? "") ? overrides[resource] ?? true : false;
     if (role === "hr") return overrides[resource] ?? false;
     return overrides[resource] ?? id !== "audit";
   }
