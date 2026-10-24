@@ -1,0 +1,21 @@
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { proposeBlock } from "@/lib/blocks.functions";
+import { Pill } from "./kit";
+
+type Review = Awaited<ReturnType<typeof proposeBlock>>;
+export function ProposalReview({ review }: { review: Review }) {
+  return <section className="space-y-4 border-t pt-4" aria-label="Proposal review result">
+    <div className="font-semibold">{review.decision === "auto_approved" ? "✓ Automatically approved" : "Pending HR / Dev review"}</div>
+    {review.reviewError && <p className="text-sm text-warning">{review.reviewError}</p>}
+    {review.capacityReached && <p className="text-sm text-muted-foreground">No similar block found. Activation is waiting for available capacity.</p>}
+    {review.similar.map(b => <article key={b.block_id} className="space-y-2 rounded-xl border bg-card p-3">
+      <div className="font-semibold">{b.name} <Pill tone={b.status === "active" ? "ok" : "warn"}>{b.status}</Pill></div>
+      {b.status !== "active" && <p className="text-xs text-muted-foreground">{b.inactive_reason === "poor_performance" ? "Inactive due to poor performance" : b.inactive_reason === "manual" ? "Inactive by manual decision" : "Inactive · reason not recorded"}</p>}
+      <p className="text-xs text-muted-foreground">{b.cycles} comparable 12-week observations · Mean change: {b.avg_delta === null ? "No data" : b.avg_delta.toFixed(2)}</p>
+      {b.points.length > 0 && <div className="h-40 w-full min-w-0" aria-label={`Historical performance for ${b.name}`}>
+        <ResponsiveContainer width="100%" height="100%"><LineChart data={b.points.map(p => ({ ...p, date: p.date.slice(0, 10) }))}><CartesianGrid stroke="var(--border)" /><XAxis dataKey="date" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} /><Tooltip /><Line dataKey="delta" name="Observed change" stroke="var(--primary)" strokeWidth={2} /></LineChart></ResponsiveContainer>
+      </div>}
+      {b.scenario ? <><p className="text-xs font-semibold">Your team · illustrative scenario, not a prediction</p><div className="h-40 w-full min-w-0"><ResponsiveContainer width="100%" height="100%"><LineChart data={b.scenario}><XAxis dataKey="week" tick={{ fontSize: 10 }} /><YAxis domain={[1, 5]} /><Tooltip /><Line dataKey="score" name="Scenario mean" stroke="var(--primary)" strokeDasharray="5 5" strokeWidth={2} /></LineChart></ResponsiveContainer></div><p className="text-xs text-muted-foreground">Historical plan-level association, not this block's causal effect; assumes the same change over 12 weeks.</p></> : <p className="text-xs text-muted-foreground">No reliable projection yet: at least 10 comparable observations and a visible team score are needed.</p>}
+    </article>)}
+  </section>;
+}
