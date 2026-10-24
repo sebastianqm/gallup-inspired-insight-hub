@@ -105,7 +105,7 @@ function Builder() {
         duration_minutes: propose.duration ? Number(propose.duration) : null, cadence: null, measurement: null, risk_notes: null, engagement_need: null,
       } });
     },
-    onSuccess: r => { setPropose(null); void qc.invalidateQueries({ queryKey: ["blocks"] }); void qc.invalidateQueries({ queryKey: ["edges"] }); void qc.invalidateQueries({ queryKey: ["eligible"] }); toast.success(r.decision === "auto_approved" ? "Unique block automatically approved" : "Proposal pending HR / Dev review"); },
+    onSuccess: r => { setPropose(null); void qc.invalidateQueries({ queryKey: ["blocks"] }); void qc.invalidateQueries({ queryKey: ["edges"] }); void qc.invalidateQueries({ queryKey: ["eligible"] }); if (r.decision === "auto_rejected") toast.info("Proposal rejected based on an equivalent HR / Dev decision"); else toast.success(r.decision === "auto_approved" ? "Block automatically approved" : "Proposal pending HR / Dev review"); },
     onError: (e) => toast.error(e.message),
   });
   useEffect(() => {

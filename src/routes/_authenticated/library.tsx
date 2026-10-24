@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp } from "lucide-react";
+import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
 import { toast } from "sonner";
 import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, setActiveBlockLimit, type BlockInput } from "@/lib/blocks.functions";
 import { Button } from "@/components/ui/button";
@@ -72,6 +72,8 @@ function Library() {
   const [draft, setDraft] = useState<{ block: BlockInput; isNew: boolean } | null>(null);
   const [deleting, setDeleting] = useState<BlockRow | null>(null);
   const [confirm, setConfirm] = useState("");
+  const [reviewing, setReviewing] = useState<{ block: BlockRow; action: "approve" | "reject" } | null>(null);
+  const [feedbackReason, setFeedbackReason] = useState("");
   const [csv, setCsv] = useState("");
   const [csvRows, setCsvRows] = useState<BlockInput[] | null>(null);
   const [csvError, setCsvError] = useState("");
@@ -85,8 +87,8 @@ function Library() {
     onError: (e) => toast.error(e.message),
   });
   const status = useMutation({
-    mutationFn: (d: { block_id: string; action: "approve" | "suspend" | "activate"; reason?: "manual" | "poor_performance" }) => setLibraryBlockStatus({ data: d }),
-    onSuccess: (_r, d) => { void refresh(); toast.success(d.action === "approve" ? "Block approved and linked to the Action Graph" : d.action === "suspend" ? "Block suspended" : "Block activated"); },
+    mutationFn: (d: { block_id: string; action: "approve" | "reject" | "suspend" | "activate"; reason?: "manual" | "poor_performance"; feedbackReason?: string }) => setLibraryBlockStatus({ data: d }),
+    onSuccess: (_r, d) => { setReviewing(null); void refresh(); toast.success(d.action === "approve" ? "Block approved · review decision recorded" : d.action === "reject" ? "Block rejected · review decision recorded" : d.action === "suspend" ? "Block suspended" : "Block activated"); },
     onError: (e) => toast.error(e.message),
   });
   const remove = useMutation({
@@ -168,7 +170,7 @@ function Library() {
                 <tr>{["Block", "Area", "Origin", "Status", "Duration", "Last change", ""].map((h, i) => <th key={i} className="px-3 py-3 font-semibold">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {blocks.filter(b => tab !== "pending" || ["pending", "reviewing"].includes(b.review_state) || b.status === "draft").map(b => (
+                {blocks.filter(b => tab !== "pending" || ["pending", "reviewing"].includes(b.review_state) || (b.status === "draft" && !["rejected", "auto_rejected"].includes(b.review_state))).map(b => (
                   <tr key={b.block_id} className="border-b">
                     <td className="px-3 py-4">
                       <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
@@ -178,12 +180,13 @@ function Library() {
                     </td>
                     <td className="px-3 py-4"><Pill tone="navy">{b.q12_item}</Pill></td>
                     <td className="px-3 py-4"><Pill tone={originTone[b.origin ?? "library"] ?? "soft"}>{b.origin ?? "library"}</Pill></td>
-                    <td className="px-3 py-4"><Pill tone={statusTone[b.status] ?? "soft"}>{b.status}</Pill></td>
+                    <td className="px-3 py-4"><Pill tone={["rejected", "auto_rejected"].includes(b.review_state) ? "bad" : statusTone[b.status] ?? "soft"}>{["rejected", "auto_rejected"].includes(b.review_state) ? "rejected" : b.status}</Pill>{b.review_state === "auto_approved" && <p className="mt-1 text-xs text-muted-foreground">Auto-approved</p>}</td>
                     <td className="px-3 py-4 text-xs text-muted-foreground">{b.duration_minutes ?? "—"} min</td>
                     <td className="px-3 py-4 text-xs text-muted-foreground">{time(b.updated_at)}</td>
                     <td className="px-3 py-4">
                       <div className="flex items-center gap-1">
-                        {b.status === "draft" && <Button variant="ghost" size="icon" aria-label={`Approve ${b.block_id}`} help="Approve this draft and make it eligible for plans, subject to the active-block cap." onClick={() => status.mutate({ block_id: b.block_id, action: "approve" })}><Check className="text-success" /></Button>}
+                        {b.status === "draft" && <Button variant="ghost" size="icon" aria-label={`Approve ${b.block_id}`} disabled={b.review_state === "reviewing" || status.isPending} help="Approve this proposal and teach future equivalent reviews, subject to capacity." onClick={() => { setReviewing({ block: b, action: "approve" }); setFeedbackReason(""); }}><Check className="text-success" /></Button>}
+                        {b.status === "draft" && !["rejected", "auto_rejected"].includes(b.review_state) && <Button variant="ghost" size="icon" aria-label={`Reject ${b.block_id}`} disabled={b.review_state === "reviewing" || status.isPending} help="Reject this proposal with a reason, retained for future equivalent reviews." onClick={() => { setReviewing({ block: b, action: "reject" }); setFeedbackReason(""); }}><X className="text-destructive" /></Button>}
                         {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} help="Stop use in new plans while keeping existing use and history." onClick={() => status.mutate({ block_id: b.block_id, action: "suspend", reason: window.confirm("Suspend due to poor performance? Choose Cancel for a manual decision.") ? "poor_performance" : "manual" })}><CirclePause className="text-warning" /></Button>}
                         {b.status === "suspended" && <Button variant="ghost" size="icon" aria-label={`Activate ${b.block_id}`} help="Make this suspended block available again, subject to the active-block cap." onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
                         <Button variant="ghost" size="icon" aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need }, isNew: false })}><Pencil /></Button>
@@ -336,6 +339,13 @@ function Library() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={reviewing !== null} onOpenChange={open => { if (!open) setReviewing(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{reviewing?.action === "reject" ? "Reject" : "Approve"} {reviewing?.block.name}?</DialogTitle></DialogHeader>
+          <label className="text-sm font-semibold"><HelpLabel help="Saved with your decision. Only equivalent future proposals can reuse it; ambiguous cases stay pending.">Review reason</HelpLabel><Textarea aria-label="Review reason" value={feedbackReason} onChange={e => setFeedbackReason(e.target.value)} maxLength={500} className="mt-2" /></label>
+          <Button variant={reviewing?.action === "reject" ? "destructive" : "default"} disabled={status.isPending || feedbackReason.trim().length < 3} onClick={() => { if (reviewing) status.mutate({ block_id: reviewing.block.block_id, action: reviewing.action, feedbackReason }); }}>{reviewing?.action === "reject" ? <X /> : <Check />}{status.isPending ? "Saving…" : "Confirm decision"}</Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={deleting !== null} onOpenChange={open => { if (!open) setDeleting(null); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Delete {deleting?.block_id}?</DialogTitle></DialogHeader>
@@ -349,6 +359,6 @@ function Library() {
 }
 
 function PendingReview({ block }: { block: BlockRow }) {
-  const details = block.review_details as { similar?: Awaited<ReturnType<typeof proposeBlock>>["similar"]; error?: string | null; matches?: string[]; reviewed?: boolean };
-  return <ProposalReview review={{ ok: true, block_id: block.block_id, decision: "pending", similar: details.similar ?? [], reviewError: details.error ?? null, capacityReached: details.reviewed === true && details.matches?.length === 0 }} />;
+  const details = block.review_details as { similar?: Awaited<ReturnType<typeof proposeBlock>>["similar"]; learning?: Awaited<ReturnType<typeof proposeBlock>>["learning"]; error?: string | null; matches?: string[]; reviewed?: boolean };
+  return <ProposalReview review={{ ok: true, block_id: block.block_id, decision: "pending", similar: details.similar ?? [], reviewError: details.error ?? null, learning: details.learning ?? null, capacityReached: details.reviewed === true && details.matches?.length === 0 }} />;
 }
