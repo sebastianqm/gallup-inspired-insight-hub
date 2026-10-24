@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Learned block review
-- [ ] Persist explicit HR/Dev approval/rejection feedback and reuse only equivalent, unambiguous decisions
-- [ ] Show rejection and learned outcomes, preserve capacity and permanent audit
-- [ ] Run rule tests and verify authenticated review flow
+- [x] Persist explicit HR/Dev approval/rejection feedback atomically and reuse only equivalent, unambiguous decisions
+- [x] Show rejection and learned outcomes, preserve capacity and permanent audit
+- [x] 60 tests passed; signed-in manager proposal reviewed against real catalog, pending result visible without browser errors; build OK
+- [ ] Verify HR/Dev decision followed by automatic equivalent-proposal resolution — current managed session is Manager; no authorized HR/Dev test session available
 
 ## Contextual hover help
 - [x] Add accessible help to navigation, icon controls, plan actions/statuses, library metrics and agent usage
