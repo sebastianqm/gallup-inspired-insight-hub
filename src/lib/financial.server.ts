@@ -126,11 +126,10 @@ export async function runFinancialImpact(
     .eq("team_id", teamId)
     .in("status", ["accepted", "in_progress", "completed"]);
   if (pErr) throw new Error(`plans: ${pErr.message}`);
-  const { data: blockRows, error: pbErr } = await db
-    .from("plan_blocks")
-    .select("plan_id, position, block_id, decision, replaced_by_block_id")
-    .eq("plan_id", (planRows ?? []).length ? (planRows ?? []).map((p) => p.plan_id) : ["__none__"]) as any;
-  // fetch blocks per plan set (supabase .in with empty list matches nothing; guard above)
+  const planIds = (planRows ?? []).map((p) => p.plan_id);
+  const { data: blockRows, error: pbErr } = planIds.length
+    ? await db.from("plan_blocks").select("plan_id, position, block_id, decision, replaced_by_block_id").in("plan_id", planIds)
+    : { data: [] as any[], error: null };
   if (pbErr) throw new Error(`plan_blocks: ${pbErr.message}`);
   const windowPlans = plansInWindow(planRows ?? [], (blockRows as any) ?? [], baseDate, followDate);
 

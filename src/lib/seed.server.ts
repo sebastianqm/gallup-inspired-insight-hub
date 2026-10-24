@@ -60,5 +60,11 @@ export async function loadDemoData() {
     inputs: { team_id: p.team_id, focus_item: p.focus_item, signal_id: p.signal_id, role: "Manager" },
     module_calls: [{ module: "recommend", output: p.block_sequence!.split(" > ") }], validator_results: [],
   }))), "traces");
+  // Recalculate financial impact for all teams after loading demo outcomes; never break the seed on failure.
+  try {
+    await (await import("./financial.server")).runFinancialImpactAll(null);
+  } catch (e) {
+    console.error("financial impact recalculation failed", e);
+  }
   return { teams: S.teams!.length, employees: S.employees!.length, answers: ans.length, plans: S.plans!.length };
 }
