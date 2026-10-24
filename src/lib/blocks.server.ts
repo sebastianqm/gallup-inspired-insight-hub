@@ -31,10 +31,11 @@ export async function overview() {
   const perBlockTeam = new Map<string, Map<string, { plans: number; accepted: number }>>();
   for (const pb of planBlocks.data ?? []) {
     const plan = planById.get(pb.plan_id);
-    if (!plan || !stats[pb.block_id]) continue;
-    stats[pb.block_id].proposed++;
+    const s = stats[pb.block_id];
+    if (!plan || !s) continue;
+    s.proposed++;
     const accepted = plan.status === "accepted" || plan.status === "completed";
-    if (accepted) stats[pb.block_id].accepted++;
+    if (accepted) s.accepted++;
     let teamMap = perBlockTeam.get(pb.block_id);
     if (!teamMap) perBlockTeam.set(pb.block_id, teamMap = new Map());
     const t = teamMap.get(plan.team_id) ?? { plans: 0, accepted: 0 };
