@@ -76,7 +76,7 @@ function ManagerHome() {
       y += 2;
     };
     line("HuddleUp plan one-pager", 18, true);
-    line(`${team?.name} · Manager ${team?.manager_name} · Plan ${plan.plan_id}`, 10);
+    line(`${team?.name} · Manager ${team?.manager_name} · Plan #${planNumber(plans.data, plan.plan_id)}`, 10);
     y += 4;
     line("Signal", 13, true);
     line(`${s.focusItem} ${label(s.focusItem)}: team mean ${fmt(s.baseline, 2)} at baseline (company average ${fmt(s.companyAvg, 2)}), ${fmt(s.current, 2)} at latest pulse, change ${signed(s.delta)}. Confidence ${s.confidence}.`);
@@ -101,7 +101,7 @@ function ManagerHome() {
     line(`Follow-up pulse due ${next.toISOString().slice(0, 10)} (6 weeks after plan start).`);
     y = 285;
     line("Synthetic demo data. Not Gallup data. Results are associations, not proof of cause.", 8);
-    doc.save(`huddleup-${plan.plan_id}.pdf`);
+    doc.save(`huddleup-plan-${planNumber(plans.data, plan.plan_id)}.pdf`);
   };
 
   const first = (fullName || "").split(" ")[0] || "there";

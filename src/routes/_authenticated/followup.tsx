@@ -48,7 +48,7 @@ function FollowUp() {
             return (
               <Panel key={p.plan_id} tint>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-semibold text-primary">Plan {p.plan_id}</span>
+                  <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id)}</span>
                   <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
                 </div>
                 {o ? [...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (

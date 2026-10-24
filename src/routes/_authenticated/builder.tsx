@@ -210,7 +210,7 @@ function Builder() {
             {/* Plan canvas */}
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-mono text-muted-foreground">Plan {plan.plan_id}</span>
+                <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id)}</span>
                 <Pill tone="navy">{plan.status.replace("_", " ")}</Pill>
                 {dirty && <Pill tone="warn">unsaved changes</Pill>}
                 <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{MAX_PLAN_BLOCKS} blocks</span>
