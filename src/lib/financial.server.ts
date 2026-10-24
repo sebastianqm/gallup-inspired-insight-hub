@@ -319,8 +319,21 @@ export async function runFinancialImpactAll(actor: string | null = null): Promis
 
 /* ---------- Stage 4: read surfaces ---------- */
 
+/** Coefficients a manager may see in the "How is this calculated?" dialog. Never salaries. */
+export interface ManagerAssumptions {
+  ad_coef: number;
+  turnover_gap_high: number;
+  turnover_gap_low: number;
+  absence_gap: number;
+  gm_bottom: number;
+  gm_top: number;
+  replacement_multiplier: number;
+  working_days: number;
+  include_turnover_absence: boolean;
+}
+
 /** Manager-facing impact: public view (own team) + attribution via SECURITY DEFINER fn. No salary/turnover/absence/inputs. */
-export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: ManagerFinancialImpact; assumptions: Record<string, unknown> }> {
+export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: ManagerFinancialImpact; assumptions: ManagerAssumptions }> {
   const [view, attr, asm] = await Promise.all([
     ctx.supabase.from("team_financial_impact_public").select("*"),
     (ctx.supabase.rpc as any)("my_team_financial_attribution"),
@@ -336,7 +349,7 @@ export async function getManagerImpact(ctx: AuthContext): Promise<{ impact: Mana
     share: r.share == null ? null : Number(r.share),
     unattributed: Boolean(r.is_unattributed),
   }));
-  return { impact: toManagerImpact((view.data?.[0] as any) ?? null, attribution), assumptions: asm.data as Record<string, unknown> };
+  return { impact: toManagerImpact((view.data?.[0] as any) ?? null, attribution), assumptions: asm.data as unknown as ManagerAssumptions };
 }
 
 /** HR/Dev financial admin: org totals, per-team table, editable inputs and history. */
@@ -353,7 +366,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
   for (const [name, r] of Object.entries({ runs, teams, fins, costs, asm, hist, scores })) {
     if (r.error) throw new Error(`${name}: ${r.error.message}`);
   }
-  const latest = new Map<string, (typeof runs.data)[number]>();
+  const latest = new Map<string, NonNullable<typeof runs.data>[number]>();
   for (const r of runs.data ?? []) if (!latest.has(r.team_id)) latest.set(r.team_id, r);
 
   const perBlockImpact: Record<string, number> = {};
@@ -388,7 +401,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
 
   const byItem = new Map<string, number[]>();
   for (const s of scores.data ?? []) {
-    if (s.suppressed) continue;
+    if (s.suppressed || s.item_id == null || s.mean_score == null) continue;
     byItem.set(s.item_id, [...(byItem.get(s.item_id) ?? []), Number(s.mean_score)]);
   }
   const weakestItems = [...byItem.entries()]
