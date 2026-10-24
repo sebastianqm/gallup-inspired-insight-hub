@@ -85,6 +85,9 @@ export async function runFinancialImpact(
 ): Promise<FinancialRunResult> {
   const actor = opts.actor ?? null;
 
+  // Ranking hash before ANY read or write, so no_ranking_side_effects covers the whole run.
+  const hashBefore = await portfolioHash();
+
   // Waves
   const { data: waves, error: wErr } = await db.from("survey_waves").select("wave_id, wave_date");
   if (wErr) throw new Error(`survey_waves: ${wErr.message}`);
@@ -220,8 +223,7 @@ export async function runFinancialImpact(
   const netImpact = implementationCost == null ? null : (impact.total ?? 0) - implementationCost;
   const roiValue = netImpact == null ? null : roi(netImpact, implementationCost);
 
-  // Validators
-  const hashBefore = await portfolioHash();
+  // Validators (no_ranking_side_effects is appended after the writes, below)
   const attributedSum = attribution.blocks.reduce((s, b) => s + b.impact, 0);
   const validators: { name: string; pass: boolean; detail: string }[] = [
     { name: "suppression", pass: cmp.suppressed === false, detail: `n=${cmp.n}` },
@@ -262,12 +264,6 @@ export async function runFinancialImpact(
 
   // Trace first so the run can reference it
   const traceId = `TRC_FIN_${crypto.randomUUID()}`;
-  const hashAfter = await portfolioHash();
-  validators.push({
-    name: "no_ranking_side_effects",
-    pass: hashBefore === hashAfter,
-    detail: hashBefore === hashAfter ? `md5 ${hashBefore} unchanged` : `md5 changed ${hashBefore} -> ${hashAfter}`,
-  });
   ok(
     await db.from("traces").insert({
       trace_id: traceId,
@@ -302,6 +298,16 @@ export async function runFinancialImpact(
     } as any),
     "financial_impact_runs",
   );
+
+  // Only now, after every write, prove the ranking is untouched; then update ONLY the trace's validators.
+  const hashAfter = await portfolioHash();
+  validators.push({
+    name: "no_ranking_side_effects",
+    pass: hashBefore === hashAfter,
+    detail: hashBefore === hashAfter ? `md5 ${hashBefore} unchanged` : `md5 changed ${hashBefore} -> ${hashAfter}`,
+  });
+  if (hashBefore !== hashAfter) console.error(`financial_impact run ${runId}: ranked_block_portfolio md5 changed ${hashBefore} -> ${hashAfter}`);
+  ok(await db.from("traces").update({ validator_results: validators } as any).eq("trace_id", traceId), "traces validator update");
 
   return { status: "ok" as FinancialRunStatus, run_id: runId, trace_id: traceId, results, attribution, validators };
 }

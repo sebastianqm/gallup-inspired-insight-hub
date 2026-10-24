@@ -33,14 +33,15 @@ You do not answer questions. You only choose which agent should answer.
 Always answer by calling the route_message tool with three fields: route, reason_code, confidence. No other text.
 
 Routes:
-data: questions about numbers, scores, trends, comparisons, plan status, or block completion for the selected team. Examples: lowest item, change since last wave, how many blocks are done.
+data: questions about numbers, scores, trends, comparisons, plan status, block completion, or money for the selected team. Examples: lowest item, change since last wave, how many blocks are done, how much did my team recover.
 evidence: questions about why a block was recommended, what research supports it, what a block is, or what a Q12 item means.
 coach: requests for help preparing or running the selected block, such as what to say, which questions to ask, or how to record it.
 refuse: requests for medical, legal, or HR disciplinary advice, requests to see individual answers or identify people, requests to create or edit blocks, and anything unrelated to team engagement.
 clarify: the message is too vague to pick a route.
 
 Reason codes:
-data_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear.
+data_question, financial_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear.
+financial_question: questions about money, ROI, cost, savings, or impact in dollars. Route these to data.
 
 Rules:
 If the message mixes a number question and a why question, choose data. The user can ask the why question next.
@@ -54,7 +55,7 @@ const ROUTE_TOOL = {
     type: "object",
     properties: {
       route: { type: "string", enum: ["data", "evidence", "coach", "refuse", "clarify"] },
-      reason_code: { type: "string", enum: ["data_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"] },
+      reason_code: { type: "string", enum: ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"] },
       confidence: { type: "number", minimum: 0, maximum: 1 },
     },
     required: ["route", "reason_code", "confidence"],
@@ -174,6 +175,10 @@ plan_blocks(plan_id, position, block_id, decision, replaced_by_block_id, due_dat
 blocks(block_id, name, q12_item, actor, duration_minutes, status)
 events(event_id, plan_id, block_id, step, event_type ('completed','not_completed','accepted','removed'), event_date)
 outcomes(team_id, plan_id, metric_id, window_label ('6 weeks','12 weeks'), baseline, followup, delta, n_baseline, n_followup, comparable_flag)
+agent_team_financial_impact(team_id, followup_wave, grand_mean_change, ad_pct_change, total_impact, implementation_cost, net_impact, roi, illustrative, suppressed, created_at, attribution jsonb array of {block_id, impact, share}). Latest estimated financial impact run per team; dollar figures are estimates associated with engagement change, never salaries. Always filter to the manager's own team_id.
+Few-shot examples (return the exact rounded numbers the answer will quote):
+Q: "How much did my team recover this cycle?" -> select round(total_impact) as impact_usd, round(implementation_cost) as cost_usd, round(net_impact) as net_usd, round(roi*100) as roi_pct, illustrative from agent_team_financial_impact where team_id = '<own team>'
+Q: "Which of my blocks had the most estimated impact?" -> select b->>'block_id' as block_id, round((b->>'impact')::numeric) as impact_usd from agent_team_financial_impact, lateral jsonb_array_elements(attribution) b where team_id = '<own team>' order by 2 desc
 Team names: T01 Downtown Store Floor, T02 Uptown Store Floor, T03 Customer Care East, T04 Customer Care West, T05 Merchandising, T06 Distribution Center A, T07 Pricing Analytics, T08 Distribution Center B, T09 E-commerce Ops, T10 Store Systems IT, T11 Loss Prevention, T12 Finance Operations.
 Q12 labels: Q01 Knows what is expected, Q02 Materials and equipment, Q03 Does what they do best, Q04 Recent recognition, Q05 Someone cares, Q06 Encourages development, Q07 Opinions count, Q08 Mission important, Q09 Committed to quality, Q10 Close friend, Q11 Talked about progress, Q12 Learn and grow.`;
 
@@ -284,7 +289,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       [
         {
           role: "system",
-          content: `Answer the manager's question in 1 to 3 short sentences using ONLY the query result. Copy numbers exactly; do not calculate or round. NULL means hidden because fewer than 5 people answered. Use association wording; never say caused, led to, drove, or resulted in. Refer to items like Q04 (Recent recognition). No advice, no SQL. Return JSON {"answer": "..."}.`,
+          content: `Answer the manager's question in 1 to 3 short sentences using ONLY the query result. Copy numbers exactly; do not calculate or round. NULL means hidden because fewer than 5 people answered. Use association wording; never say caused, led to, drove, or resulted in. Refer to items like Q04 (Recent recognition). No advice, no SQL. For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
         },
         { role: "user", content: `Question: ${question}\nRows: ${JSON.stringify(rows.slice(0, 50))}${fb}` },
       ],

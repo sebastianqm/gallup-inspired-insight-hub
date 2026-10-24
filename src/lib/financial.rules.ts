@@ -313,3 +313,10 @@ export function plansInWindow(plans: WindowPlanRow[], blocks: WindowBlockRow[], 
   }
   return out;
 }
+
+/** Cross-field validation for finance_assumptions edits (used by saveFinanceAssumptions). */
+export function assumptionsRefinement(v: { engaged_cutoff: number; ad_cutoff: number; gm_top: number; gm_bottom: number }): string | null {
+  if (v.engaged_cutoff <= v.ad_cutoff) return "Engaged cutoff must be greater than the Actively Disengaged cutoff.";
+  if (v.gm_top <= v.gm_bottom) return "Top quartile mean must be greater than bottom quartile mean.";
+  return null;
+}

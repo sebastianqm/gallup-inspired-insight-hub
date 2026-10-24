@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { assumptionsRefinement } from "./financial.rules";
 
 /**
  * Recalculate the deterministic financial impact for one team or all teams.
@@ -73,10 +74,14 @@ export const saveFinanceAssumptions = createServerFn({ method: "POST" })
       working_days: z.number().int().min(1).max(366), percentile_gap: z.number().min(1).max(100),
       gm_bottom: z.number().min(1).max(5), gm_top: z.number().min(1).max(5),
       include_turnover_absence: z.boolean(),
-    }).refine((v) => v.gm_top > v.gm_bottom, { message: "Top quartile mean must be greater than bottom quartile mean." }),
+    }).superRefine((v, ctx) => {
+      const msg = assumptionsRefinement(v);
+      if (msg) ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
+    }),
   )
   .handler(async ({ context, data }) => {
     await (await import("./access.server")).requireLibraryManager(context);
-    await (await import("./financial.server")).saveAssumptions(context, data);
-    return { ok: true };
+    const fin = await import("./financial.server");
+    await fin.saveAssumptions(context, data);
+    return fin.runFinancialImpactAll(context.userId);
   });

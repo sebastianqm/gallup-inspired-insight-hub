@@ -3,6 +3,7 @@
 export type Route = "data" | "evidence" | "coach" | "refuse" | "clarify";
 export type ReasonCode =
   | "data_question"
+  | "financial_question"
   | "evidence_question"
   | "coach_help"
   | "out_of_scope"
@@ -46,7 +47,7 @@ export function preRoute(message: string, role: string, ctx: { blockId?: string 
 }
 
 const ROUTES: Route[] = ["data", "evidence", "coach", "refuse", "clarify"];
-const MODEL_CODES: ReasonCode[] = ["data_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"];
+const MODEL_CODES: ReasonCode[] = ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"];
 
 /** Step 5 (+ coach rule 5e): rules after the model. */
 export function postRoute(raw: unknown, ctx: { blockId: string | null; role: string; coachSessionOpen: boolean; message?: string }): RouteDecision {
@@ -56,6 +57,8 @@ export function postRoute(raw: unknown, ctx: { blockId: string | null; role: str
   if (!valid) return followup({ route: "clarify", reason_code: "model_output_invalid", confidence: null, decided_by: "rule", rule_id: "5a" }, ctx);
   let d: RouteDecision = { route: o.route as Route, reason_code: o.reason_code as ReasonCode, confidence: o.confidence as number, decided_by: "model", rule_id: null };
   if (d.confidence! < 0.6) d = { ...d, route: "clarify", reason_code: "low_confidence", decided_by: "rule", rule_id: "5b" };
+  // Financial questions are always answered by the data agent, never the coach or evidence agent.
+  if (d.reason_code === "financial_question") d = { ...d, route: "data" };
   if (d.route === "clarify" && !ctx.blockId && ctx.message && COACHING.test(ctx.message)) d = { ...d, route: "coach" };
   if (d.route === "coach" && !ctx.blockId) d = { ...d, route: "clarify", reason_code: "coach_without_block", decided_by: "rule", rule_id: "5c" };
   if (d.route === "coach" && ctx.role === "Auditor") d = { ...d, route: "refuse", reason_code: "role_not_allowed", decided_by: "rule", rule_id: "5d" };
@@ -76,7 +79,8 @@ export function numbersIn(text: string): string[] {
     .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ")
     .replace(/\b[A-Z]{1,4}_?\d+\b/g, " ")
     .replace(/\b(1|2|3|4|5)\s*(to|-|–)\s*5\b/g, " ");
-  return [...clean.matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => m[0]!);
+  // Digits joined by thousands separators are one number: "1,450.45" -> "1450.45".
+  return [...clean.matchAll(/-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?/g)].map((m) => m[0]!.replace(/,/g, ""));
 }
 /** Every number in `text` must appear among `allowed` (exact, or equal after rounding to 1 decimal). */
 export function unsupportedNumbers(text: string, allowed: (string | number)[]): string[] {

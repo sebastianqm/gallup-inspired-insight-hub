@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ASSUMPTIONS, mapAssumptions, plansInWindow, type WindowBlockRow, type WindowPlanRow } from "./financial.rules";
+import { assumptionsRefinement, DEFAULT_ASSUMPTIONS, mapAssumptions, plansInWindow, type WindowBlockRow, type WindowPlanRow } from "./financial.rules";
 
 const snakeRow = {
   ad_coef: 0.34, ne_coef: 0, engaged_cutoff: 4.25, ad_cutoff: 2.75,
@@ -8,6 +8,17 @@ const snakeRow = {
   working_days: 260, percentile_gap: 75, gm_bottom: 3.5, gm_top: 4.3,
   include_turnover_absence: true,
 };
+
+describe("assumptionsRefinement", () => {
+  const base = { engaged_cutoff: 4.25, ad_cutoff: 2.75, gm_top: 4.3, gm_bottom: 3.5 };
+  it("accepts valid cutoffs", () => expect(assumptionsRefinement(base)).toBeNull());
+  it("rejects engaged cutoff below the Actively Disengaged cutoff", () =>
+    expect(assumptionsRefinement({ ...base, engaged_cutoff: 2.5 })).toBe("Engaged cutoff must be greater than the Actively Disengaged cutoff."));
+  it("rejects equal cutoffs", () =>
+    expect(assumptionsRefinement({ ...base, engaged_cutoff: 2.75 })).toBe("Engaged cutoff must be greater than the Actively Disengaged cutoff."));
+  it("keeps the top-quartile rule", () =>
+    expect(assumptionsRefinement({ ...base, gm_top: 3.5 })).toBe("Top quartile mean must be greater than bottom quartile mean."));
+});
 
 describe("mapAssumptions", () => {
   it("maps every snake_case field to its camelCase Assumptions key", () => {

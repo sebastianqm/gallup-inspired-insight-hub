@@ -4,8 +4,8 @@ vi.mock("./huddle.server", () => ({ db: {}, llm: vi.fn(), SYSTEM_RULES: "", anal
 import { orchestrator } from "./agents.server";
 
 const input = { message: "Which Q12 item is lowest?", role: "Manager", blockId: null, coachSessionOpen: false, lastMessages: [] };
-function reply(model = "returned-model") {
-  return new Response(`data: ${JSON.stringify({ type: "message_start", message: { model } })}\n\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: JSON.stringify({ route: "data", reason_code: "data_question", confidence: 0.9 }) } })}\n\ndata: {"type":"message_stop"}\n\n`);
+function reply(model = "returned-model", decision = { route: "data", reason_code: "data_question", confidence: 0.9 }) {
+  return new Response(`data: ${JSON.stringify({ type: "message_start", message: { model } })}\n\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: JSON.stringify(decision) } })}\n\ndata: {"type":"message_stop"}\n\n`);
 }
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe("Agent 1 provider selection", () => {
@@ -56,6 +56,12 @@ describe("Agent 1 provider selection", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect((await pending).provider).toBe("lovable_gateway");
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("routes a dollar question to the data agent with financial_question", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply("anthropic/claude-haiku-4-5", { route: "data", reason_code: "financial_question", confidence: 0.92 })));
+    const result = await orchestrator({ ...input, message: "How much did my team recover this cycle in dollars?" });
+    expect(result).toMatchObject({ route: "data", reason_code: "financial_question", provider: "lovable_gateway" });
   });
   it("records rule without calling a model for block edits", async () => {
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
