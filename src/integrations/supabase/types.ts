@@ -113,6 +113,338 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_agent_audit: {
+        Row: {
+          action: string
+          actor_id: string
+          agent_id: string | null
+          created_at: string
+          detail: Json
+          id: number
+        }
+        Insert: {
+          action: string
+          actor_id: string
+          agent_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: never
+        }
+        Update: {
+          action?: string
+          actor_id?: string
+          agent_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_audit_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agent_conversations: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          owner_id: string
+          team_id: string | null
+          title: string
+        }
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          owner_id: string
+          team_id?: string | null
+          title?: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          owner_id?: string
+          team_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_conversations_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_conversations_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
+      ai_agent_events: {
+        Row: {
+          agent_id: string
+          conversation_id: string | null
+          created_at: string
+          execution_id: string | null
+          id: number
+          idempotency_key: string
+          kind: string
+          owner_id: string
+          payload: Json
+          version_id: string | null
+        }
+        Insert: {
+          agent_id: string
+          conversation_id?: string | null
+          created_at?: string
+          execution_id?: string | null
+          id?: never
+          idempotency_key: string
+          kind: string
+          owner_id: string
+          payload?: Json
+          version_id?: string | null
+        }
+        Update: {
+          agent_id?: string
+          conversation_id?: string | null
+          created_at?: string
+          execution_id?: string | null
+          id?: never
+          idempotency_key?: string
+          kind?: string
+          owner_id?: string
+          payload?: Json
+          version_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_events_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_events_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agent_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_events_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agent_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agent_jobs: {
+        Row: {
+          agent_id: string | null
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          kind: string
+          manifest: Json
+          owner_id: string
+          status: string
+          storage_path: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          manifest?: Json
+          owner_id: string
+          status?: string
+          storage_path?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          manifest?: Json
+          owner_id?: string
+          status?: string
+          storage_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_jobs_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agent_memory: {
+        Row: {
+          agent_id: string
+          confidence: string
+          content: string
+          conversation_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          owner_id: string
+          source_event_id: number
+        }
+        Insert: {
+          agent_id: string
+          confidence?: string
+          content: string
+          conversation_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          owner_id: string
+          source_event_id: number
+        }
+        Update: {
+          agent_id?: string
+          confidence?: string
+          content?: string
+          conversation_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          owner_id?: string
+          source_event_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_memory_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_memory_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agent_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_memory_source_event_id_fkey"
+            columns: ["source_event_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agent_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agent_versions: {
+        Row: {
+          agent_id: string
+          author_id: string
+          checksum: string
+          content: Json
+          created_at: string
+          id: string
+          kind: string
+          notes: string
+          version: number
+        }
+        Insert: {
+          agent_id: string
+          author_id: string
+          checksum: string
+          content: Json
+          created_at?: string
+          id?: string
+          kind: string
+          notes?: string
+          version: number
+        }
+        Update: {
+          agent_id?: string
+          author_id?: string
+          checksum?: string
+          content?: Json
+          created_at?: string
+          id?: string
+          kind?: string
+          notes?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_versions_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agents: {
+        Row: {
+          builtin_key: string | null
+          created_at: string
+          created_by: string
+          description: string
+          environment: string
+          id: string
+          identifier: string
+          name: string
+          responsibilities: string
+          retention_days: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          builtin_key?: string | null
+          created_at?: string
+          created_by: string
+          description?: string
+          environment?: string
+          id?: string
+          identifier: string
+          name: string
+          responsibilities?: string
+          retention_days?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          builtin_key?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          environment?: string
+          id?: string
+          identifier?: string
+          name?: string
+          responsibilities?: string
+          retention_days?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       block_costs: {
         Row: {
           block_id: string
@@ -1646,6 +1978,41 @@ export type Database = {
           p_team: string
         }
         Returns: undefined
+      }
+      ai_agent_admin_change: {
+        Args: {
+          p_action: string
+          p_actor: string
+          p_agent: string
+          p_data: Json
+        }
+        Returns: Json
+      }
+      ai_agent_import_package: {
+        Args: {
+          p_actor: string
+          p_identifier: string
+          p_package: Json
+          p_restore: string
+        }
+        Returns: string
+      }
+      ai_agent_rebuild_memory_index: {
+        Args: { p_actor: string }
+        Returns: boolean
+      }
+      ai_agent_record_turn: {
+        Args: {
+          p_actor: string
+          p_agent: string
+          p_config: string
+          p_conversation: string
+          p_execution: string
+          p_input: string
+          p_key: string
+          p_prompt: string
+        }
+        Returns: Json
       }
       apply_block_review_decision: {
         Args: {

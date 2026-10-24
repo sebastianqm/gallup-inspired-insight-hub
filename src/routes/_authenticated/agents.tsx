@@ -1,0 +1,4 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { agentsQ } from '@/lib/agent-management.queries';
+import { AgentConsole } from '@/components/hu/agent-management/AgentConsole';
+export const Route=createFileRoute('/_authenticated/agents')({loader:({context})=>context.queryClient.ensureQueryData(agentsQ),head:()=>({meta:[{title:'AI Agents Management — HuddleUp'},{name:'description',content:'Developer console for HuddleUp agents, versioned prompts, provider settings, scoped history, memory and portable packages.'},{property:'og:title',content:'AI Agents Management — HuddleUp'},{property:'og:description',content:'Manage HuddleUp agents with application-owned history, prompts and memory.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:AgentConsole});

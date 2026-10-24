@@ -8,6 +8,7 @@ export const MODULES = [
   { id: "audit", label: "Trace detail", path: "/audit", devOnly: false },
   { id: "admin", label: "User management", path: "/admin", devOnly: true },
   { id: "journey", label: "User journeys", path: "/journey", devOnly: true },
+  { id: "agents", label: "AI Agents Management", path: "/agents", devOnly: true },
   { id: "library", label: "Block library", path: "/library", devOnly: false },
   { id: "financial", label: "Financial impact", path: "/financial", devOnly: false },
   { id: "myplan", label: "My team plan", path: "/my-plan", devOnly: false },
@@ -24,7 +25,7 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
     if (!mod) return false;
     // Employees only see their team plan; nobody else uses that view.
     if (role === "employee" || id === "myplan") return role === "employee" && id === "myplan";
-    if (mod.devOnly) return role === "developer";
+    if (mod.devOnly) return role === "developer" && (id === "agents" ? overrides[resource] ?? true : true);
     // The block library is managed only by HR and developers; overrides cannot open it to managers.
     if (id === "library") return role === "hr" || role === "developer";
     if (id === "financial") return (role === "hr" || role === "developer") && (overrides[resource] ?? true);
