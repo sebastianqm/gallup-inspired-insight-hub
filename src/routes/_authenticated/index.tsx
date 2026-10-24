@@ -1,3 +1,4 @@
+import { MemberCount } from "@/components/hu/TeamProgress";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -245,6 +246,7 @@ function ManagerHome() {
                   <span className="text-sm font-bold">Plan #{planNumber(plans.data, pl.plan_id)} · {pl.focus_item} · {label(pl.focus_item ?? undefined)}</span>
                   <Pill tone={statusTone[pl.status as keyof typeof statusTone]}>{pl.status.replace("_", " ")}</Pill>
                 </div>
+                <div className="mt-2"><MemberCount planId={pl.plan_id} /></div>
                 <ol className="mt-2 space-y-1.5">
                   {[...pl.plan_blocks].filter((pb) => pb.decision !== "removed").sort((x, y) => x.position - y.position).map((pb) => {
                     const id = pb.replaced_by_block_id ?? pb.block_id;
