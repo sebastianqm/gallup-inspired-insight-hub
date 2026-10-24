@@ -8,6 +8,7 @@ import { blocksQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { TeamProgress } from "@/components/hu/TeamProgress";
+import { FinancialImpactPanel } from "@/components/hu/FinancialImpactPanel";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/followup")({
@@ -92,6 +93,7 @@ function FollowUp() {
           })}
         </div>
       )}
+      {role === "Manager" && <FinancialImpactPanel />}
       <Panel className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label>Block associations</Label>

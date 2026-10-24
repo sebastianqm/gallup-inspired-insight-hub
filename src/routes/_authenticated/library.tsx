@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
+import { Boxes, Check, CirclePlay, CirclePause, DollarSign, FileUp, History, Pencil, Plus, Trash2, TrendingUp, X } from "lucide-react";
+import { FinancialAdmin } from "@/components/hu/FinancialAdmin";
+import { getFinancialImpactAdmin } from "@/lib/financial.functions";
+import { money } from "@/components/hu/kit";
 import { toast } from "sonner";
 import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, setActiveBlockLimit, manageBlockMaturity, type BlockInput } from "@/lib/blocks.functions";
 import { availableBlock, maturityLabel, rankPortfolio, DEFAULT_TRIAL_DAYS } from "@/lib/maturity.rules";
@@ -162,7 +165,7 @@ function Library() {
         ))}
       </div>
       <div className="mb-6 flex flex-wrap gap-2 border-b pb-4">
-        {[{ id: "blocks", label: "Blocks", icon: Boxes }, {id:"selection",label:"Active selection",icon:Check}, {id:"trials",label:"Trials & decisions",icon:CirclePlay}, { id: "pending", label: "Pending", icon: History }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
+        {[{ id: "blocks", label: "Blocks", icon: Boxes }, {id:"selection",label:"Active selection",icon:Check}, {id:"trials",label:"Trials & decisions",icon:CirclePlay}, { id: "pending", label: "Pending", icon: History }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "financial", label: "Financial impact", icon: DollarSign }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
           <Button key={t.id} variant={tab === t.id ? "default" : "ghost"} onClick={() => setTab(t.id)}><t.icon />{t.label}</Button>
         ))}
       </div>
@@ -267,6 +270,8 @@ function Library() {
           </div>
         </>
       )}
+
+      {data && tab === "financial" && <FinancialAdmin blocks={data.blocks.map(b => ({ block_id: b.block_id, name: b.name }))} />}
 
       {data && tab === "history" && (
         <div className="space-y-3">
