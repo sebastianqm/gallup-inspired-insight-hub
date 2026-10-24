@@ -15,9 +15,9 @@
 
 ## Block library management (Dev + HR)
 - [x] Migration: hr role, blocks origin/audit columns, block_history table
-- [ ] Access rules: hr role, module:library, server guards
-- [ ] Server functions: list + performance stats, create/edit, approve/suspend/activate, delete, CSV bulk import, manager proposal — all with history
-- [ ] New /library module UI (blocks, performance by manager/team/role, history, CSV import)
-- [ ] Manager "propose block" in action plan builder (draft, pending HR/Dev approval)
-- [ ] Admin user management supports hr role
-- [ ] Tests + end-to-end verification
+- [x] Access rules: hr role, module:library, server guards
+- [x] Server functions: list + performance stats, create/edit, approve/suspend/activate, delete, CSV bulk import, manager proposal — all with history
+- [x] New /library module UI (blocks, performance by manager/team/role, history, CSV import)
+- [x] Manager "propose block" in action plan builder (draft, pending HR/Dev approval)
+- [x] Admin user management supports hr role
+- [x] Tests + end-to-end verification (manager denied + proposal; HR full lifecycle incl. CSV, delete guard; 45 vitest)

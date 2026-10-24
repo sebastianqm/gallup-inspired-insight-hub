@@ -20,3 +20,4 @@
 - User administration and live journeys use separate authenticated server-function modules, append-only durable audit snapshots and developer-only realtime tables; telemetry stores navigation/agent metadata, not chat content. Usage comes from provider token responses, and catalog-priced costs are labeled estimates (unknown costs stay null).
 - Browser chat session identifiers are namespaced by authenticated user at server entry points to prevent cross-account history reuse.
 - Manager-edited plan sequences are checked by `checkManagerSequence` in engine.ts on both client (live) and server (on save).
+- Block library governance lives in `src/lib/blocks.functions.ts`/`blocks.server.ts`: mutations require the hr or developer role (managers only propose drafts from the builder), every mutation appends to `public.block_history`, and blocks used in plans/events are suspended instead of deleted.
