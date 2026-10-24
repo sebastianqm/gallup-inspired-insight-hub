@@ -146,7 +146,7 @@ export async function orchestrator(input: {
   blockId: string | null;
   coachSessionOpen: boolean;
   lastMessages: { role: string; content: string }[];
-  usageContext?: UsageContext;
+  usageContext?: UsageContext | undefined;
 }): Promise<RouteDecision & { latency_ms: number; model: string; provider: RouterProvider }> {
   const t0 = Date.now();
   const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
@@ -364,7 +364,7 @@ export type EvidenceOut = {
 
 const NEW_ACTION = /\b(make|create|invent|design|build)\b.{0,30}\b(block|action|activity)\b/i;
 
-export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext }): Promise<EvidenceOut> {
+export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined }): Promise<EvidenceOut> {
   const llm = meteredLlm(opts.usageContext, "evidence");
   const empty = (status: EvidenceOut["status"], answer: string): EvidenceOut => ({ status, mode: "question", items: [], note: answer, answer, packetSources: [], missing: [], scores: [], validators: [], retried: false, model: "rule" });
   if (NEW_ACTION.test(message)) return empty("refused", "Only approved blocks can be used. To swap a block, use Replace in the Action Plan Builder.");
@@ -544,7 +544,7 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
   return !!data?.length;
 }
 
-export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null; usageContext?: UsageContext }): Promise<CoachOut> {
+export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
   const llm = meteredLlm(opts.usageContext, "coach");
   const { data: b } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes").eq("block_id", opts.blockId).single();
   if (!b) throw new Error("Block not found");
