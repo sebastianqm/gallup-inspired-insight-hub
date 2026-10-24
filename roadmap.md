@@ -1,5 +1,10 @@
 # Roadmap
 
+## Learned block review
+- [ ] Persist explicit HR/Dev approval/rejection feedback and reuse only equivalent, unambiguous decisions
+- [ ] Show rejection and learned outcomes, preserve capacity and permanent audit
+- [ ] Run rule tests and verify authenticated review flow
+
 ## Contextual hover help
 - [x] Add accessible help to navigation, icon controls, plan actions/statuses, library metrics and agent usage
 - [x] Verify navigation hover, contextual help via cursor/keyboard/touch in a signed-in manager session; no browser errors and build OK
