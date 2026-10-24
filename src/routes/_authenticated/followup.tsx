@@ -76,9 +76,9 @@ function FollowUp() {
                         <span className="font-mono text-xs font-semibold text-primary">{id}</span>
                         <span className="flex-1 text-sm">{name(id)}</span>
                         {done ? <Pill tone="ok">completed</Pill> : notDone ? <Pill tone="bad">not completed</Pill> : p.status === "removed" ? <Pill tone="bad">plan removed</Pill> : (
-                          role === "Manager" && <Button size="sm" variant="outline" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "completed" })}><CheckCircle2 /> Mark block completed</Button>
+                          role === "Manager" && ["accepted", "in_progress"].includes(p.status) && <Button size="sm" variant="outline" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "completed" })}><CheckCircle2 /> Mark block completed</Button>
                         )}
-                        {id.startsWith("FUP") && (sent ? <Pill>pulse sent</Pill> : role === "Manager" && (
+                        {id.startsWith("FUP") && (sent ? <Pill>pulse sent</Pill> : role === "Manager" && ["accepted", "in_progress"].includes(p.status) && (
                           <Button size="sm" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "followup_sent" })}><Send /> Send follow-up pulse</Button>
                         ))}
                       </div>

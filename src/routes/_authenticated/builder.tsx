@@ -19,15 +19,17 @@ import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, ArrowDown, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, GripVertical, Plus, RotateCcw, Save, Sparkles, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
-import { getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
+import { deletePlan, getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
 import { proposeBlock } from "@/lib/blocks.functions";
-import { blocksQ, edgesQ, plansQ } from "@/lib/queries";
+import { blocksQ, edgesQ, itemsQ, plansQ } from "@/lib/queries";
 import { MAX_PLAN_BLOCKS, checkManagerSequence, isEdge } from "@/lib/engine";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
+import { ProposalReview } from "@/components/hu/ProposalReview";
+import { canEditPlan, canDeletePlan, planStage } from "@/lib/lifecycle.rules";
 import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
@@ -64,8 +66,13 @@ function Builder() {
   const { data: edges = [] } = useQuery(edgesQ);
   const { plan: planParam } = Route.useSearch();
   const navTo = useNavigate();
-  const openPlans = (plans.data ?? []).filter((p) => p.status !== "removed");
-  const plan = openPlans.find((p) => p.plan_id === planParam) ?? openPlans[0];
+  const [planTab, setPlanTab] = useState("unfinished");
+  const { data: items = [] } = useQuery(itemsQ);
+  const allPlans = plans.data ?? [];
+  const openPlans = allPlans.filter(p => planTab === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === planTab);
+  const plan = allPlans.find(p => p.plan_id === planParam) ?? openPlans[0];
+  const editable = !!plan && canEditPlan(plan);
+  const removePlan = useMutation({ mutationFn: () => { if (!plan) throw new Error("Select a plan"); return deletePlan({ data: { planId: plan.plan_id } }); }, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["plans", teamId] }); toast.success("Plan deleted · history retained"); }, onError: e => toast.error(e.message) });
   const focus = plan?.focus_item ?? undefined;
   const eligible = useQuery({ queryKey: ["eligible", teamId, focus ?? ""], queryFn: () => getEligible({ data: { teamId, ...(focus ? { focusItem: focus } : {}) } }) });
 
@@ -89,18 +96,16 @@ function Builder() {
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [propose, setPropose] = useState<{ name: string; objective: string; instructions: string; duration: string } | null>(null);
+  const [propose, setPropose] = useState<{ name: string; objective: string; instructions: string; duration: string; area: string } | null>(null);
   const proposeMut = useMutation({
-    mutationFn: () =>
-      proposeBlock({
-        data: {
-          name: propose!.name, q12_item: focus ?? "any", actor: "Manager",
-          objective: propose!.objective || null, instructions: propose!.instructions || null,
-          duration_minutes: propose!.duration ? Number(propose!.duration) : null,
-          cadence: null, measurement: null, risk_notes: null, engagement_need: null,
-        },
-      }),
-    onSuccess: (r) => { setPropose(null); toast.success(`Proposed as ${r.block_id}. HR will review it before your team can use it.`); },
+    mutationFn: () => {
+      if (!propose) throw new Error("Enter a proposal");
+      return proposeBlock({ data: {
+        name: propose.name, q12_item: propose.area, actor: "Manager", objective: propose.objective, instructions: propose.instructions,
+        duration_minutes: propose.duration ? Number(propose.duration) : null, cadence: null, measurement: null, risk_notes: null, engagement_need: null,
+      } });
+    },
+    onSuccess: r => { setPropose(null); void qc.invalidateQueries({ queryKey: ["blocks"] }); void qc.invalidateQueries({ queryKey: ["edges"] }); void qc.invalidateQueries({ queryKey: ["eligible"] }); toast.success(r.decision === "auto_approved" ? "Unique block automatically approved" : "Proposal pending HR / Dev review"); },
     onError: (e) => toast.error(e.message),
   });
   useEffect(() => {
@@ -109,6 +114,7 @@ function Builder() {
   }, [saved]);
 
   const update = (next: Step[]) => {
+    if (!editable) return;
     setSteps(next);
     setDirty(true);
   };
@@ -151,7 +157,7 @@ function Builder() {
 
   const save = useMutation({
     mutationFn: (accept: boolean) =>
-      savePlan({ data: { planId: plan!.plan_id, accept, steps: steps.map((s) => ({ block_id: s.block_id, due_date: s.due_date || null, owner: s.owner || null, note: s.note || null })) } }),
+      { if (!plan || !editable) throw new Error("Only drafts and new plans can be edited."); return savePlan({ data: { planId: plan.plan_id, accept, steps: steps.map((s) => ({ block_id: s.block_id, due_date: s.due_date || null, owner: s.owner || null, note: s.note || null })) } }); },
     onSuccess: (_r, accept) => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
       toast.success(accept ? "Action plan accepted. Your team can start." : "Draft saved.");
@@ -179,15 +185,19 @@ function Builder() {
           plan && (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
-              <Button variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!dirty}><RotateCcw /> Undo changes</Button>
-              <Button variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>
-              <Button size="sm" onClick={() => save.mutate(true)} disabled={!hardOk || save.isPending}><Check /> Accept plan</Button>
+              <Button variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
+              <Button variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
+              {canDeletePlan(plan) && <Button variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
+              <Button size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
             </div>
           )
         }
       />
 
-      {openPlans.length > 1 && (
+      <div className="mb-4 flex flex-wrap gap-2 border-b pb-3" role="tablist" aria-label="Plan status">
+        {[ ["unfinished", "Not completed"], ["draft", "Drafts"], ["new", "New"], ["accepted", "Accepted"], ["in_progress", "In progress"], ["completed", "Completed"], ["removed", "Deleted"] ].map(([id, label]) => <Button key={id} role="tab" aria-selected={planTab === id} variant={planTab === id ? "default" : "ghost"} size="sm" onClick={() => { setPlanTab(id ?? "unfinished"); void navTo({ to: "/builder", search: {} }); }}>{label}</Button>)}
+      </div>
+      {openPlans.length > 0 && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-muted-foreground">Your plans:</span>
           {openPlans.map((p) => (
@@ -196,14 +206,14 @@ function Builder() {
               onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
               className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition", p.plan_id === plan?.plan_id ? "border-transparent bg-primary text-primary-foreground" : "bg-card hover:bg-mint")}
             >
-              #{planNumber(plans.data, p.plan_id)} · {p.focus_item} · {p.status.replace("_", " ")}
-            </button>
+              #{planNumber(plans.data, p.plan_id)} · {p.focus_item} · {planStage(p).replace("_", " ")}
+            </Button>
           ))}
         </div>
       )}
       {plans.isLoading ? (
         <div className="h-40 animate-pulse rounded-xl bg-muted" />
-      ) : !plan ? (
+      ) : !plan ? planTab !== "unfinished" && planTab !== "new" ? <Empty>No plans in this group.</Empty> : (
         <Panel tint className="text-center">
           <Sparkles className="mx-auto size-8 text-primary" />
           <h2 className="mt-2 text-lg font-bold">Start your action plan</h2>
@@ -218,33 +228,36 @@ function Builder() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved blocks for your team</div>
               {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
               {library.map((b) => (
-                <LibraryCard key={b.block_id} b={b} used={seq.includes(b.block_id)} suggested={!!last && isEdge(edges, last, b.block_id) && !seq.includes(b.block_id)} onAdd={() => addBlock(b.block_id)} />
+                <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={!!last && isEdge(edges, last, b.block_id) && !seq.includes(b.block_id)} onAdd={() => addBlock(b.block_id)} />
               ))}
               {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
               <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
               {propose ? (
                 <form className="space-y-2 rounded-xl border bg-card p-3" onSubmit={(e) => { e.preventDefault(); proposeMut.mutate(); }}>
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propose a new block</div>
+                  <label className="text-xs font-semibold">Q12 area<select required aria-label="Proposal area" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" value={propose.area} onChange={e => setPropose({ ...propose, area: e.target.value })}><option value="">Select an area</option>{items.map(i => <option key={i.item_id} value={i.item_id}>{i.item_id} · {i.short_label}</option>)}</select></label>
                   <Input required aria-label="Block name" placeholder="Name, e.g. Peer recognition circle" value={propose.name} onChange={(e) => setPropose({ ...propose, name: e.target.value })} />
-                  <Textarea aria-label="Why it helps" rows={2} placeholder="Why would this help your team?" value={propose.objective} onChange={(e) => setPropose({ ...propose, objective: e.target.value })} />
-                  <Textarea aria-label="How it works" rows={2} placeholder="How would you run it?" value={propose.instructions} onChange={(e) => setPropose({ ...propose, instructions: e.target.value })} />
+                  <Textarea required aria-label="Why it helps" rows={2} placeholder="Why would this help your team?" value={propose.objective} onChange={(e) => setPropose({ ...propose, objective: e.target.value })} />
+                  <Textarea required minLength={10} aria-label="How it works" rows={2} placeholder="How would you run it?" value={propose.instructions} onChange={(e) => setPropose({ ...propose, instructions: e.target.value })} />
                   <Input aria-label="Duration in minutes" type="number" min={5} max={240} placeholder="Minutes" value={propose.duration} onChange={(e) => setPropose({ ...propose, duration: e.target.value })} />
                   <div className="flex gap-2">
-                    <Button size="sm" type="submit" disabled={proposeMut.isPending}>{proposeMut.isPending ? "Sending…" : "Send to HR"}</Button>
+                    <Button size="sm" type="submit" disabled={proposeMut.isPending}>{proposeMut.isPending ? "AI reviewing similarity…" : "Submit for review"}</Button>
                     <Button size="sm" variant="ghost" type="button" onClick={() => setPropose(null)}>Cancel</Button>
                   </div>
-                  <p className="text-xs text-muted-foreground">It arrives as a draft. HR or a developer reviews and approves it before it can join any plan.</p>
+                  <p className="text-xs text-muted-foreground">Unique proposals are automatically approved within the active-block limit. Similar proposals wait for HR / Dev.</p>
                 </form>
               ) : (
-                <Button variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "" })}><Plus /> Propose a new block</Button>
+                <Button variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
               )}
+              {proposeMut.isPending && <p role="status" className="animate-pulse text-sm text-primary">AI is checking active and historical blocks…</p>}
+              {proposeMut.data && <ProposalReview review={proposeMut.data} />}
             </aside>
 
             {/* Plan canvas */}
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id)}</span>
-                <Pill tone="navy">{plan.status.replace("_", " ")}</Pill>
+                <Pill tone="navy">{planStage(plan).replace("_", " ")}</Pill>
                 {dirty && <Pill tone="warn">unsaved changes</Pill>}
                 <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{MAX_PLAN_BLOCKS} blocks</span>
               </div>
@@ -258,6 +271,7 @@ function Builder() {
                     return (
                       <Fragment key={s.uid}>
                         <StepCard
+                          readOnly={!editable}
                           step={s}
                           index={i}
                           b={b}
@@ -351,6 +365,7 @@ function LibraryCard({ b, used, suggested, onAdd }: { b: BlockRow; used: boolean
 }
 
 function StepCard(props: {
+  readOnly: boolean;
   step: Step;
   index: number;
   b: BlockRow | undefined;
@@ -362,14 +377,14 @@ function StepCard(props: {
   onUp?: (() => void) | undefined;
   onDown?: (() => void) | undefined;
 }) {
-  const { step, index, b, eligible, open, onToggle, onChange, onRemove, onUp, onDown } = props;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.uid });
+  const { readOnly, step, index, b, eligible, open, onToggle, onChange, onRemove, onUp, onDown } = props;
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.uid, disabled: readOnly });
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("rounded-xl border bg-card shadow-[var(--shadow-card)]", isDragging && "z-10 opacity-60", !eligible && "border-destructive")}>
       <div className="flex items-center gap-3 p-4">
-        <button {...attributes} {...listeners} className="cursor-grab touch-none text-muted-foreground hover:text-primary active:cursor-grabbing" aria-label="Drag to reorder">
+        <Button variant="ghost" size="icon" disabled={readOnly} {...attributes} {...listeners} className="cursor-grab touch-none text-muted-foreground hover:text-primary active:cursor-grabbing" aria-label="Drag to reorder">
           <GripVertical />
-        </button>
+        </Button>
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{index + 1}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -384,25 +399,25 @@ function StepCard(props: {
           </div>
         </div>
         <div className="flex shrink-0 items-center">
-          <Button size="icon" variant="ghost" className="size-8" onClick={onUp} disabled={!onUp} aria-label="Move up"><ChevronUp /></Button>
-          <Button size="icon" variant="ghost" className="size-8" onClick={onDown} disabled={!onDown} aria-label="Move down"><ChevronDown /></Button>
-          <Button size="sm" variant="ghost" onClick={onToggle}>{open ? "Done" : "Adjust"}</Button>
-          <Button size="icon" variant="ghost" className="size-8 text-destructive" onClick={onRemove} aria-label="Remove step"><Trash2 /></Button>
+          <Button size="icon" variant="ghost" className="size-8" onClick={onUp} disabled={readOnly || !onUp} aria-label="Move up"><ChevronUp /></Button>
+          <Button size="icon" variant="ghost" className="size-8" onClick={onDown} disabled={readOnly || !onDown} aria-label="Move down"><ChevronDown /></Button>
+          <Button size="sm" variant="ghost" onClick={onToggle}>{open ? "Close" : readOnly ? "Details" : "Adjust"}</Button>
+          <Button size="icon" variant="ghost" className="size-8 text-destructive" disabled={readOnly} onClick={onRemove} aria-label="Remove step"><Trash2 /></Button>
         </div>
       </div>
       {open && (
         <div className="grid gap-3 border-t p-4 sm:grid-cols-2">
           <label className="text-xs font-semibold text-muted-foreground">
             Due date
-            <Input type="date" className="mt-1" value={step.due_date} onChange={(e) => onChange({ due_date: e.target.value })} />
+            <Input disabled={readOnly} type="date" className="mt-1" value={step.due_date} onChange={(e) => onChange({ due_date: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-muted-foreground">
             Owner
-            <Input className="mt-1" placeholder={b?.actor ?? "Who leads this step"} value={step.owner} maxLength={80} onChange={(e) => onChange({ owner: e.target.value })} />
+            <Input disabled={readOnly} className="mt-1" placeholder={b?.actor ?? "Who leads this step"} value={step.owner} maxLength={80} onChange={(e) => onChange({ owner: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">
             Notes for this step
-            <Textarea className="mt-1" rows={2} maxLength={500} placeholder="e.g. Run it in the Monday stand-up" value={step.note} onChange={(e) => onChange({ note: e.target.value })} />
+            <Textarea disabled={readOnly} className="mt-1" rows={2} maxLength={500} placeholder="e.g. Run it in the Monday stand-up" value={step.note} onChange={(e) => onChange({ note: e.target.value })} />
           </label>
           {b?.measurement && <div className="text-xs text-muted-foreground sm:col-span-2">How it's measured: {b.measurement}</div>}
         </div>
