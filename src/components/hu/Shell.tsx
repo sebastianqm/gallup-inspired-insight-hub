@@ -24,6 +24,10 @@ const DEV_NAV = [
   { to: "/audit", label: "Trace detail", icon: Search },
   { to: "/admin", label: "User management", icon: Users },
   { to: "/journey", label: "User journeys", icon: RouteIcon },
+  { to: "/library", label: "Block library", icon: Boxes },
+] as const;
+const HR_NAV = [
+  { to: "/library", label: "Block library", icon: Boxes },
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {

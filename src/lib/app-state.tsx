@@ -5,7 +5,7 @@ import { getMyAccess } from "./admin.functions";
 import { hasAccess, type AccessMap } from "./access.rules";
 
 /** Only the Manager role exists for now. It is a real role stored on the server (user_roles). */
-export type Role = "Manager" | "Developer" | "HR Leader" | "Auditor";
+export type Role = "Manager" | "Developer" | "HR";
 type State = {
   teamId: string;
   role: Role;
