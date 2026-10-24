@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { canEditPlan, canDeletePlan, hasRunningArea } from "./lifecycle.rules";
 
 const role = z.enum(["Manager", "Developer", "HR"]).optional();
 const srv = () => import("./huddle.server");
@@ -24,6 +25,26 @@ async function assertPlanOwner(ctx: AuthCtx, planId: string) {
   return team;
 }
 
+async function assertEditable(planId: string) {
+  const s = await srv();
+  const { data: p } = await s.db.from("plans").select("status").eq("plan_id", planId).single();
+  if (!p || !canEditPlan(p)) throw new Error("Only drafts and new plans can be edited.");
+}
+export const deletePlan = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ planId: z.string() }))
+  .handler(async ({ context, data }) => {
+    await (await import("./access.server")).requireAccess(context, "module:builder");
+    const team = await assertPlanOwner(context, data.planId);
+    const s = await srv();
+    const { data: p } = await s.db.from("plans").select("*").eq("plan_id", data.planId).single();
+    if (!p || !canDeletePlan(p)) throw new Error("Only drafts, accepted and in-progress plans can be deleted.");
+    const { error } = await s.db.from("plans").update({ status: "removed" }).eq("plan_id", data.planId).eq("status", p.status);
+    if (error) throw new Error(error.message);
+    await s.db.from("events").insert({ plan_id: data.planId, event_type: "removed", actor_role: "Manager" });
+    await s.db.from("traces").insert({ plan_id: data.planId, request_type: "manager_delete", inputs: { team_id: team, user_id: context.userId, previous_status: p.status }, module_calls: [], validator_results: [], model_version: "deterministic" });
+    return { ok: true };
+  });
+
 /** Manager edits the whole sequence (reorder, add, remove) plus per-step schedule. */
 export const savePlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -39,6 +60,7 @@ export const savePlan = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await (await import("./access.server")).requireAccess(context, "module:builder");
     const team = await assertPlanOwner(context, data.planId);
+    await assertEditable(data.planId);
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
     const { data: pl } = await s.db.from("plans").select("focus_item").eq("plan_id", data.planId).single();
@@ -66,9 +88,8 @@ export const savePlan = createServerFn({ method: "POST" })
         ...scoreOf(st.block_id),
       })),
     );
-    const { data: cur } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
-    const keep = cur && ["in_progress", "completed"].includes(cur.status);
-    await s.db.from("plans").update({ block_sequence: seq.join(" > "), ...(keep ? {} : { status: data.accept ? "accepted" : "proposed" }), created_by: context.userId, decided_by: "Manager" }).eq("plan_id", data.planId);
+    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager" }).eq("plan_id", data.planId);
+    if (saveError) throw new Error(saveError.message);
     if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
     await s.db.from("traces").insert({
       plan_id: data.planId,
@@ -122,6 +143,8 @@ export const recommendPlan = createServerFn({ method: "POST" })
     let planId: string | null = null;
     if (ok && !data.dryRun && !r.analysis.refused) {
       const a = r.analysis;
+      const { data: existing } = await s.db.from("plans").select("status,focus_item").eq("team_id", team);
+      if (hasRunningArea(existing ?? [], a.focusItem)) throw new Error("This area already has a plan in progress. Open that plan instead.");
       const { data: sig } = await s.db
         .from("signals")
         .insert({
@@ -137,12 +160,12 @@ export const recommendPlan = createServerFn({ method: "POST" })
         })
         .select("signal_id")
         .single();
-      const { data: plan } = await s.db
+      const { data: plan, error: planError } = await s.db
         .from("plans")
         .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > ") })
         .select("plan_id")
         .single();
-      if (!plan) throw new Error("Could not create a plan.");
+      if (!plan) throw new Error(planError?.message ?? "Could not create a plan.");
       planId = plan.plan_id;
       await s.db.from("plan_blocks").insert(
         r.seq.map((id, i) => {
@@ -174,6 +197,7 @@ export const getReplaceOptions = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await (await import("./access.server")).requireAccess(context, "module:builder");
     await assertPlanOwner(context, data.planId);
+    await assertEditable(data.planId);
     return (await srv()).replaceOptionsFor(data.planId, data.position);
   });
 
@@ -191,6 +215,7 @@ export const decideBlock = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await (await import("./access.server")).requireAccess(context, "module:builder");
     await assertPlanOwner(context, data.planId);
+    await assertEditable(data.planId);
     const s = await srv();
     const { data: pb } = await s.db.from("plan_blocks").select("*").eq("plan_id", data.planId).eq("position", data.position).single();
     if (!pb) throw new Error("Plan block not found");
@@ -214,8 +239,17 @@ export const logEvent = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
-    await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
-    if (data.type === "completed") await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId).neq("status", "completed");
+    const { data: plan } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
+    if (!plan || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
+    const { data: blocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", data.planId);
+    const live = (blocks ?? []).filter(b => b.decision !== "removed").map(b => b.replaced_by_block_id ?? b.block_id);
+    if (!live.includes(data.blockId)) throw new Error("This block is not in that plan.");
+    const { error: startedError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId);
+    if (startedError) throw new Error(startedError.message);
+    const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
+    if (eventError) throw new Error(eventError.message);
+    const { data: completed } = await s.db.from("events").select("block_id").eq("plan_id", data.planId).eq("event_type", "completed");
+    if (live.length && live.every(id => completed?.some(e => e.block_id === id))) await s.db.from("plans").update({ status: "completed" }).eq("plan_id", data.planId);
     return { ok: true };
   });
 
@@ -305,13 +339,19 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
     const team = await managerTeam(context);
     await (await import("./access.server")).requireAccess(context, "module:coach");
     const s = await srv();
-    const { data: plan } = await s.db.from("plans").select("plan_id, plan_blocks(position, block_id, replaced_by_block_id)").eq("team_id", team).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: candidates } = await s.db.from("plans").select("plan_id, plan_blocks(position, block_id, replaced_by_block_id)").eq("team_id", team).in("status", ["accepted", "in_progress"]).order("created_at", { ascending: false });
+    const plan = candidates?.find(p => p.plan_blocks.some(b => (b.replaced_by_block_id ?? b.block_id) === data.blockId));
     if (!plan) throw new Error("Your team has no plan yet.");
     const pb = plan.plan_blocks.find((p) => (p.replaced_by_block_id ?? p.block_id) === data.blockId);
     if (!pb) throw new Error("That block is not in your current plan.");
+    const { error: progressError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", plan.plan_id);
+    if (progressError) throw new Error(progressError.message);
     await s.db.from("plan_blocks").update({ note: data.note }).eq("plan_id", plan.plan_id).eq("position", pb.position);
     await s.db.from("events").insert({ plan_id: plan.plan_id, block_id: data.blockId, event_type: "completed", actor_role: "manager" });
-    await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", plan.plan_id).neq("status", "completed");
+    const { data: allBlocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", plan.plan_id);
+    const { data: done } = await s.db.from("events").select("block_id").eq("plan_id", plan.plan_id).eq("event_type", "completed");
+    const live = (allBlocks ?? []).filter(b => b.decision !== "removed");
+    if (live.length && live.every(b => done?.some(e => e.block_id === (b.replaced_by_block_id ?? b.block_id)))) await s.db.from("plans").update({ status: "completed" }).eq("plan_id", plan.plan_id);
     return { ok: true };
   });
 

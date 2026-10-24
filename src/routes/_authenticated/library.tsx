@@ -3,13 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Boxes, Check, CirclePlay, CirclePause, FileUp, History, Pencil, Plus, Trash2, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
-import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, type BlockInput } from "@/lib/blocks.functions";
+import { deleteLibraryBlock, getLibraryOverview, importLibraryBlocks, saveLibraryBlock, setLibraryBlockStatus, setActiveBlockLimit, type BlockInput } from "@/lib/blocks.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { cn } from "@/lib/utils";
+import { ProposalReview } from "@/components/hu/ProposalReview";
+import type { proposeBlock } from "@/lib/blocks.functions";
 
 export const Route = createFileRoute("/_authenticated/library")({
   head: () => ({
@@ -62,6 +64,8 @@ function parseCsv(text: string): BlockInput[] {
 function Library() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["library"], queryFn: () => getLibraryOverview() });
+  const [limit, setLimit] = useState(20);
+  const limitSave = useMutation({ mutationFn: () => setActiveBlockLimit({ data: { limit } }), onSuccess: () => { void refresh(); toast.success("Active-block limit updated"); }, onError: e => toast.error(e.message) });
   const [tab, setTab] = useState("blocks");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<{ block: BlockInput; isNew: boolean } | null>(null);
@@ -80,7 +84,7 @@ function Library() {
     onError: (e) => toast.error(e.message),
   });
   const status = useMutation({
-    mutationFn: (d: { block_id: string; action: "approve" | "suspend" | "activate" }) => setLibraryBlockStatus({ data: d }),
+    mutationFn: (d: { block_id: string; action: "approve" | "suspend" | "activate"; reason?: "manual" | "poor_performance" }) => setLibraryBlockStatus({ data: d }),
     onSuccess: (_r, d) => { void refresh(); toast.success(d.action === "approve" ? "Block approved and linked to the Action Graph" : d.action === "suspend" ? "Block suspended" : "Block activated"); },
     onError: (e) => toast.error(e.message),
   });
@@ -128,6 +132,11 @@ function Library() {
         sub="Create, approve, suspend and delete action blocks. Every change is recorded with who, what and when. New blocks start as drafts and only reach managers once approved."
         right={<Button onClick={() => setDraft({ block: { ...emptyDraft }, isNew: true })}><Plus /> New block</Button>}
       />
+      <div className="mb-6 flex flex-wrap items-end gap-3">
+        <label className="text-sm font-semibold">Maximum active blocks<Input aria-label="Maximum active blocks" type="number" min={1} max={10000} value={limit} onChange={e => setLimit(Number(e.target.value))} className="mt-1 w-28" /></label>
+        <Button variant="outline" disabled={limitSave.isPending} onClick={() => limitSave.mutate()}>Save limit</Button>
+        <span className="text-sm text-muted-foreground">Current limit: {data?.maxActiveBlocks ?? 20} · Active: {counts.active}</span>
+      </div>
       <div className="mb-8 grid gap-4 sm:grid-cols-4">
         {[
           { label: "Blocks in library", value: counts.total },
@@ -142,14 +151,14 @@ function Library() {
         ))}
       </div>
       <div className="mb-6 flex flex-wrap gap-2 border-b pb-4">
-        {[{ id: "blocks", label: "Blocks", icon: Boxes }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
+        {[{ id: "blocks", label: "Blocks", icon: Boxes }, { id: "pending", label: "Pending", icon: History }, { id: "performance", label: "Performance", icon: TrendingUp }, { id: "history", label: "Change history", icon: History }, { id: "import", label: "Import CSV", icon: FileUp }].map(t => (
           <Button key={t.id} variant={tab === t.id ? "default" : "ghost"} onClick={() => setTab(t.id)}><t.icon />{t.label}</Button>
         ))}
       </div>
 
       {isLoading && <div className="h-40 animate-pulse rounded-xl bg-muted" />}
 
-      {data && tab === "blocks" && (
+      {data && (tab === "blocks" || tab === "pending") && (
         <>
           <Input aria-label="Search blocks" placeholder="Search blocks…" className="mb-5 max-w-sm" value={search} onChange={e => setSearch(e.target.value)} />
           <div className="overflow-x-auto">
@@ -158,11 +167,12 @@ function Library() {
                 <tr>{["Block", "Area", "Origin", "Status", "Duration", "Last change", ""].map((h, i) => <th key={i} className="px-3 py-3 font-semibold">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {blocks.map(b => (
+                {blocks.filter(b => tab !== "pending" || ["pending", "reviewing"].includes(b.review_state) || b.status === "draft").map(b => (
                   <tr key={b.block_id} className="border-b">
                     <td className="px-3 py-4">
                       <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
                       <div className="font-bold">{b.name}</div>
+                      {["pending", "reviewing"].includes(b.review_state) && <details className="mt-2 max-w-md text-xs"><summary className="cursor-pointer font-semibold text-warning">{b.review_state === "reviewing" ? "AI reviewing…" : "Pending · review details"}</summary><PendingReview block={b} /></details>}
                       {b.objective && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground">{b.objective}</div>}
                     </td>
                     <td className="px-3 py-4"><Pill tone="navy">{b.q12_item}</Pill></td>
@@ -173,7 +183,7 @@ function Library() {
                     <td className="px-3 py-4">
                       <div className="flex items-center gap-1">
                         {b.status === "draft" && <Button variant="ghost" size="icon" aria-label={`Approve ${b.block_id}`} title="Approve" onClick={() => status.mutate({ block_id: b.block_id, action: "approve" })}><Check className="text-success" /></Button>}
-                        {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} title="Suspend" onClick={() => status.mutate({ block_id: b.block_id, action: "suspend" })}><CirclePause className="text-warning" /></Button>}
+                        {b.status === "active" && <Button variant="ghost" size="icon" aria-label={`Suspend ${b.block_id}`} title="Suspend" onClick={() => status.mutate({ block_id: b.block_id, action: "suspend", reason: window.confirm("Suspend due to poor performance? Choose Cancel for a manual decision.") ? "poor_performance" : "manual" })}><CirclePause className="text-warning" /></Button>}
                         {b.status === "suspended" && <Button variant="ghost" size="icon" aria-label={`Activate ${b.block_id}`} title="Activate" onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
                         <Button variant="ghost" size="icon" aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need }, isNew: false })}><Pencil /></Button>
                         <Button variant="ghost" size="icon" aria-label={`Delete ${b.block_id}`} onClick={() => { setDeleting(b); setConfirm(""); }}><Trash2 className="text-destructive" /></Button>
@@ -335,4 +345,9 @@ function Library() {
       </Dialog>
     </div>
   );
+}
+
+function PendingReview({ block }: { block: BlockRow }) {
+  const details = block.review_details as { similar?: Awaited<ReturnType<typeof proposeBlock>>["similar"]; error?: string | null; matches?: string[]; reviewed?: boolean };
+  return <ProposalReview review={{ ok: true, block_id: block.block_id, decision: "pending", similar: details.similar ?? [], reviewError: details.error ?? null, capacityReached: details.reviewed === true && details.matches?.length === 0 }} />;
 }
