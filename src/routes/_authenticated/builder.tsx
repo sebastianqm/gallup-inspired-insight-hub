@@ -201,7 +201,7 @@ function Builder() {
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-muted-foreground">Your plans:</span>
           {openPlans.map((p) => (
-            <button
+            <Button
               key={p.plan_id}
               onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
               className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition", p.plan_id === plan?.plan_id ? "border-transparent bg-primary text-primary-foreground" : "bg-card hover:bg-mint")}

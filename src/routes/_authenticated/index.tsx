@@ -45,7 +45,7 @@ function ManagerHome() {
   const signal = useQuery({ queryKey: ["analyze", teamId, area ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(area ? { focusItem: area } : {}) } }), placeholderData: (p) => p });
   const plans = useQuery(plansQ(teamId));
   const team = teams?.find((t) => t.team_id === teamId);
-  const openPlans = (plans.data ?? []).filter((p) => p.status !== "removed");
+  const openPlans = (plans.data ?? []).filter((p) => !["removed", "completed"].includes(p.status));
   const plan = openPlans[0];
   const approved = new Set((blocks ?? []).filter((b) => b.status === "active" && b.q12_item !== "any").map((b) => b.q12_item));
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
@@ -211,7 +211,7 @@ function ManagerHome() {
               const low = r.item_id === s?.focusItem;
               const id = String(r.item_id);
               const has = approved.has(id);
-              const running = openPlans.some((p) => p.focus_item === id && p.status !== "completed");
+              const running = openPlans.some((p) => p.focus_item === id && p.status === "in_progress");
               return (
                 <button
                   key={id}
