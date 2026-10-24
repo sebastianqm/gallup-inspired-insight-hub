@@ -197,3 +197,68 @@ export function roi(net: number, cost: number | null): number | null {
 export function isIllustrative(comparableCycles: number): boolean {
   return comparableCycles < 10;
 }
+
+/** Maps the snake_case finance_assumptions row to the camelCase Assumptions type. Every field is mapped explicitly. */
+export function mapAssumptions(row: Record<string, unknown>): Assumptions {
+  const n = (k: string) => Number(row[k]);
+  return {
+    adCoef: n("ad_coef"),
+    neCoef: n("ne_coef"),
+    engagedCutoff: n("engaged_cutoff"),
+    adCutoff: n("ad_cutoff"),
+    turnoverGapHigh: n("turnover_gap_high"),
+    turnoverGapLow: n("turnover_gap_low"),
+    turnoverSplit: n("turnover_split"),
+    absenceGap: n("absence_gap"),
+    productivityGap: n("productivity_gap"),
+    replacementMultiplier: n("replacement_multiplier"),
+    workingDays: n("working_days"),
+    percentileGap: n("percentile_gap"),
+    gmBottom: n("gm_bottom"),
+    gmTop: n("gm_top"),
+    includeTurnoverAbsence: Boolean(row["include_turnover_absence"]),
+  };
+}
+
+export interface WindowPlanRow {
+  plan_id: string;
+  status: string;
+  created_at: string;
+  focus_item: string | null;
+}
+
+export interface WindowBlockRow {
+  plan_id: string;
+  position: number;
+  block_id: string;
+  decision: string;
+  replaced_by_block_id: string | null;
+}
+
+/** Plan statuses whose blocks count toward the financial window. */
+export const PLAN_WINDOW_STATUSES = ["accepted", "in_progress", "completed"] as const;
+
+/**
+ * Plans of a team whose creation date falls inside [baseDate, followDate] (inclusive, ISO dates),
+ * with their live blocks in position order (replacements applied, removed blocks dropped).
+ */
+export function plansInWindow(plans: WindowPlanRow[], blocks: WindowBlockRow[], baseDate: string, followDate: string): AttributionPlan[] {
+  const byPlan = new Map<string, WindowBlockRow[]>();
+  for (const b of blocks) {
+    const list = byPlan.get(b.plan_id) ?? [];
+    list.push(b);
+    byPlan.set(b.plan_id, list);
+  }
+  const out: AttributionPlan[] = [];
+  for (const p of plans) {
+    if (!(PLAN_WINDOW_STATUSES as readonly string[]).includes(p.status)) continue;
+    const d = p.created_at.slice(0, 10);
+    if (d < baseDate || d > followDate) continue;
+    const live = (byPlan.get(p.plan_id) ?? [])
+      .filter((b) => b.decision !== "removed")
+      .sort((a, b) => a.position - b.position)
+      .map((b) => b.replaced_by_block_id ?? b.block_id);
+    out.push({ planId: p.plan_id, focusItem: p.focus_item ?? "", blockIds: live });
+  }
+  return out;
+}
