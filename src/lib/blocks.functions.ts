@@ -29,8 +29,16 @@ export const setActiveBlockLimit = createServerFn({ method: "POST" }).middleware
 
 export const getLibraryOverview = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await (await import("./access.server")).requireLibraryManager(context);
+  await (await import("./blocks.server")).manageMaturity(context, [], "expire");
   return (await import("./blocks.server")).overview();
 });
+
+export const manageBlockMaturity = createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ids:z.array(z.string().min(1).max(30)).max(10000),action:z.enum(["select","trial","activate","pause"]),days:z.number().int().min(1).max(365).default(84)}))
+  .handler(async ({context,data})=>{
+    await (await import("./access.server")).requireLibraryManager(context);
+    return (await import("./blocks.server")).manageMaturity(context,data.ids,data.action,data.days);
+  });
 
 export const saveLibraryBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ block: blockInputSchema, isNew: z.boolean() }))

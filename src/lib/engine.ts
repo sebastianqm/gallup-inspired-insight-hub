@@ -1,4 +1,5 @@
 // Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
+import { availableBlock } from "./maturity.rules";
 
 export type Rules = { focus_item?: string; min_respondents?: number; team_size_below?: number };
 export type Block = {
@@ -10,6 +11,8 @@ export type Block = {
   eligibility_rules: Rules;
   exclusion_rules: Rules;
   status: string;
+  maturity?: string;
+  trial_ends_at?: string | null;
   actor?: string | null;
   measurement?: string | null;
 };
@@ -32,9 +35,9 @@ export const REPORTABLE_CYCLES = 10;
 
 const onGraph = (id: string, edges: Edge[]) => edges.some((e) => e.from_block_id === id || e.to_block_id === id);
 
-export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext): Block[] {
+export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
   return blocks.filter((b) => {
-    if (b.status !== "active") return false;
+    if (!availableBlock(b, now)) return false;
     if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
     const el = b.eligibility_rules ?? {};
     if (typeof el.focus_item === "string" && el.focus_item !== ctx.focusItem) return false;

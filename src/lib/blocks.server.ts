@@ -4,6 +4,7 @@ import type { BlockInput, proposalSchema } from "./blocks.functions";
 import type { z } from "zod";
 import { DEFAULT_ACTIVE_BLOCK_LIMIT, proposalDecision, teamScenario } from "./lifecycle.rules";
 import { learnedDecision, sameLearningVersion, type BlockFeedback, type LearningProposal } from "./block-learning.rules";
+import { DEFAULT_TRIAL_DAYS } from "./maturity.rules";
 
 type Proposal = z.infer<typeof proposalSchema>;
 function checked<T extends { error: { message: string } | null }>(r: T): T { if (r.error) throw new Error(r.error.message); return r; }
@@ -62,7 +63,12 @@ export async function overview() {
     });
     s.avgDelta = deltas.length ? Math.round((deltas.reduce((a, d) => a + d, 0) / deltas.length) * 100) / 100 : null;
   }
-  return { blocks: blocks.data ?? [], history: history.data ?? [], teams: teams.data ?? [], stats, maxActiveBlocks: checked(settings).data?.max_active_blocks ?? DEFAULT_ACTIVE_BLOCK_LIMIT };
+  const portfolio = checked(await db.rpc("block_portfolio_metrics")).data ?? [];
+  return { blocks: blocks.data ?? [], history: history.data ?? [], teams: teams.data ?? [], stats, portfolio: portfolio.map(p => ({ ...p, observations: Number(p.observations), avg_delta: p.avg_delta == null ? null : Number(p.avg_delta) })), maxActiveBlocks: checked(settings).data?.max_active_blocks ?? DEFAULT_ACTIVE_BLOCK_LIMIT };
+}
+
+export async function manageMaturity(ctx: AuthContext, ids: string[], action: "select" | "trial" | "activate" | "pause" | "expire", days = DEFAULT_TRIAL_DAYS) {
+  return checked(await db.rpc("manage_block_maturity", {p_actor:ctx.userId,p_label:await actorLabel(ctx,"hr/dev"),p_ids:ids,p_action:action,p_days:days})).data;
 }
 
 export async function setLimit(ctx: AuthContext, limit: number) {
@@ -100,11 +106,12 @@ export async function setStatus(ctx: AuthContext, blockId: string, action: "appr
   if (action === "approve" || action === "reject") {
     return checked(await db.rpc("apply_block_review_decision", { p_block_id: blockId, p_action: action, p_reason: feedbackReason ?? "Approved by HR / Dev", p_actor_id: ctx.userId, p_actor_label: await actorLabel(ctx, "hr/dev"), p_expected: block as never })).data as { ok: boolean };
   }
+  if (action === "activate") return manageMaturity(ctx,[blockId],"activate");
   const next = action === "suspend" ? "suspended" : "active";
   if (block.status === next) return { ok: true };
   if (action === "suspend" && block.status !== "active") throw new Error("Only an active block can be suspended.");
   const details = (block.review_details ?? {}) as Record<string, unknown>;
-  checked(await db.from("blocks").update({ status: next, inactive_reason: next === "suspended" ? reason : null, review_state: next === "active" ? "approved" : "manual", review_details: { ...details, humanReason: feedbackReason ?? null } as never, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("block_id", blockId));
+  checked(await db.from("blocks").update({ status: next, maturity: "inactive", inactive_reason: reason, review_state: "manual", review_details: { ...details, humanReason: feedbackReason ?? null } as never, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("block_id", blockId));
   // Approved/activated blocks must sit on the Action Graph or the engine can never pick them; link them to the follow-up step.
   if (next === "active" && blockId !== "FUP_01") {
     await db.from("block_edges").upsert({ from_block_id: blockId, to_block_id: "FUP_01" } as never, { onConflict: "from_block_id,to_block_id", ignoreDuplicates: true });
@@ -197,7 +204,9 @@ export async function propose(ctx: AuthContext, input: Proposal) {
   });
   const learning = equivalentFeedback.length ? { feedbackIds: equivalentFeedback, outcome: learned ?? "pending", reasons: feedbackRows.filter(f => equivalentFeedback.includes(f.id)).map(f => ({ block_id: f.block_id, reason: (f.changes as { reason?: string }).reason ?? null })) } : null;
   const details = { reviewed, matches, learning, error: reviewError, capacity: { active: count.count, limit }, similar };
-  const activation = await db.from("blocks").update({ status: decision === "auto_approved" ? "active" : "draft", review_state: decision, review_details: details as never }).eq("block_id", blockId);
+  const trialStart = new Date();
+  const trialEnd = new Date(trialStart.getTime() + DEFAULT_TRIAL_DAYS * 86400000);
+  const activation = await db.from("blocks").update({ status: decision === "auto_approved" ? "active" : "draft", maturity: decision === "auto_approved" ? "trial" : "draft", trial_started_at: decision === "auto_approved" ? trialStart.toISOString() : null, trial_ends_at: decision === "auto_approved" ? trialEnd.toISOString() : null, review_state: decision, review_details: details as never }).eq("block_id", blockId);
   if (activation.error && decision === "auto_approved") {
     decision = "pending";
     checked(await db.from("blocks").update({ review_state: decision, review_details: { ...details, error: "Capacity changed during review. Pending HR / Dev." } as never }).eq("block_id", blockId));
