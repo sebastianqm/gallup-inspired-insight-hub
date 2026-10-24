@@ -12,7 +12,8 @@
 ## Architecture rules
 - Contextual help uses the shared Hint/HelpLabel and design-system tooltips; Button exposes explicit help and icon-label fallbacks so actions keep their original behavior.
 - Recommendation logic (eligibility, scoring, sequencing, validators) lives in `src/lib/engine.ts` as pure functions with tests; AI never scores or invents blocks.
-- The spec's "edge functions" are implemented as TanStack server functions in `src/lib/huddle.functions.ts`; DB/AI work lives in `src/lib/huddle.server.ts` (dynamically imported) because this stack forbids new Supabase Edge Functions.
+- Use TanStack server functions with dynamically imported server helpers, not Edge Functions, to preserve client/server boundaries.
+- Read nested AGENTS.md files before changing their directories.
 - Browser reads only views/tables with anon SELECT policies; `survey_responses` and `employees` have no client grants and are reached only through the `team_q12_scores` view (suppresses n<5).
 - The data agent runs SQL only through `public.run_readonly_query` (allowlist, read-only, 3s timeout, 200 rows), plus a code scope guard that rejects other teams' literals and rows.
 - AI layer = 4 agents in `src/lib/agents.server.ts` (orchestrator, data, evidence+explainer, coach); pure rules/validators live in `src/lib/agents.rules.ts` with tests. Only the orchestrator uses an optional server-side Anthropic key with one gateway fallback for nonterminal errors; it never answers content. Traces retain its returned model and provider so downstream agents cannot overwrite routing provenance.
