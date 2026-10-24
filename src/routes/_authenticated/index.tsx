@@ -29,7 +29,7 @@ const statusTone = { proposed: "soft", accepted: "navy", in_progress: "warn", co
 
 function Home() {
   const { role } = useApp();
-  return role === "HR Leader" ? <HrHome /> : <ManagerHome />;
+  return role === "HR" ? <HrHome /> : <ManagerHome />;
 }
 
 function ManagerHome() {
