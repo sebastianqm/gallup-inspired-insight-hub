@@ -1,5 +1,11 @@
 # Roadmap
 
+## Time-based financial costs
+- [ ] Add cost drivers, assumptions and deterministic time-cost tests; preserve impact and ranking math
+- [ ] Store per-plan breakdowns, recalculate every team and add read-only F6 reproduction
+- [ ] HR/Dev formula/driver editor in standalone Financial impact; library driver text; privacy-safe manager time table
+- [ ] Verify tests, financial checks, signed-in views and report migration, before/after teams and T12 breakdown
+
 ## AI Agents Management
 - [x] Approved plan; additive registry, immutable configuration/prompt versions, owner-scoped conversation/events, sourced memory, export jobs and audit; explicit browser grants/RLS and transactional completion/import
 - [x] Eight-tab Dev console, create/edit/clone/status controls, prompt drafts/publication/diff/restore/files, provider configuration, real isolated tests, history/search, sourced unverified memory/index/invalidation/redaction and manual retention application
