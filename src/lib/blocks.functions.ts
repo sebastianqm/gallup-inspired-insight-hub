@@ -40,10 +40,10 @@ export const saveLibraryBlock = createServerFn({ method: "POST" }).middleware([r
   });
 
 export const setLibraryBlockStatus = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ block_id: z.string().min(1).max(30), action: z.enum(["approve", "suspend", "activate"]), reason: z.enum(["manual", "poor_performance"]).optional() }))
+  .inputValidator(z.object({ block_id: z.string().min(1).max(30), action: z.enum(["approve", "reject", "suspend", "activate"]), reason: z.enum(["manual", "poor_performance"]).optional(), feedbackReason: z.string().trim().min(3).max(500).optional() }))
   .handler(async ({ context, data }) => {
     await (await import("./access.server")).requireLibraryManager(context);
-    return (await import("./blocks.server")).setStatus(context, data.block_id, data.action, data.reason);
+    return (await import("./blocks.server")).setStatus(context, data.block_id, data.action, data.reason, data.feedbackReason);
   });
 
 export const deleteLibraryBlock = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
