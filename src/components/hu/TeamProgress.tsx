@@ -70,7 +70,7 @@ export function TeamProgress({ planId }: { planId: string }) {
         <Ring value={p.teamProgress} size={84} stroke={8}><span className="font-display text-lg font-bold tabular-nums">{pct(p.teamProgress)}%</span></Ring>
         <div className="min-w-0 flex-1">
           <Label>Team progress</Label>
-          <p className="mt-1 text-sm text-muted-foreground">{p.members} employees in this plan · {p.viewed} have opened it · {p.total} activities each</p>
+          <p className="mt-1 text-sm text-muted-foreground">{p.members} employees in this plan · {p.viewed} {p.viewed === 1 ? "has" : "have"} opened it · {p.total} activities each</p>
           {p.startsAt && <p className="mt-1 text-xs text-muted-foreground">Starts for everyone {new Date(p.startsAt).toLocaleString()} — or as soon as someone opens it.</p>}
         </div>
         <div className="grid w-full grid-cols-4 gap-2 sm:w-auto">
