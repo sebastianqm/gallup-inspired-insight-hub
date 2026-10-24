@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
+import {scrollChatEnd} from '@/lib/chat-scroll';
 
 type Row = Record<string, string | number | boolean | null>;
 type Src = { source_id: string; citation: string; url: string | null; read_in_full: boolean };
@@ -138,7 +139,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Browser extensions/polyfills may return a value; never register it as an effect cleanup.
-    endRef.current?.scrollIntoView({ block: "end" });
+    scrollChatEnd(endRef.current);
   }, [msgs]);
 
   const send = useMutation({
