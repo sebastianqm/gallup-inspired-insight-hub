@@ -5,9 +5,10 @@ import { Pill } from "./kit";
 type Review = Awaited<ReturnType<typeof proposeBlock>>;
 export function ProposalReview({ review }: { review: Review }) {
   return <section className="space-y-4 border-t pt-4" aria-label="Proposal review result">
-    <div className="font-semibold">{review.decision === "auto_approved" ? "✓ Automatically approved" : "Pending HR / Dev review"}</div>
+    <div className="font-semibold">{review.decision === "auto_approved" ? "✓ Automatically approved" : review.decision === "auto_rejected" ? "Automatically rejected · previous HR / Dev decision" : "Pending HR / Dev review"}</div>
+    {review.learning && <div className="text-sm text-muted-foreground">Equivalent HR / Dev decisions: {review.learning.reasons.map(r => <p key={r.block_id}>{r.block_id}{r.reason ? ` · ${r.reason}` : ""}</p>)}</div>}
     {review.reviewError && <p className="text-sm text-warning">{review.reviewError}</p>}
-    {review.capacityReached && <p className="text-sm text-muted-foreground">No similar block found. Activation is waiting for available capacity.</p>}
+    {review.capacityReached && <p className="text-sm text-muted-foreground">Activation is waiting for available capacity.</p>}
     {review.similar.map(b => <article key={b.block_id} className="space-y-2 rounded-xl border bg-card p-3">
       <div className="font-semibold">{b.name} <Pill tone={b.status === "active" ? "ok" : "warn"}>{b.status}</Pill></div>
       {b.status !== "active" && <p className="text-xs text-muted-foreground">{b.inactive_reason === "poor_performance" ? "Inactive due to poor performance" : b.inactive_reason === "manual" ? "Inactive by manual decision" : "Inactive · reason not recorded"}</p>}
