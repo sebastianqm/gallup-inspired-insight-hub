@@ -71,7 +71,8 @@ function ManagerHome() {
   });
 
   const downloadPdf = async () => {
-    if (!signal.data || signal.data.refused || !team) return;
+    if (!signal.data || signal.data.refused || !team) { toast.info("Your team data is still loading. Try again in a moment."); return; }
+    toast.loading("Building your executive one-pager…", { id: "one-pager" });
     const sg = signal.data;
     try {
       const [all, progress, fin] = await Promise.all([qc.fetchQuery(scoresQ()), qc.fetchQuery(teamProgressQ).catch(() => null), getMyFinancialImpact().catch(() => null)]);
