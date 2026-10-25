@@ -37,9 +37,9 @@ export async function deployToProduction(actor: string, agentId: string) {
   if (agent.status === 'archived' || agent.status === 'paused') throw new Error('Activate this agent before deploying it.');
   const [promptId, configId] = await Promise.all([latestPublished(agentId, 'prompt'), latestPublished(agentId, 'configuration')]);
   if (!promptId || !configId) throw new Error('Publish a prompt and a configuration first.');
-  const { data: vs } = await db.from('ai_agent_versions').select('id,content').in('id', [promptId, configId]);
-  const prompt = promptSchema.safeParse(vs?.find((v) => v.id === promptId)?.content);
-  const config = configurationSchema.safeParse(vs?.find((v) => v.id === configId)?.content);
+  const { data: vs } = await db.from('ai_agent_versions').select('id,content,kind').eq('agent_id', agentId).in('id', [promptId, configId]);
+  const prompt = promptSchema.safeParse(vs?.find((v) => v.id === promptId && v.kind === 'prompt')?.content);
+  const config = configurationSchema.safeParse(vs?.find((v) => v.id === configId && v.kind === 'configuration')?.content);
   if (!prompt.success || !prompt.data.system.trim() || !config.success) throw new Error('The published versions are invalid.');
   validateCapabilities(config.data);
   await (await import('./provider-account.server')).resolveProviderCredential(config.data);
