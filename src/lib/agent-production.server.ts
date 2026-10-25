@@ -13,8 +13,8 @@ export type { DeployableKey } from './agent-production.rules';
 export type LiveAgent = { promptSystem: string; config: AgentConfiguration; agentId: string; promptVersionId: string; configVersionId: string };
 
 async function latestPublished(agentId: string, kind: 'prompt' | 'configuration') {
-  const { data } = await db.from('ai_agent_events').select('version_id,payload').eq('agent_id', agentId).eq('kind', 'publish').order('id', { ascending: false }).limit(200);
-  return (data ?? []).find((e) => (e.payload as Record<string, unknown>)?.['kind'] === kind)?.version_id ?? null;
+  const { data } = await db.from('ai_agent_events').select('version_id').eq('agent_id', agentId).eq('kind', 'publish').contains('payload', { kind }).order('id', { ascending: false }).limit(1);
+  return data?.[0]?.version_id ?? null;
 }
 
 export async function productionStatus(key: DeployableKey) {

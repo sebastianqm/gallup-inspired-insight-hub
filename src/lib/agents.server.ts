@@ -578,7 +578,6 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
 }
 
 export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
-  const llm = meteredLlm(opts.usageContext, "coach");
   const { data: b } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes").eq("block_id", opts.blockId).single();
   if (!b) throw new Error("Block not found");
   const sess = await openCoachSession(opts.sessionId, opts.teamId, opts.blockId, opts.userId, opts.planId);

@@ -3,7 +3,7 @@ import { defaultConfiguration } from './agent-management.rules';
 const mocks = vi.hoisted(() => ({ responses: [] as unknown[], builtin: vi.fn(), generate: vi.fn(), inserts: vi.fn() }));
 vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { from: () => {
   const chain: Record<string, unknown> = {};
-  for (const key of ['select','eq','in','order','limit']) chain[key] = () => chain;
+  for (const key of ['select','eq','in','order','limit','contains']) chain[key] = () => chain;
   chain['maybeSingle'] = () => Promise.resolve({ data: mocks.responses.shift() });
   chain['then'] = (resolve: (v: unknown) => unknown) => Promise.resolve({ data: mocks.responses.shift() }).then(resolve);
   chain['insert'] = mocks.inserts;
@@ -14,7 +14,8 @@ vi.mock('./usage.server', () => ({ meteredLlm: () => mocks.builtin, meterCall: (
 vi.mock('ai', () => ({ generateText: mocks.generate }));
 vi.mock('./agent-execution.server', () => ({ providerModel: () => ({ model: 'test' }), configuredKey: () => 'test-only' }));
 vi.mock('./provider-account.server', () => ({ resolveProviderCredential: vi.fn() }));
-import { productionLlm, liveAgent } from './agent-production.server';
+import { productionLlm, liveAgent, deployToProduction } from './agent-production.server';
+import { agentRecord } from './agent-management.server';
 const contract = {name:'answer',schema:{type:'object',required:['answer'],properties:{answer:{type:'string'}},additionalProperties:false}};
 const messages = [{role:'system' as const,content:'Fixed privacy rules'}, {role:'user' as const,content:'Question'}];
 function deployment(key: string) {
@@ -36,5 +37,10 @@ describe('Real production model boundary',()=>{
   });
   it('never uses a deployment belonging to another agent key',async()=>{
     mocks.responses.push({mode:'custom',agent_id:'a',prompt_version_id:'p',config_version_id:'c'},{status:'active',builtin_key:'data'});expect(await liveAgent('coach')).toBeNull();expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('rejects published pointers with wrong version kinds before writing a deployment',async()=>{
+    vi.mocked(agentRecord).mockResolvedValue({builtin_key:'coach',status:'active'} as Awaited<ReturnType<typeof agentRecord>>);
+    mocks.responses.push([{version_id:'p'}],[{version_id:'c'}],[{id:'p',kind:'configuration',content:{system:'Custom'}},{id:'c',kind:'prompt',content:defaultConfiguration}]);
+    await expect(deployToProduction('dev','a')).rejects.toThrow('published versions are invalid');expect(mocks.inserts).not.toHaveBeenCalled();
   });
 });
