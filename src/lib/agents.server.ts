@@ -499,6 +499,9 @@ Use "associated with", never causal wording like "will increase" or "proven to".
 Keep replies under 120 words, in plain English, speaking directly to the manager.
 List the block fields you used in used_fields (choose from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name).
 Return only JSON with status, stage, reply, and used_fields.`;
+// Fixed output contract appended to any deployed Coach prompt; validators still run in code.
+const COACH_CONTRACT = `Non-editable HuddleUp rules: Only use the block in the context. Never identify employees. If the topic involves health, legal issues, harassment, discipline, or firing, return status = escalate_hr. If the request is outside the block, return status = out_of_block. Only use numbers in the context.
+Return only a JSON object with keys: status ("answer" | "out_of_block" | "escalate_hr"), stage ("prepare" | "run" | "record"), reply (under 120 words), used_fields (array chosen from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name).`;
 const COACH_SCHEMA = {
   name: "coach_reply",
   schema: {
@@ -595,8 +598,20 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   let feedback = "";
   let validators: Validator[] = [];
   let model = "";
+  const prod = await import("./agent-production.server");
+  let live = await prod.liveAgent("coach");
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await llm(
+    let r: { text: string; model: string } | null = null;
+    if (live) {
+      try {
+        r = await prod.runLive(live, `${live.promptSystem}\n\n${COACH_CONTRACT}\n\nContext:\n${JSON.stringify(context)}`, [...history, { role: "user", content: `${message}${feedback}` }]);
+        r = { ...r, model: `deployed:${r.model}` };
+      } catch (e) {
+        await prod.recordFallback("coach", live, e instanceof Error ? e.message : "error");
+        live = null;
+      }
+    }
+    if (!r) r = await llm(
       [{ role: "system", content: `${COACH_SYSTEM}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
       COACH_SCHEMA,
     );
