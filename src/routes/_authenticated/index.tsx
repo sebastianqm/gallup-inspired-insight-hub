@@ -14,7 +14,7 @@ import { getMyFinancialImpact } from "@/lib/financial.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ } from "@/lib/queries";
 import { HelpLabel } from "@/components/hu/Hint";
 import { Button } from "@/components/ui/button";
-import { Empty, Meter, PageTitle, Panel, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
+import { Empty, PageTitle, Panel, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
