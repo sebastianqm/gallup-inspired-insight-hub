@@ -1,14 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, HelpCircle, Lightbulb } from "lucide-react";
+import { ArrowRight, ArrowDownRight, ArrowUpRight, Minus, ShieldCheck, Sparkles, Target, Trophy, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useMemo, useState } from "react";
+import { Area, AreaChart, CartesianGrid, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/lib/app-state";
-import { analyzeTeam } from "@/lib/huddle.functions";
 import { itemsQ, scoresQ, wavesQ } from "@/lib/queries";
-import { Label, PageTitle, Panel, PrivacyHidden, fmt } from "@/components/hu/kit";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageTitle, PrivacyHidden, fmt } from "@/components/hu/kit";
 import { HelpLabel } from "@/components/hu/Hint";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
@@ -16,123 +15,192 @@ export const Route = createFileRoute("/_authenticated/insights")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { title: "Insight Explorer — HuddleUp" },
-      { name: "description", content: "Explore your team's Q12 scores by wave, with privacy protection for small teams." },
+      { name: "description", content: "Your team's Q12 engagement at a glance: strengths, focus areas and trends, with privacy protection." },
       { property: "og:title", content: "Insight Explorer — HuddleUp" },
-      { property: "og:description", content: "Q12 item scores and trends for your team." },
+      { property: "og:description", content: "Clear, simple Q12 insights for every manager's own team." },
     ],
   }),
   component: Insights,
 });
 
 const waveLabel: Record<string, string> = { baseline: "Baseline", pulse_1: "Pulse 1", pulse_2: "Pulse 2" };
+const GROUPS = [
+  { id: "all", label: "All 12", items: [] as string[] },
+  { id: "basic", label: "Basic needs", items: ["Q01", "Q02"] },
+  { id: "individual", label: "Individual", items: ["Q03", "Q04", "Q05", "Q06"] },
+  { id: "teamwork", label: "Teamwork", items: ["Q07", "Q08", "Q09", "Q10"] },
+  { id: "growth", label: "Growth", items: ["Q11", "Q12"] },
+];
+const groupOf = (id: string) => GROUPS.find((g) => g.items.includes(id))?.label ?? "";
+type Score = { team_id: string | null; wave_id: string | null; item_id: string | null; mean_score: number | null; favorable_pct: number | null; respondents: number | null; suppressed: boolean | null };
 
 function Insights() {
   const { teamId } = useApp();
-  const [wave, setWave] = useState("W2");
-  const { data: scores } = useQuery(scoresQ(teamId));
+  const [group, setGroup] = useState("all");
+  const [picked, setPicked] = useState<string | null>(null);
+  const { data: scores, isLoading } = useQuery(scoresQ(teamId));
+  const { data: allScores } = useQuery(scoresQ());
   const { data: items } = useQuery(itemsQ);
   const { data: waves } = useQuery(wavesQ);
-  const signal = useQuery({ queryKey: ["analyze", teamId], queryFn: () => analyzeTeam({ data: { teamId } }) });
-  const suppressed = scores?.some((s) => s.suppressed);
-  const rows = (scores ?? []).filter((s) => s.wave_id === wave).sort((a, b) => String(a.item_id).localeCompare(String(b.item_id)));
-  const focus = signal.data && !signal.data.refused ? signal.data.focusItem : "Q04";
-  const trend = (waves ?? []).map((w) => ({
-    wave: waveLabel[w.wave_type],
-    mean: Number(scores?.find((s) => s.wave_id === w.wave_id && s.item_id === focus)?.mean_score ?? 0),
-  }));
   const label = (id: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
+
+  const s = (scores ?? []) as Score[];
+  const suppressed = s.some((x) => x.suppressed);
+  const baseWave = waves?.find((w) => w.wave_type === "baseline")?.wave_id ?? "W0";
+  const base = s.filter((x) => x.wave_id === baseWave && x.mean_score != null);
+
+  const company = useMemo(() => {
+    const m = new Map<string, number[]>();
+    ((allScores ?? []) as Score[]).filter((x) => x.wave_id === baseWave && x.mean_score != null).forEach((x) => m.set(x.item_id!, [...(m.get(x.item_id!) ?? []), Number(x.mean_score)]));
+    return new Map([...m].map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length]));
+  }, [allScores, baseWave]);
+
+  const rows = base
+    .map((r) => {
+      const id = r.item_id!;
+      const series = (waves ?? []).map((w) => s.find((x) => x.wave_id === w.wave_id && x.item_id === id)).filter((x) => x?.mean_score != null);
+      const latest = series.at(-1)!;
+      return { id, mean: Number(r.mean_score), fav: Number(r.favorable_pct ?? 0), n: Number(r.respondents ?? 0), latest: Number(latest.mean_score), delta: Number(latest.mean_score) - Number(r.mean_score), pulses: series.length, company: company.get(id) };
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  const overall = rows.length ? rows.reduce((a, r) => a + r.mean, 0) / rows.length : 0;
+  const companyOverall = company.size ? [...company.values()].reduce((a, b) => a + b, 0) / company.size : null;
+  const fav = rows.length ? rows.reduce((a, r) => a + r.fav, 0) / rows.length : 0;
+  const strength = [...rows].sort((a, b) => b.mean - a.mean)[0];
+  const focus = [...rows].sort((a, b) => a.mean - b.mean)[0];
+  const respondents = Math.max(0, ...rows.map((r) => r.n));
+  const visible = group === "all" ? rows : rows.filter((r) => GROUPS.find((g) => g.id === group)!.items.includes(r.id));
+  const sel = rows.find((r) => r.id === (picked ?? focus?.id));
+  const trend = (waves ?? []).map((w) => {
+    const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === sel?.id);
+    return { wave: waveLabel[w.wave_type] ?? w.wave_type, team: x?.mean_score != null ? Number(x.mean_score) : null };
+  }).filter((t) => t.team != null);
+  const radar = rows.map((r) => ({ item: r.id, team: r.mean, company: r.company ?? null }));
 
   return (
     <div>
-      <PageTitle
-        title="Insight Explorer"
-        sub="Mean score 1–5 and favorable share (4 or 5), team members only. Teams with fewer than 5 respondents are hidden."
-        right={
-          <Select value={wave} onValueChange={setWave}>
-            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>{waves?.map((w) => <SelectItem key={w.wave_id} value={w.wave_id}>{waveLabel[w.wave_type]} · {w.wave_date}</SelectItem>)}</SelectContent>
-          </Select>
-        }
-      />
-      {suppressed ? (
+      <PageTitle title="Insight Explorer" sub="Your whole team's engagement in one view. Team members only; groups under 5 people stay hidden." />
+      {isLoading ? (
+        <div className="grid gap-4 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-3xl bg-muted" />)}</div>
+      ) : suppressed || !rows.length ? (
         <PrivacyHidden />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-5">
-          <Panel className="lg:col-span-3">
-            <Label><HelpLabel help="Average team-member response on a 1–5 scale. Pulse surveys measure Q04 only.">Mean score by Q12 item{wave !== "W0" ? " (pulses measure Q04 only)" : ""}</HelpLabel></Label>
-            <div className="mt-3 h-72">
-              <ResponsiveContainer>
-                <BarChart data={rows.map((r) => ({ item: r.item_id, mean: Number(r.mean_score) }))}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="item" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <YAxis domain={[1, 5]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <Tooltip formatter={(v) => [v, "Mean"]} labelFormatter={(l) => `${l} ${label(String(l))}`} />
-                  <Bar dataKey="mean" fill="var(--chart-1)" radius={[8, 8, 0, 0]} maxBarSize={56} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Panel>
-          <Panel tint className="lg:col-span-2">
-            <Label>Focus item {focus} · {label(focus)} across waves</Label>
-            <div className="mt-3 h-72">
-              <ResponsiveContainer>
-                <LineChart data={trend}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="wave" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <YAxis domain={[1, 5]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-                  <Tooltip formatter={(v) => [v, "Mean"]} />
-                  <Line type="monotone" dataKey="mean" stroke="var(--chart-2)" strokeWidth={3} dot={{ r: 5 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </Panel>
-          {signal.data && !signal.data.refused && (
-            <div className="grid gap-4 md:grid-cols-3 lg:col-span-5">
-              <Panel tone="mint">
-                <div className="flex items-center gap-2 font-bold text-foreground"><CheckCircle2 className="size-4" /> What we know</div>
-                <ul className="mt-2 space-y-1.5 text-sm text-foreground/80">
-                  <li>• {focus} is your team's lowest item at baseline ({fmt(signal.data.baseline, 2)}).</li>
-                  <li>• Company average is {fmt(signal.data.companyAvg, 2)}.</li>
-                  <li>• Latest pulse: {fmt(signal.data.current, 2)}, from {signal.data.respondents} respondents.</li>
-                </ul>
-              </Panel>
-              <Panel tone="peach">
-                <div className="flex items-center gap-2 font-bold text-foreground"><HelpCircle className="size-4" /> What we don't know</div>
-                <ul className="mt-2 space-y-1.5 text-sm text-foreground/80">
-                  <li>• Why each person answered the way they did.</li>
-                  <li>• Scores show associations, not proof of cause.</li>
-                  <li>• Confidence is {signal.data.confidence}. A conversation tells you more.</li>
-                </ul>
-              </Panel>
-              <Panel tone="lavender" className="flex flex-col">
-                <div className="flex items-center gap-2 font-bold text-foreground"><Lightbulb className="size-4" /> Next step</div>
-                <p className="mt-2 flex-1 text-sm text-foreground/80">Turn this signal into a short plan of approved actions you can move and adjust.</p>
-                <Link to="/builder" className="mt-3 inline-flex w-fit items-center gap-1 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">Build the plan <ArrowRight className="size-4" /></Link>
-              </Panel>
-            </div>
-          )}
-          <Panel className="lg:col-span-5">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2">Item</th><th>Level</th><th className="text-right"><HelpLabel help="Team members who answered this item, excluding managers. Results require at least 5 respondents.">Respondents</HelpLabel></th><th className="text-right"><HelpLabel help="Average response on a 1–5 scale.">Mean</HelpLabel></th><th className="text-right"><HelpLabel help="Share of responses rated 4 or 5.">Favorable %</HelpLabel></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.item_id} className={`border-b last:border-0 ${r.item_id === focus ? "bg-mint/60" : ""}`}>
-                    <td className="py-2"><span className="font-mono font-semibold">{r.item_id}</span> {label(String(r.item_id))}</td>
-                    <td className="text-muted-foreground">{items?.find((i) => i.item_id === r.item_id)?.level}</td>
-                    <td className="text-right tabular-nums">{r.respondents}</td>
-                    <td className="text-right tabular-nums">{fmt(r.mean_score, 2)}</td>
-                    <td className="text-right tabular-nums">{fmt(r.favorable_pct)}</td>
-                  </tr>
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Kpi icon={<Sparkles className="size-4" />} tone="bg-primary text-primary-foreground" label="Engagement score" help="Average of all 12 items at baseline, 1–5 scale." value={fmt(overall, 2)} foot={companyOverall != null ? <Delta v={overall - companyOverall} suffix=" vs company" /> : "out of 5"} />
+            <Kpi icon={<Users className="size-4" />} tone="bg-lavender text-lavender-foreground" label="Favorable" help="Share of answers rated 4 or 5." value={`${fmt(fav, 0)}%`} foot={<span className="inline-flex items-center gap-1"><ShieldCheck className="size-3.5" />{respondents} respondents</span>} />
+            <Kpi icon={<Trophy className="size-4" />} tone="bg-mint text-mint-foreground" label="Top strength" help="Your team's highest item at baseline." value={strength.id} foot={`${label(strength.id)} · ${fmt(strength.mean, 2)}`} onClick={() => setPicked(strength.id)} />
+            <Kpi icon={<Target className="size-4" />} tone="bg-peach text-peach-foreground" label="Focus area" help="Your team's lowest item at baseline — a good place to start." value={focus.id} foot={`${label(focus.id)} · ${fmt(focus.mean, 2)}`} onClick={() => setPicked(focus.id)} />
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-5">
+            <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)] lg:col-span-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold">All 12 elements</h2>
+                <div className="flex flex-wrap gap-1 rounded-full bg-muted p-1">
+                  {GROUPS.map((g) => (
+                    <button key={g.id} onClick={() => setGroup(g.id)} className={cn("rounded-full px-3 py-1 text-xs font-semibold transition", group === g.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{g.label}</button>
+                  ))}
+                </div>
+              </div>
+              <ul className="mt-4 divide-y">
+                {visible.map((r) => (
+                  <li key={r.id}>
+                    <button onClick={() => setPicked(r.id)} className={cn("grid w-full grid-cols-[3rem_1fr_auto] items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-muted/60", sel?.id === r.id && "bg-mint/50")}>
+                      <span className="font-mono text-xs font-bold text-muted-foreground">{r.id}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold">{label(r.id)}</span>
+                        <span className="relative mt-1.5 block h-2 rounded-full bg-muted">
+                          <span className={cn("absolute inset-y-0 left-0 rounded-full transition-all duration-700", r.id === focus.id ? "bg-peach-foreground" : r.id === strength.id ? "bg-primary" : "bg-primary/60")} style={{ width: `${((r.mean - 1) / 4) * 100}%` }} />
+                          {r.company != null && <span title="Company average" className="absolute -top-0.5 h-3 w-0.5 rounded bg-foreground/50" style={{ left: `${((r.company - 1) / 4) * 100}%` }} />}
+                        </span>
+                      </span>
+                      <span className="w-14 text-right font-display text-lg font-bold tabular-nums">{fmt(r.mean, 2)}</span>
+                    </button>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </Panel>
+              </ul>
+              <p className="mt-3 text-xs text-muted-foreground">Bar = your team · thin line = company average · baseline wave</p>
+            </section>
+
+            <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)] lg:col-span-2">
+              <h2 className="text-lg font-bold">Team shape</h2>
+              <p className="text-sm text-muted-foreground">Your team vs company across the 12 elements.</p>
+              <div className="mt-2 h-72">
+                <ResponsiveContainer>
+                  <RadarChart data={radar} outerRadius="75%">
+                    <PolarGrid stroke="var(--border)" />
+                    <PolarAngleAxis dataKey="item" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} />
+                    <Radar name="Company" dataKey="company" stroke="var(--muted-foreground)" fill="var(--muted-foreground)" fillOpacity={0.08} />
+                    <Radar name="Your team" dataKey="team" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.25} strokeWidth={2} />
+                    <Tooltip formatter={(v) => fmt(v, 2)} />
+                  </RadarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+
+          {sel && (
+            <section className="grid gap-6 rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)] lg:grid-cols-5">
+              <div className="lg:col-span-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{groupOf(sel.id)} · {sel.id}</div>
+                <h2 className="mt-1 text-2xl font-bold">{label(sel.id)}</h2>
+                <div className="mt-4 grid grid-cols-3 gap-3">
+                  <Mini label="Team" value={fmt(sel.mean, 2)} />
+                  <Mini label="Company" value={fmt(sel.company, 2)} />
+                  <Mini label="Favorable" value={`${fmt(sel.fav, 0)}%`} />
+                </div>
+                {sel.pulses > 1 && <div className="mt-4 text-sm">Latest pulse: <b className="tabular-nums">{fmt(sel.latest, 2)}</b> <Delta v={sel.delta} suffix=" since baseline" /></div>}
+                <p className="mt-4 text-sm text-muted-foreground">Scores show patterns, not causes. A team conversation tells you why.</p>
+                <Link to="/builder" className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90">Build a plan for {sel.id} <ArrowRight className="size-4" /></Link>
+              </div>
+              <div className="lg:col-span-3">
+                <div className="text-sm font-semibold">Across waves</div>
+                <div className="mt-2 h-60">
+                  {trend.length > 1 ? (
+                    <ResponsiveContainer>
+                      <AreaChart data={trend}>
+                        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.3} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient></defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                        <XAxis dataKey="wave" tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
+                        <YAxis domain={[1, 5]} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
+                        <Tooltip formatter={(v) => [fmt(v, 2), "Team"]} />
+                        <Area type="monotone" dataKey="team" stroke="var(--primary)" strokeWidth={3} fill="url(#g)" dot={{ r: 5, fill: "var(--primary)" }} />
+                        {sel.company != null && <Line dataKey={() => sel.company} stroke="var(--muted-foreground)" strokeDasharray="4 4" dot={false} />}
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="grid h-full place-items-center rounded-2xl bg-muted/50 text-center text-sm text-muted-foreground">Measured at baseline only.<br />Pulses currently track Q04.</div>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>
   );
+}
+
+function Kpi({ icon, tone, label, help, value, foot, onClick }: { icon: React.ReactNode; tone: string; label: string; help: string; value: React.ReactNode; foot: React.ReactNode; onClick?: () => void }) {
+  return (
+    <button type="button" onClick={onClick} disabled={!onClick} className="rounded-3xl border bg-card p-5 text-left shadow-[var(--shadow-card)] transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-md">
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className={cn("grid size-7 place-items-center rounded-lg", tone)}>{icon}</span>
+        <HelpLabel help={help}>{label}</HelpLabel>
+      </div>
+      <div className="mt-3 font-display text-4xl font-bold tabular-nums">{value}</div>
+      <div className="mt-1 truncate text-sm text-muted-foreground">{foot}</div>
+    </button>
+  );
+}
+
+function Mini({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-2xl bg-muted/60 p-3"><div className="text-[11px] font-semibold uppercase text-muted-foreground">{label}</div><div className="font-display text-xl font-bold tabular-nums">{value}</div></div>;
+}
+
+function Delta({ v, suffix = "" }: { v: number; suffix?: string }) {
+  const I = v > 0.01 ? ArrowUpRight : v < -0.01 ? ArrowDownRight : Minus;
+  return <span className={cn("inline-flex items-center gap-0.5 font-semibold", v > 0.01 ? "text-success" : v < -0.01 ? "text-destructive" : "text-muted-foreground")}><I className="size-3.5" />{v > 0 ? "+" : ""}{v.toFixed(2)}{suffix}</span>;
 }
