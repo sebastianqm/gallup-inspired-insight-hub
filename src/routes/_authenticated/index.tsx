@@ -192,7 +192,7 @@ function ManagerHome() {
               <p className="mt-5 text-sm font-semibold tracking-wide text-primary-foreground/80">{s.focusItem}</p>
               <h2 className="font-display text-3xl font-bold leading-tight sm:text-4xl">{label(s.focusItem)}</h2>
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-primary-foreground/85">
-                {s.respondents} respondents · confidence {s.confidence}. {cyclePlan ? `Plan #${planNumber(plans.data, cyclePlan.plan_id)} is ${stageInfo[areaStage(s.focusItem)]!.text.replace(/^[●✓] /, "").toLowerCase()}.` : "No plan for this area yet — start one in a minute."}
+                {s.respondents} respondents · confidence {s.confidence}. {cyclePlan ? `Plan #${planNumber(plans.data, cyclePlan.plan_id)} — ${stageInfo[areaStage(s.focusItem)]!.text.replace(/^[●✓] /, "").replace(/^Plan /, "")}.` : "No plan for this area yet — start one in a minute."}
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 {focusPlan ? (
