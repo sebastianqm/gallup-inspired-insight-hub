@@ -89,3 +89,7 @@
 - [x] Security: financial views/tables never granted to anon; revokes made permanent (migrations 0029/0030) after Supabase default privileges leaked ALL to anon/authenticated
 - [x] System Checks engine suite F1–F5: known-case math, run reproduces from stored inputs, ranking untouched (md5 + trace validator), privilege/column exposure audit, suppressed teams hidden — all pass live; 117/117 vitest, build OK
 - [ ] Re-run the full engine suite and the HR/Dev and employee UI sessions with a developer login — minting another user's session needs your approval, so only the manager session and server-level checks ran this turn
+
+## Agent production rollout
+- [x] Coach: deploy published console version to managers, built-in backup button, automatic fallback with history
+- [ ] Extend deploy to Orchestrator, Data and Evidence agents
