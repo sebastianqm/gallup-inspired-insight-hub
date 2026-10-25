@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Check, Clock, MessageCircleHeart, User } from "lucide-react";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_authenticated/coach")({
 });
 
 function Coach() {
+  const copy = useCopy();
   const { teamId, blockId, setBlockId } = useApp();
   const { data: blocks } = useQuery(blocksQ);
   const { data: items } = useQuery(itemsQ);

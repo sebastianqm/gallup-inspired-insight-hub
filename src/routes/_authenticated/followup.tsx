@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_authenticated/followup")({
 });
 
 function FollowUp() {
+  const copy = useCopy();
   const { teamId, role } = useApp();
   const qc = useQueryClient();
   const plans = useQuery({ ...plansQ(teamId), enabled: role !== "HR" });

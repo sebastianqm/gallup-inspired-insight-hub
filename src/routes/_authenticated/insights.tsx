@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { ArrowRight, ArrowDownRight, ArrowUpRight, Minus, ShieldCheck, Sparkles, Target, Trophy, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -35,6 +36,7 @@ const groupOf = (id: string) => GROUPS.find((g) => g.items.includes(id))?.label 
 type Score = { team_id: string | null; wave_id: string | null; item_id: string | null; mean_score: number | null; favorable_pct: number | null; respondents: number | null; suppressed: boolean | null };
 
 function Insights() {
+  const copy = useCopy();
   const { teamId } = useApp();
   const [group, setGroup] = useState("all");
   const [picked, setPicked] = useState<string | null>(null);

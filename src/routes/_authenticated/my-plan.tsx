@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/my-plan")({
 });
 
 function MyPlan() {
+  const copy = useCopy();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["my-plan"], queryFn: () => getMyTeamPlan() });
   const mark = useMutation({
