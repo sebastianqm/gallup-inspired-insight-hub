@@ -13,8 +13,8 @@ export type { DeployableKey } from './agent-production.rules';
 export type LiveAgent = { promptSystem: string; config: AgentConfiguration; agentId: string; promptVersionId: string; configVersionId: string };
 
 async function latestPublished(agentId: string, kind: 'prompt' | 'configuration') {
-  const { data } = await db.from('ai_agent_events').select('version_id,payload').eq('agent_id', agentId).eq('kind', 'publish').order('id', { ascending: false }).limit(200);
-  return (data ?? []).find((e) => (e.payload as Record<string, unknown>)?.['kind'] === kind)?.version_id ?? null;
+  const { data } = await db.from('ai_agent_events').select('version_id').eq('agent_id', agentId).eq('kind', 'publish').contains('payload', { kind }).order('id', { ascending: false }).limit(1);
+  return data?.[0]?.version_id ?? null;
 }
 
 export async function productionStatus(key: DeployableKey) {
@@ -37,9 +37,9 @@ export async function deployToProduction(actor: string, agentId: string) {
   if (agent.status === 'archived' || agent.status === 'paused') throw new Error('Activate this agent before deploying it.');
   const [promptId, configId] = await Promise.all([latestPublished(agentId, 'prompt'), latestPublished(agentId, 'configuration')]);
   if (!promptId || !configId) throw new Error('Publish a prompt and a configuration first.');
-  const { data: vs } = await db.from('ai_agent_versions').select('id,content').in('id', [promptId, configId]);
-  const prompt = promptSchema.safeParse(vs?.find((v) => v.id === promptId)?.content);
-  const config = configurationSchema.safeParse(vs?.find((v) => v.id === configId)?.content);
+  const { data: vs } = await db.from('ai_agent_versions').select('id,content,kind').eq('agent_id', agentId).in('id', [promptId, configId]);
+  const prompt = promptSchema.safeParse(vs?.find((v) => v.id === promptId && v.kind === 'prompt')?.content);
+  const config = configurationSchema.safeParse(vs?.find((v) => v.id === configId && v.kind === 'configuration')?.content);
   if (!prompt.success || !prompt.data.system.trim() || !config.success) throw new Error('The published versions are invalid.');
   validateCapabilities(config.data);
   await (await import('./provider-account.server')).resolveProviderCredential(config.data);

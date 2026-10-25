@@ -578,7 +578,6 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
 }
 
 export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
-  const llm = meteredLlm(opts.usageContext, "coach");
   const { data: b } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes").eq("block_id", opts.blockId).single();
   if (!b) throw new Error("Block not found");
   const sess = await openCoachSession(opts.sessionId, opts.teamId, opts.blockId, opts.userId, opts.planId);
@@ -623,21 +622,10 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   let feedback = "";
   let validators: Validator[] = [];
   let model = "";
-  const prod = await import("./agent-production.server");
-  let live = await prod.liveAgent("coach");
+  const runtime = await (await import('./agent-production.server')).productionLlm('coach', opts.usageContext);
   for (let attempt = 0; attempt < 2; attempt++) {
-    let r: { text: string; model: string } | null = null;
-    if (live) {
-      try {
-        r = await prod.runLive(live, `${live.promptSystem}\n\n${COACH_CONTRACT}\n\nContext:\n${JSON.stringify(context)}`, [...history, { role: "user", content: `${message}${feedback}` }]);
-        r = { ...r, model: `deployed:${r.model}` };
-      } catch (e) {
-        await prod.recordFallback("coach", live, e instanceof Error ? e.message : "error");
-        live = null;
-      }
-    }
-    if (!r) r = await llm(
-      [{ role: "system", content: `${COACH_SYSTEM}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
+    const r = await runtime.call(
+      [{ role: "system", content: `${COACH_SYSTEM}\n\n${COACH_CONTRACT}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
       COACH_SCHEMA,
     );
     model = r.model;
@@ -655,8 +643,9 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
     if (validators.every((v) => v.pass)) {
       const ns = nextStage(stage, out.stage);
       const turn = await bump(ns);
-      return { ...common, answer: out.reply!, status: "answer", stage: ns, turn, decidedBy: "model", ruleId: null, usedFields: out.used_fields ?? [], validators, retried: attempt > 0, model };
+      return { ...common, answer: out.reply ?? '', status: "answer", stage: ns, turn, decidedBy: "model", ruleId: null, usedFields: out.used_fields ?? [], validators, retried: attempt > 0, model };
     }
+    await runtime.reject();
     feedback = `\n\n(Your previous reply failed validators: ${validators.filter((v) => !v.pass).map((v) => v.name).join(", ")}. Fix them.)`;
   }
   const turn = await bump(stage);
