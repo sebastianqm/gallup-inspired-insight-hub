@@ -726,7 +726,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId };
-    calls.push({ module: "coach", coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, latency_ms: Date.now() - t0 });
+    calls.push({ module: "coach", coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
   }
   await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: d.model }).eq("trace_id", traceId);
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? i.blockId : null });
