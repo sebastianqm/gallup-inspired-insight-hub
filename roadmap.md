@@ -95,3 +95,7 @@
 - [x] Coach now shares fixed-contract/semantic-rejection fallback and metering; deployment checks agent/version-kind ownership. All four published v1 deployments left active after real Dev deployment and Manager routing/data/evidence/Coach replies with passing validators; 179 tests and build OK, no browser errors.
 - [x] Coach: deploy published console version to managers, built-in backup button, automatic fallback with history
 - [x] Extend publish/deploy/restore to Orchestrator, Data and Evidence with fixed routing, SQL/privacy and evidence contracts. Real Dev published/deployed/restored all three; real Manager traces confirm deployed routing/data/evidence, and rejected evidence recovered through built-in backup. All four restored to original built-in state after acceptance; 172 tests passed, no browser errors.
+
+## Developer Console
+- [x] App Customization: content, theme, branding, drafts, publish, rollback
+- [x] User Preview: Manager/Employee/Admin, viewport sizes, role comparison, read-only
