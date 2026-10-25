@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'node:crypto';
 import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { audit } from './agent-management.server';
-import { assertAccountProvider, safeAccount, providerAccountSchema } from './provider-account.rules';
+import { assertAccountProvider, safeAccount, providerAccountSchema, agentsUsingAccount } from './provider-account.rules';
 import type { AgentConfiguration } from './agent-management.rules';
 function vaultKey() {
   const secret = process.env['AI_PROVIDER_VAULT_SECRET'];
@@ -54,4 +54,20 @@ export async function resolveProviderCredential(config:AgentConfiguration) {
   }
   const name=config.credential==='lovable'?'LOVABLE_API_KEY':config.provider==='openai'?'OPENAI_API_KEY':config.provider==='anthropic'?'ANTHROPIC_API_KEY':'GOOGLE_API_KEY';
   const value=process.env[name];if(!value)throw new Error('Selected provider credential is not configured.');return value;
+}export async function deleteProviderAccount(actor:string,id:string) {
+  const {data:row,error}=await db.from('ai_provider_accounts').select('id,provider,label').eq('id',id).single();
+  if(error||!row)throw new Error('Account not found.');
+  const pubs=await db.from('ai_agent_events').select('agent_id,version_id').eq('kind','publish').order('id',{ascending:false}).limit(5000);
+  if(pubs.error)throw new Error('Could not verify which agents use this account.');
+  const latest=new Map<string,string>();for(const p of pubs.data ?? []) if(p.version_id&&!latest.has(p.agent_id)) latest.set(p.agent_id,p.version_id);
+  const ids=[...latest.values()];
+  const [versions,agents]=ids.length?await Promise.all([db.from('ai_agent_versions').select('id,agent_id,content').in('id',ids),db.from('ai_agents').select('id,name').in('id',[...latest.keys()])]):[{data:[],error:null},{data:[],error:null}];
+  if(versions.error||agents.error)throw new Error('Could not verify which agents use this account.');
+  const names=new Map((agents.data ?? []).map(a=>[a.id,a.name]));
+  const inUse=agentsUsingAccount(id,(versions.data ?? []).map(v=>({agentName:names.get(v.agent_id) ?? 'Agent',credential:(v.content as {credential?:unknown}|null)?.credential})));
+  if(inUse.length)throw new Error(`This account is used by the published configuration of: ${inUse.join(', ')}. Publish another credential first.`);
+  const del=await db.from('ai_provider_accounts').delete().eq('id',id);
+  if(del.error)throw new Error('Could not delete provider account.');
+  await audit(actor,null,'provider_account_deleted',{accountId:id,provider:row.provider,label:row.label});
+  return {deleted:true};
 }
