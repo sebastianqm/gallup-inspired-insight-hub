@@ -92,4 +92,4 @@
 
 ## Agent production rollout
 - [x] Coach: deploy published console version to managers, built-in backup button, automatic fallback with history
-- [ ] Extend deploy to Orchestrator, Data and Evidence agents
+- [ ] Extend publish/deploy/restore to Orchestrator, Data and Evidence with fixed routing, SQL/privacy and evidence contracts; verify real Dev and Manager flows
