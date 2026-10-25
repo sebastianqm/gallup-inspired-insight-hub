@@ -15,7 +15,6 @@ export const CONTENT_REGISTRY: CopyEntry[] = [
   { key: "nav.myplan", page: "Navigation", label: "My team plan", fallback: "My team plan", max: 30 },
   { key: "auth.title", page: "Sign in", label: "Sign-in headline", fallback: "Manager Workspace", max: 60 },
   { key: "auth.welcome", page: "Sign in", label: "Sign-in welcome text", fallback: "Turn engagement data into better conversations, actions, and follow-up — built from approved action blocks.", max: 200 },
-  { key: "home.greeting_suffix", page: "Home", label: "Welcome message (after the name)", fallback: "", max: 120 },
   { key: "insights.title", page: "Insight Explorer", label: "Page title", fallback: "Insight Explorer", max: 60 },
   { key: "insights.sub", page: "Insight Explorer", label: "Page description", fallback: "Your whole team's engagement in one view. Team members only; groups under 5 people stay hidden.", max: 200 },
   { key: "builder.title", page: "Action Plan Builder", label: "Page title", fallback: "Action Plan Builder", max: 60 },
