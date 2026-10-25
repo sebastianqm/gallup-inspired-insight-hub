@@ -198,23 +198,53 @@ function Builder() {
         }
       />
 
-      <div className="mb-4 flex flex-wrap gap-2 border-b pb-3" role="tablist" aria-label="Plan status">
-        {[ ["unfinished", "Not completed"], ["draft", "Drafts"], ["new", "New"], ["accepted", "Accepted"], ["in_progress", "In progress"], ["completed", "Completed"], ["removed", "Deleted"] ].map(([id, label]) => <Button help={id === "unfinished" ? "All drafts, new, accepted and in-progress plans." : id === "completed" || id === "removed" ? "Historical plans; details are read-only." : `Show ${label?.toLowerCase()} plans.`} key={id} role="tab" aria-selected={planTab === id} variant={planTab === id ? "default" : "ghost"} size="sm" onClick={() => { setPlanTab(id ?? "unfinished"); void navTo({ to: "/builder", search: {} }); }}>{label}</Button>)}
-      </div>
-      {openPlans.length > 0 && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">Your plans:</span>
-          {openPlans.map((p) => (
-            <Button
-              key={p.plan_id}
-              onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
-              className={cn("rounded-full border px-3 py-1.5 text-sm font-semibold transition", p.plan_id === plan?.plan_id ? "border-transparent bg-primary text-primary-foreground" : "bg-card hover:bg-mint")}
-            >
-              #{planNumber(plans.data, p.plan_id)} · {p.focus_item} · {planStage(p).replace("_", " ")}
-            </Button>
-          ))}
+      <section className="mb-6 rounded-3xl border bg-card p-5 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold">Your plans</h2>
+            <p className="text-sm text-muted-foreground">Pick a plan to open it below.</p>
+          </div>
+          <div className="flex flex-wrap gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Plan status">
+            {[["unfinished", "Active"], ["draft", "Drafts"], ["new", "New"], ["accepted", "Accepted"], ["in_progress", "In progress"], ["completed", "Completed"], ["removed", "Deleted"]].map(([id, label]) => {
+              const n = allPlans.filter(p => id === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === id).length;
+              const on = planTab === id;
+              return (
+                <button key={id} role="tab" aria-selected={on} onClick={() => { setPlanTab(id ?? "unfinished"); void navTo({ to: "/builder", search: {} }); }}
+                  className={cn("rounded-full px-3 py-1.5 text-xs font-semibold transition", on ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  {label}<span className={cn("ml-1.5 tabular-nums", on ? "text-primary" : "opacity-60")}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      )}
+        {openPlans.length > 0 && (
+          <div className="mt-4 flex gap-3 overflow-x-auto pb-1">
+            {openPlans.map((p) => {
+              const stage = planStage(p);
+              const total = (p.plan_blocks ?? []).filter((x) => x.decision !== "removed").length;
+              const done = new Set((p.events ?? []).filter((e) => e.event_type === "completed" && e.block_id).map((e) => e.block_id)).size;
+              const pct = total ? Math.round((Math.min(done, total) / total) * 100) : 0;
+              const sel = p.plan_id === plan?.plan_id;
+              const tone = stage === "in_progress" ? "bg-mint" : stage === "accepted" ? "bg-lavender" : stage === "completed" ? "bg-muted" : "bg-peach";
+              return (
+                <button key={p.plan_id} onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
+                  className={cn("group w-60 shrink-0 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md", sel ? "border-primary ring-2 ring-primary/30" : "bg-background")}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id)}</span>
+                    <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize text-foreground", tone)}>{stage.replace("_", " ")}</span>
+                  </div>
+                  <div className="mt-2 font-display text-base font-bold leading-tight">{p.focus_item} · {items.find((i) => i.item_id === p.focus_item)?.short_label ?? "Focus area"}</div>
+                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+                    <span>{total} steps</span><span className="tabular-nums">{pct}% done</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} /></div>
+                  <div className="mt-2 text-[11px] text-muted-foreground">Created {new Date(p.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
       {plans.isLoading ? (
         <div className="h-40 animate-pulse rounded-xl bg-muted" />
       ) : !plan ? planTab !== "unfinished" && planTab !== "new" ? <Empty>No plans in this group.</Empty> : (
