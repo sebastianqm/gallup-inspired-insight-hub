@@ -356,6 +356,72 @@ export type Database = {
           },
         ]
       }
+      ai_agent_production: {
+        Row: {
+          agent_id: string | null
+          agent_key: string
+          config_version_id: string | null
+          mode: string
+          prompt_version_id: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          agent_id?: string | null
+          agent_key: string
+          config_version_id?: string | null
+          mode?: string
+          prompt_version_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          agent_id?: string | null
+          agent_key?: string
+          config_version_id?: string | null
+          mode?: string
+          prompt_version_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      ai_agent_production_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          agent_id: string | null
+          agent_key: string
+          config_version_id: string | null
+          created_at: string
+          detail: Json
+          id: number
+          prompt_version_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          agent_id?: string | null
+          agent_key: string
+          config_version_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: number
+          prompt_version_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          agent_id?: string | null
+          agent_key?: string
+          config_version_id?: string | null
+          created_at?: string
+          detail?: Json
+          id?: number
+          prompt_version_id?: string | null
+        }
+        Relationships: []
+      }
       ai_agent_versions: {
         Row: {
           agent_id: string
