@@ -27,7 +27,7 @@ export function matchesProductionSchema(value: unknown, schema: OutputSchema): b
 /** A rejected custom version is never retried; the permanent backup takes over. */
 export async function guardedProductionCall<T>(custom: (() => Promise<T>) | null, builtin: () => Promise<T>, fallback: () => Promise<void>): Promise<T> {
   if (custom) {
-    try { return await custom(); } catch { await fallback(); }
+    try { return await custom(); } catch { try { await fallback(); } catch { /* Recovery must not depend on telemetry. */ } }
   }
   return builtin();
 }

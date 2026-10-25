@@ -102,7 +102,7 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
       const [messages, contract] = args;
       const selected = live;
       lastCustom = false;
-      return guardedProductionCall(selected ? async () => {
+      return guardedProductionCall<Awaited<ReturnType<typeof builtin>>>(selected ? async () => {
         const provider = selected.config.credential === 'lovable' ? 'lovable_gateway' : selected.config.provider;
         const r = await meterCall(ctx, key, provider, () => runLive(selected,
           `${selected.promptSystem}\n\nNON-EDITABLE HUDDLEUP PRODUCTION CONTRACT (takes precedence):\n${messages.filter(m => m.role === 'system').map(m => m.content).join('\n')}\nReturn JSON matching this exact schema: ${JSON.stringify(contract?.schema)}`,
@@ -127,5 +127,5 @@ export async function runLive(live: LiveAgent, system: string, messages: { role:
   const { model } = providerModel(c, key);
   const r = await generateText({ model, system, messages, abortSignal: AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
   if (!r.text.trim()) throw new Error('empty response');
-  return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
+  return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${r.response.modelId ?? c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
 }
