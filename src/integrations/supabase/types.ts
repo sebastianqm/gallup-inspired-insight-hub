@@ -550,6 +550,93 @@ export type Database = {
         }
         Relationships: []
       }
+      app_config_drafts: {
+        Row: {
+          payload: Json
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          payload?: Json
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          payload?: Json
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      app_config_versions: {
+        Row: {
+          author_id: string
+          created_at: string
+          id: string
+          payload: Json
+          restored_from: number | null
+          status: string
+          summary: Json
+          version: number
+        }
+        Insert: {
+          author_id: string
+          created_at?: string
+          id?: string
+          payload: Json
+          restored_from?: number | null
+          status?: string
+          summary?: Json
+          version: number
+        }
+        Update: {
+          author_id?: string
+          created_at?: string
+          id?: string
+          payload?: Json
+          restored_from?: number | null
+          status?: string
+          summary?: Json
+          version?: number
+        }
+        Relationships: []
+      }
+      app_media_assets: {
+        Row: {
+          alt: string
+          created_at: string
+          id: string
+          mime: string
+          path: string
+          size_bytes: number
+          slot: string
+          uploaded_by: string
+          url: string
+        }
+        Insert: {
+          alt?: string
+          created_at?: string
+          id?: string
+          mime: string
+          path: string
+          size_bytes: number
+          slot: string
+          uploaded_by: string
+          url: string
+        }
+        Update: {
+          alt?: string
+          created_at?: string
+          id?: string
+          mime?: string
+          path?: string
+          size_bytes?: number
+          slot?: string
+          uploaded_by?: string
+          url?: string
+        }
+        Relationships: []
+      }
       block_costs: {
         Row: {
           block_id: string
@@ -2023,6 +2110,14 @@ export type Database = {
           },
         ]
       }
+      app_config_published: {
+        Row: {
+          created_at: string | null
+          payload: Json | null
+          version: number | null
+        }
+        Relationships: []
+      }
       team_financial_impact_public: {
         Row: {
           ad_pct_change: number | null
@@ -2200,6 +2295,15 @@ export type Database = {
           is_unattributed: boolean
           share: number
         }[]
+      }
+      publish_app_config: {
+        Args: {
+          p_actor: string
+          p_payload: Json
+          p_restored_from: number
+          p_summary: Json
+        }
+        Returns: number
       }
       ranked_block_portfolio: {
         Args: never

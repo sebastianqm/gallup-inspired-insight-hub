@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon } from "lucide-react";
+import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye } from "lucide-react";
 import { moduleFromPath } from "@/lib/access.rules";
 import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
@@ -12,6 +12,7 @@ import { ChatPanel } from "./ChatPanel";
 import { cn } from "@/lib/utils";
 import { Hint } from "./Hint";
 import { NotificationBell } from "./NotificationBell";
+import { useCopy, useBrandImage, useAppConfig } from "@/lib/app-config";
 
 const navHelp: Record<string, string> = {
   "/": "Review your team's results, choose a focus area and open your plans.",
@@ -26,6 +27,8 @@ const navHelp: Record<string, string> = {
   "/my-plan": "See your team's action plan and mark the activities you have done.",
   "/library": "Manage blocks, pending reviews, capacity and permanent change history.",
   "/financial": "Review estimated financial impact, team inputs, block costs and coefficient history.",
+  "/customize": "Edit app texts, colors and images; save drafts, preview, publish and restore versions.",
+  "/preview": "See the app as a Manager, Employee or Admin using synthetic demo data. Read-only.",
   "/agents": "Manage versioned agent prompts, provider settings, your test history and portable packages.",
 };
 
@@ -45,6 +48,8 @@ const DEV_NAV = [
   { to: "/library", label: "Block library", icon: Boxes },
   { to: "/financial", label: "Financial impact", icon: DollarSign },
   { to: "/agents", label: "AI Agents Management", icon: Bot },
+  { to: "/customize", label: "App Customization", icon: Palette },
+  { to: "/preview", label: "User Preview", icon: Eye },
 ] as const;
 const EMP_NAV = [
   { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },
@@ -69,6 +74,10 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("hu:ask", h);
     return () => window.removeEventListener("hu:ask", h);
   }, []);
+  const copy = useCopy();
+  const logo = useBrandImage("logo");
+  const { previewing } = useAppConfig();
+  const navKey: Record<string, string> = { "/": "nav.home", "/insights": "nav.insights", "/builder": "nav.builder", "/coach": "nav.coach", "/followup": "nav.followup", "/my-plan": "nav.myplan" };
   const qc = useQueryClient();
   const navigate = useNavigate();
   const items = (isDev ? DEV_NAV : isHr ? HR_NAV : isEmp ? EMP_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
@@ -96,10 +105,10 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-5">
         <div className="flex items-center gap-2.5 px-4 pt-4 md:px-0 md:pt-0">
-          <span className="grid size-9 place-items-center rounded-xl bg-sidebar-primary text-lg">🤗</span>
+          {logo ? <img src={logo.src} alt={logo.alt} className="size-9 rounded-xl object-contain" /> : <span className="grid size-9 place-items-center rounded-xl bg-sidebar-primary text-lg">🤗</span>}
           <div>
-            <div className="font-display text-xl font-bold leading-none">HuddleUp</div>
-            <div className="text-[11px] text-sidebar-foreground/70">AI Action Block Engine</div>
+            <div className="font-display text-xl font-bold leading-none">{copy("app.name")}</div>
+            <div className="text-[11px] text-sidebar-foreground/70">{copy("app.subtitle")}</div>
           </div>
         </div>
         <nav className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col md:p-0">
@@ -107,17 +116,18 @@ export function Shell({ children }: { children: ReactNode }) {
             const active = i.to === "/" ? path === "/" : path.startsWith(i.to);
             return (
               <Hint key={i.to} text={navHelp[i.to] ?? i.label}><Link to={i.to} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
-                <i.icon className="size-4" /> {i.label}
+                <i.icon className="size-4" /> {navKey[i.to] ? copy(navKey[i.to]!) : i.label}
               </Link></Hint>
             );
           })}
         </nav>
         <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block">
-          The AI never invents an action. Every block comes from the approved library.
+          {copy("app.sidebar_note")}
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {previewing && <div className="bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold">Showing your unpublished draft in this browser only. Managers and employees still see the live version.</div>}
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
           <div className="text-sm">
             {isDev ? (
@@ -146,7 +156,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {devBlocked ? <div className="text-center text-muted-foreground">No access to this module. Contact a developer.</div> : <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>}
         </main>
         <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground sm:px-8">
-          Synthetic demo data. Not Gallup data.
+          {copy("app.footer")}
         </footer>
       </div>
 

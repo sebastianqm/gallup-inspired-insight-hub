@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Check, Clock, MessageCircleHeart, User } from "lucide-react";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_authenticated/coach")({
 });
 
 function Coach() {
+  const copy = useCopy();
   const { teamId, blockId, setBlockId } = useApp();
   const { data: blocks } = useQuery(blocksQ);
   const { data: items } = useQuery(itemsQ);
@@ -43,7 +45,7 @@ function Coach() {
 
   return (
     <div>
-      <PageTitle title="Conversation Coach" sub="Choose one of your active plans, then the step you want help with." />
+      <PageTitle title={copy("coach.title")} sub={copy("coach.sub")} />
       {plans.isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-muted" /> : !active.length ? (
         <Empty>No accepted or in-progress plans yet. <Link to="/builder" className="font-semibold text-primary hover:underline">Accept a plan</Link> to start coaching.</Empty>
       ) : (

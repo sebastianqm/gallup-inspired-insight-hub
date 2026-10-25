@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -58,6 +59,7 @@ const addDays = (d: number) => {
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function Builder() {
+  const copy = useCopy();
   const { teamId, sessionId } = useApp();
   const why = useMutation({ mutationFn: () => askHuddle({ message: "Why this plan?", sessionId, blockId: null, forceAgent: "evidence_plan" }), onError: (e) => toast.error(e.message) });
   const qc = useQueryClient();
@@ -183,7 +185,7 @@ function Builder() {
   return (
     <div>
       <PageTitle
-        title="Action Plan Builder"
+        title={copy("builder.title")}
         sub="Drag approved blocks into your plan, reorder them, and schedule each step. HuddleUp checks every change against the Action Graph."
         right={
           plan && (

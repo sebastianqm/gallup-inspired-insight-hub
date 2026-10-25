@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCopy, useBrandImage } from "@/lib/app-config";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -64,6 +65,9 @@ function AuthPage() {
     }
   }
 
+  const copy = useCopy();
+  const logo = useBrandImage("logo");
+  const loginImg = useBrandImage("login");
   async function google() {
     const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
     if (r && "error" in r && r.error) toast.error(String(r.error));
@@ -73,12 +77,13 @@ function AuthPage() {
     <div className="grid min-h-screen md:grid-cols-2">
       <div className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground md:flex">
         <div className="flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground">H</span>
-          <span className="text-lg font-bold text-sidebar-primary">HuddleUp</span>
+          {logo ? <img src={logo.src} alt={logo.alt} className="size-9 rounded-lg object-contain" /> : <span className="grid size-9 place-items-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground">H</span>}
+          <span className="text-lg font-bold text-sidebar-primary">{copy("app.name")}</span>
         </div>
         <div>
-          <h1 className="text-4xl font-extrabold leading-tight text-sidebar-primary">Manager Workspace</h1>
-          <p className="mt-3 max-w-md text-sidebar-foreground/80">Turn engagement data into better conversations, actions, and follow-up — built from approved action blocks.</p>
+          <h1 className="text-4xl font-extrabold leading-tight text-sidebar-primary">{copy("auth.title")}</h1>
+          <p className="mt-3 max-w-md text-sidebar-foreground/80">{copy("auth.welcome")}</p>
+          {loginImg && <img src={loginImg.src} alt={loginImg.alt} className="mt-6 max-h-64 rounded-2xl object-cover" />}
         </div>
         <p className="text-xs text-sidebar-foreground/60">Synthetic demo data. Not Gallup data.</p>
       </div>

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/my-plan")({
 });
 
 function MyPlan() {
+  const copy = useCopy();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["my-plan"], queryFn: () => getMyTeamPlan() });
   const mark = useMutation({
@@ -30,7 +32,7 @@ function MyPlan() {
   });
   return (
     <div>
-      <PageTitle title="My team plan" sub="Your team works on these together. Mark each activity when you have done your part." />
+      <PageTitle title={copy("myplan.title")} sub="Your team works on these together. Mark each activity when you have done your part." />
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading your plan…</p>}
       {q.error && <Empty>{q.error.message}</Empty>}
       {q.data?.length === 0 && <Empty>Your manager hasn't shared a plan yet.</Empty>}
