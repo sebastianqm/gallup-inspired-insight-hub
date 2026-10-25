@@ -81,7 +81,9 @@ export async function liveAgent(key: DeployableKey): Promise<LiveAgent | null> {
 
 export async function recordFallback(key: DeployableKey, live: LiveAgent, reason: string) {
   // Never persist provider error text: it may contain request content or credentials.
-  await db.from('ai_agent_production_history').insert({ agent_key: key, action: 'fallback', agent_id: live.agentId, prompt_version_id: live.promptVersionId, config_version_id: live.configVersionId, detail: { reason: reason === 'validation_failed' ? reason : 'provider_or_contract_failed' } });
+  try {
+    await db.from('ai_agent_production_history').insert({ agent_key: key, action: 'fallback', agent_id: live.agentId, prompt_version_id: live.promptVersionId, config_version_id: live.configVersionId, detail: { reason: reason === 'validation_failed' ? reason : 'provider_or_contract_failed' } });
+  } catch { /* A telemetry failure must never stop the permanent backup. */ }
 }
 
 /** Editable instructions cannot replace the fixed contract, scope or retrieval context. */
@@ -111,8 +113,8 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
         lastCustom = true;
         return { ...r, model: `deployed:${r.model}` };
       } : null, () => builtin(...args), async () => {
-        if (selected) await recordFallback(key, selected, 'provider_or_contract_failed');
         live = null;
+        if (selected) await recordFallback(key, selected, 'provider_or_contract_failed');
       });
     },
   };

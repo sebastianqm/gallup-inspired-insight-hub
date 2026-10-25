@@ -316,6 +316,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       ],
       ANSWER_SCHEMA,
     );
+    model = a.model;
     try {
       answer = String(JSON.parse(a.text).answer ?? "");
     } catch {
