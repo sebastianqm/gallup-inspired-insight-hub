@@ -18,7 +18,7 @@
 - [x] Eight-tab Dev console, create/edit/clone/status controls, prompt drafts/publication/diff/restore/files, provider configuration, real isolated tests, history/search, sourced unverified memory/index/invalidation/redaction and manual retention application
 - [x] Bounded ZIP export/import with manifest/checksums/path and decompression limits, explicit conflict strategy and Testing-only restoration; private 5-minute download links; all-agent export generates individual packages
 - [x] Real Dev verified create/publish, GPT→Claude→GPT in one conversation, refresh-visible history, memory follow-up, atomic completion, ZIP download/import, activation/pause rejection/archive and index rebuild. Manager UI redirects and direct server denial; owner RLS returns no rows. Mobile width 390 has no overflow; 137 tests passed, build OK. Engine 11/12 (existing Q07 gap), F1–F5 all passed with unchanged ranking hash.
-- [ ] Production rollout of configurable prompts/providers and comprehensive versioned capture for existing manager agents — current templates/tests deliberately remain isolated; this production integration is not implemented in this increment
+- [x] Configurable production prompts/providers connected for all four built-ins with published version pins, permanent backup and scoped manager validation; isolated console testing remains separate from live dispatch
 - [ ] Automatic retention scheduler, multi-account credential administration, organization-membership rollout, paginated large-history/background exports and a single all-agent ZIP — not implemented in this bounded increment
 - [ ] Direct own-provider API acceptance — blocked by absent OpenAI/Anthropic/Google credentials (managed gateway switching verified)
 - [ ] Verify Cloud backup inventory and isolated database restore — blocked by unavailable inventory/restore evidence; status explicitly unverified
@@ -92,4 +92,4 @@
 
 ## Agent production rollout
 - [x] Coach: deploy published console version to managers, built-in backup button, automatic fallback with history
-- [ ] Extend deploy to Orchestrator, Data and Evidence agents
+- [x] Extend publish/deploy/restore to Orchestrator, Data and Evidence with fixed routing, SQL/privacy and evidence contracts. Real Dev published/deployed/restored all three; real Manager traces confirm deployed routing/data/evidence, and rejected evidence recovered through built-in backup. All four restored to original built-in state after acceptance; 172 tests passed, no browser errors.

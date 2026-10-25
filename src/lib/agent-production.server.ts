@@ -1,12 +1,14 @@
-// Guarded production rollout for console agents (currently the Conversation Coach only).
+// Guarded production rollout for all four built-in console agents.
 // Built-in production code stays the permanent backup: any failure falls back to it.
 import { generateText } from 'ai';
 import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { configurationSchema, promptSchema, validateCapabilities, type AgentConfiguration } from './agent-management.rules';
 import { agentRecord, audit } from './agent-management.server';
+import { deployableKeySchema, isDeployableKey, matchesProductionSchema, guardedProductionCall, type DeployableKey } from './agent-production.rules';
+import { meterCall, meteredLlm, type UsageContext } from './usage.server';
 
-export const DEPLOYABLE_KEYS = ['coach'] as const;
-export type DeployableKey = (typeof DEPLOYABLE_KEYS)[number];
+export const DEPLOYABLE_KEYS = deployableKeySchema.options;
+export type { DeployableKey } from './agent-production.rules';
 
 export type LiveAgent = { promptSystem: string; config: AgentConfiguration; agentId: string; promptVersionId: string; configVersionId: string };
 
@@ -30,8 +32,8 @@ export async function productionStatus(key: DeployableKey) {
 
 export async function deployToProduction(actor: string, agentId: string) {
   const agent = await agentRecord(agentId);
-  const key = agent.builtin_key as DeployableKey | null;
-  if (!key || !DEPLOYABLE_KEYS.includes(key)) throw new Error('Only the Conversation Coach can be deployed to managers for now.');
+  const key = agent.builtin_key;
+  if (!isDeployableKey(key)) throw new Error('Only the four built-in agents can be deployed to managers.');
   if (agent.status === 'archived' || agent.status === 'paused') throw new Error('Activate this agent before deploying it.');
   const [promptId, configId] = await Promise.all([latestPublished(agentId, 'prompt'), latestPublished(agentId, 'configuration')]);
   if (!promptId || !configId) throw new Error('Publish a prompt and a configuration first.');
@@ -40,6 +42,7 @@ export async function deployToProduction(actor: string, agentId: string) {
   const config = configurationSchema.safeParse(vs?.find((v) => v.id === configId)?.content);
   if (!prompt.success || !prompt.data.system.trim() || !config.success) throw new Error('The published versions are invalid.');
   validateCapabilities(config.data);
+  await (await import('./provider-account.server')).resolveProviderCredential(config.data);
   const now = new Date().toISOString();
   const up = await db.from('ai_agent_production').upsert({ agent_key: key, mode: 'custom', agent_id: agentId, prompt_version_id: promptId, config_version_id: configId, updated_by: actor, updated_at: now });
   if (up.error) throw new Error('Could not deploy.');
@@ -50,8 +53,8 @@ export async function deployToProduction(actor: string, agentId: string) {
 
 export async function rollbackToBuiltin(actor: string, agentId: string) {
   const agent = await agentRecord(agentId);
-  const key = agent.builtin_key as DeployableKey | null;
-  if (!key || !DEPLOYABLE_KEYS.includes(key)) throw new Error('This agent has no production backup.');
+  const key = agent.builtin_key;
+  if (!isDeployableKey(key)) throw new Error('This agent has no production backup.');
   const up = await db.from('ai_agent_production').upsert({ agent_key: key, mode: 'builtin', agent_id: null, prompt_version_id: null, config_version_id: null, updated_by: actor, updated_at: new Date().toISOString() });
   if (up.error) throw new Error('Could not restore the backup.');
   await db.from('ai_agent_production_history').insert({ agent_key: key, action: 'rollback', agent_id: agentId, actor_id: actor });
@@ -64,11 +67,11 @@ export async function liveAgent(key: DeployableKey): Promise<LiveAgent | null> {
   try {
     const { data: row } = await db.from('ai_agent_production').select('*').eq('agent_key', key).maybeSingle();
     if (!row || row.mode !== 'custom' || !row.agent_id || !row.prompt_version_id || !row.config_version_id) return null;
-    const { data: agent } = await db.from('ai_agents').select('status').eq('id', row.agent_id).maybeSingle();
-    if (!agent || agent.status === 'archived' || agent.status === 'paused') return null;
-    const { data: vs } = await db.from('ai_agent_versions').select('id,content').in('id', [row.prompt_version_id, row.config_version_id]);
-    const prompt = promptSchema.safeParse(vs?.find((v) => v.id === row.prompt_version_id)?.content);
-    const config = configurationSchema.safeParse(vs?.find((v) => v.id === row.config_version_id)?.content);
+    const { data: agent } = await db.from('ai_agents').select('status,builtin_key').eq('id', row.agent_id).maybeSingle();
+    if (!agent || agent.builtin_key !== key || agent.status === 'archived' || agent.status === 'paused') return null;
+    const { data: vs } = await db.from('ai_agent_versions').select('id,content,kind').eq('agent_id', row.agent_id).in('id', [row.prompt_version_id, row.config_version_id]);
+    const prompt = promptSchema.safeParse(vs?.find((v) => v.id === row.prompt_version_id && v.kind === 'prompt')?.content);
+    const config = configurationSchema.safeParse(vs?.find((v) => v.id === row.config_version_id && v.kind === 'configuration')?.content);
     if (!prompt.success || !config.success) return null;
     return { promptSystem: [prompt.data.system, prompt.data.developer, prompt.data.templates].filter(Boolean).join('\n'), config: config.data, agentId: row.agent_id, promptVersionId: row.prompt_version_id, configVersionId: row.config_version_id };
   } catch {
@@ -77,7 +80,44 @@ export async function liveAgent(key: DeployableKey): Promise<LiveAgent | null> {
 }
 
 export async function recordFallback(key: DeployableKey, live: LiveAgent, reason: string) {
-  await db.from('ai_agent_production_history').insert({ agent_key: key, action: 'fallback', agent_id: live.agentId, prompt_version_id: live.promptVersionId, config_version_id: live.configVersionId, detail: { reason: reason.slice(0, 200) } });
+  // Never persist provider error text: it may contain request content or credentials.
+  try {
+    await db.from('ai_agent_production_history').insert({ agent_key: key, action: 'fallback', agent_id: live.agentId, prompt_version_id: live.promptVersionId, config_version_id: live.configVersionId, detail: { reason: reason === 'validation_failed' ? reason : 'provider_or_contract_failed' } });
+  } catch { /* A telemetry failure must never stop the permanent backup. */ }
+}
+
+/** Editable instructions cannot replace the fixed contract, scope or retrieval context. */
+export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
+  const builtin = meteredLlm(ctx, key);
+  let live = await liveAgent(key);
+  let lastCustom = false;
+  const reject = async () => {
+    if (!lastCustom || !live) return false;
+    await recordFallback(key, live, 'validation_failed');
+    live = null;
+    lastCustom = false;
+    return true;
+  };
+  return {
+    reject,
+    call: async (...args: Parameters<typeof builtin>) => {
+      const [messages, contract] = args;
+      const selected = live;
+      lastCustom = false;
+      return guardedProductionCall<Awaited<ReturnType<typeof builtin>>>(selected ? async () => {
+        const provider = selected.config.credential === 'lovable' ? 'lovable_gateway' : selected.config.provider;
+        const r = await meterCall(ctx, key, provider, () => runLive(selected,
+          `${selected.promptSystem}\n\nNON-EDITABLE HUDDLEUP PRODUCTION CONTRACT (takes precedence):\n${messages.filter(m => m.role === 'system').map(m => m.content).join('\n')}\nReturn JSON matching this exact schema: ${JSON.stringify(contract?.schema)}`,
+          messages.filter((m): m is { role: 'user' | 'assistant'; content: string } => m.role === 'user' || m.role === 'assistant')));
+        if (contract && !matchesProductionSchema(JSON.parse(r.text), contract.schema)) throw new Error('invalid_contract');
+        lastCustom = true;
+        return { ...r, model: `deployed:${r.model}` };
+      } : null, () => builtin(...args), async () => {
+        live = null;
+        if (selected) await recordFallback(key, selected, 'provider_or_contract_failed');
+      });
+    },
+  };
 }
 
 /** Runs the deployed model with the deployed prompt. JSON contract and validators stay in production code. */
@@ -89,5 +129,5 @@ export async function runLive(live: LiveAgent, system: string, messages: { role:
   const { model } = providerModel(c, key);
   const r = await generateText({ model, system, messages, abortSignal: AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
   if (!r.text.trim()) throw new Error('empty response');
-  return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
+  return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${r.response.modelId ?? c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
 }

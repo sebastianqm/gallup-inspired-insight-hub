@@ -4,5 +4,5 @@
 - `/agents` operations verify enabled developer and module:agents access before privileged imports; history/memory are owner-scoped because configuration management does not authorize private employee content.
 - Agent versions/events/audit are immutable app-owned records; publication appends a pointer, and transactional turn/import functions preserve exact versions, ownership and idempotency across providers.
 - Extend providers in agent-execution.server.ts with capability/credential validation, native SDK protocols, actual usage and terminal-denial handling; secret references stay request-scoped server-side to prevent leaks.
-- Only deployable built-ins (Coach) reach managers via ai_agent_production: deploy pins published versions, the built-in code is the permanent backup and any live failure falls back automatically; the JSON contract and validators stay in code.
+- All four built-ins reach managers via ai_agent_production: deployment pins published prompt/configuration versions per agent key; built-in code is the permanent backup, provider/contract/validator failures fall back, and routing, SQL/privacy, retrieval and evidence validators remain non-editable code.
 - Packages use bounded streaming ZIP validation, SHA-256 file manifests, explicit Testing-only import and private expiring downloads; exports never establish database backup or restore health.

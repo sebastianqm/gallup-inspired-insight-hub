@@ -2,6 +2,7 @@
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
 import { journeyEvent, meterCall, meteredLlm, type UsageContext, type ModelUsage } from "./usage.server";
+import { matchesProductionSchema } from './agent-production.rules';
 import {
   COACH_TURN_LIMIT,
   CAUSAL,
@@ -62,7 +63,7 @@ const ROUTE_TOOL = {
   },
 };
 
-type RouterProvider = "anthropic" | "lovable_gateway" | "rule";
+type RouterProvider = "anthropic" | "lovable_gateway" | "openai" | "google" | "rule";
 class RouterTerminalError extends Error {}
 
 async function claudeRoute(userText: string, gatewayOnly = false, usageContext?: UsageContext): Promise<{ input: unknown; model: string; provider: RouterProvider }> {
@@ -154,8 +155,24 @@ export async function orchestrator(input: {
   if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
   const ctx = input.lastMessages.length ? `Recent messages (context only):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 300)}`).join("\n")}\n\n` : "";
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
+  const userText = `${ctx}${sel}\nNew message: ${input.message}`;
+  const prod = await import('./agent-production.server');
+  const live = await prod.liveAgent('orchestrator');
+  if (live) {
+    try {
+      const provider = live.config.credential === 'lovable' ? 'lovable_gateway' : live.config.provider;
+      const r = await meterCall(input.usageContext, 'orchestrator', provider, () => prod.runLive(live,
+        `${live.promptSystem}\n\nNON-EDITABLE ROUTING CONTRACT (takes precedence):\n${ROUTER_SYSTEM}\nFor this deployed call, return JSON only, not a tool call. Exact schema: ${JSON.stringify({ ...ROUTE_TOOL.input_schema, additionalProperties: false })}`,
+        [{ role: 'user', content: userText }]));
+      const raw: unknown = JSON.parse(r.text);
+      if (!matchesProductionSchema(raw, { ...ROUTE_TOOL.input_schema, additionalProperties: false })) throw new Error('invalid_route');
+      return { ...postRoute(raw, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: `deployed:${r.model}`, provider };
+    } catch {
+      await prod.recordFallback('orchestrator', live, 'provider_or_contract_failed');
+    }
+  }
   try {
-    const r = await claudeRoute(`${ctx}${sel}\nNew message: ${input.message}`, false, input.usageContext);
+    const r = await claudeRoute(userText, false, input.usageContext);
     return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model, provider: r.provider };
   } catch (error) {
     if (error instanceof RouterTerminalError) throw error;
@@ -221,7 +238,8 @@ function scopeGuard(sql: string, teamId: string): string | null {
 }
 
 export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext): Promise<DataOut> {
-  const llm = meteredLlm(usageContext, "data");
+  const runtime = await (await import('./agent-production.server')).productionLlm('data', usageContext);
+  const llm = runtime.call;
   const base = (s: DataOut["status"], answer: string, extra: Partial<DataOut> = {}): DataOut => ({
     status: s,
     answer,
@@ -255,12 +273,14 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
     sql = String(o.sql ?? "").trim().replace(/;+\s*$/, "");
     const sg = scopeGuard(sql, teamId);
     if (sg) {
+      await runtime.reject();
       guard = sg;
       feedback = `\nYour previous SQL was rejected: it referenced another team. Only use team_id '${teamId}' or company-wide aggregates.`;
       continue;
     }
     const { data, error } = await db.rpc("run_readonly_query", { sql });
     if (error) {
+      await runtime.reject();
       guard = `db_rejected: ${error.message}`;
       feedback = `\nYour previous SQL failed: ${error.message}. Write a corrected query.`;
       continue;
@@ -268,6 +288,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
     rows = ((data as Json[]) ?? []).slice(0, 200);
     // Row-level scope check: never return another team's rows.
     if (rows.some((r) => typeof r["team_id"] === "string" && r["team_id"] !== teamId)) {
+      await runtime.reject();
       guard = "other_team_rows";
       rows = [];
       feedback = `\nYour previous SQL returned other teams' rows. Only return team '${teamId}' or company aggregates without team_id.`;
@@ -295,6 +316,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       ],
       ANSWER_SCHEMA,
     );
+    model = a.model;
     try {
       answer = String(JSON.parse(a.text).answer ?? "");
     } catch {
@@ -302,6 +324,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
     }
     bad = unsupportedNumbers(answer, allowed);
     if (answer && !bad.length && !CAUSAL.test(answer)) return { status: "answered", answer, sql, columns, rows, model, checks: { guard, sql_attempts: attempts, number_check: "pass", unsupported_numbers: [] } };
+    await runtime.reject();
     fb = `\nYour previous answer was rejected (${bad.length ? `numbers not in rows: ${bad.join(", ")}` : "causal wording or empty"}). Rewrite it.`;
   }
   const first = rows[0]!;
@@ -370,7 +393,8 @@ export type EvidenceOut = {
 const NEW_ACTION = /\b(make|create|invent|design|build)\b.{0,30}\b(block|action|activity)\b/i;
 
 export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined }): Promise<EvidenceOut> {
-  const llm = meteredLlm(opts.usageContext, "evidence");
+  const runtime = await (await import('./agent-production.server')).productionLlm('evidence', opts.usageContext);
+  const llm = runtime.call;
   const empty = (status: EvidenceOut["status"], answer: string): EvidenceOut => ({ status, mode: "question", items: [], note: answer, answer, packetSources: [], missing: [], scores: [], validators: [], retried: false, model: "rule" });
   if (NEW_ACTION.test(message)) return empty("refused", "Only approved blocks can be used. To swap a block, use Replace in the Action Plan Builder.");
   const a = await analyze(opts.teamId);
@@ -464,6 +488,7 @@ export async function evidenceAgent(message: string, opts: { teamId: string; pla
       const note = [out.note, missing.length ? `Missing sources (not used): ${missing.join(", ")}` : ""].filter(Boolean).join(" ");
       return { status: "answered", mode, items, note, answer: items.map((i) => i.explanation).join(" "), packetSources, missing, scores, validators, retried: attempt > 0, model };
     }
+    await runtime.reject();
     feedback = `\n\nYour previous answer failed these checks: ${validators.filter((v) => !v.pass).map((v) => `${v.name} (${v.detail ?? ""})`).join("; ")}. Fix them.`;
   }
   // Safe fallback: block names + linked sources straight from the database.
@@ -706,7 +731,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     answer = r.answer;
     model = r.model;
     payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
-    calls.push({ module: "data", status: r.status, sql: r.sql, row_count: r.rows.length, ...r.checks, latency_ms: Date.now() - t0 });
+    calls.push({ module: "data", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - t0 });
     validators = [
       { name: "sql_guard", pass: r.checks.guard === "pass" || r.status !== "answered", detail: r.checks.guard, agent: "data" },
       { name: "number_check", pass: r.checks.number_check !== "fail_used_template", detail: r.checks.number_check, agent: "data" },
@@ -717,7 +742,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, mode: r.mode, items: r.items, note: r.note, packetSources: r.packetSources, missing: r.missing, scores: r.scores };
-    calls.push({ module: "evidence", status: r.status, mode: r.mode, packet_sources: r.packetSources, missing: r.missing, retry: r.retried, latency_ms: Date.now() - t0 });
+    calls.push({ module: "evidence", status: r.status, mode: r.mode, packet_sources: r.packetSources, missing: r.missing, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
     await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, user_id: i.userId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
   } else {
     if (!i.blockId) throw new Error("Select a block before using the coach.");

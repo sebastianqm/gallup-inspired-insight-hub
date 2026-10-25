@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./huddle.server", () => ({ db: {}, llm: vi.fn(), SYSTEM_RULES: "", analyze: vi.fn() }));
+vi.mock('./agent-production.server', () => ({ liveAgent: vi.fn().mockResolvedValue(null), runLive: vi.fn(), recordFallback: vi.fn().mockResolvedValue(undefined) }));
 import { orchestrator } from "./agents.server";
+import { liveAgent, runLive, recordFallback } from './agent-production.server';
+import { defaultConfiguration } from './agent-management.rules';
 
 const input = { message: "Which Q12 item is lowest?", role: "Manager", blockId: null, coachSessionOpen: false, lastMessages: [] };
 function reply(model = "returned-model", decision = { route: "data", reason_code: "data_question", confidence: 0.9 }) {
   return new Response(`data: ${JSON.stringify({ type: "message_start", message: { model } })}\n\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: JSON.stringify(decision) } })}\n\ndata: {"type":"message_stop"}\n\n`);
 }
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.mocked(liveAgent).mockResolvedValue(null); vi.clearAllMocks(); });
 describe("Agent 1 provider selection", () => {
   it("uses the direct endpoint and default model, recording the API-returned model", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "test-only-placeholder");
@@ -74,5 +77,20 @@ describe("Agent 1 provider selection", () => {
     vi.stubGlobal("fetch", fetcher);
     await expect(orchestrator(input)).rejects.toThrow("access/configuration");
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('uses the deployed Orchestrator while fixed financial routing takes precedence', async () => {
+    vi.mocked(liveAgent).mockResolvedValue({promptSystem:'Custom router',config:defaultConfiguration,agentId:'a',promptVersionId:'p',configVersionId:'c'});
+    vi.mocked(runLive).mockResolvedValue({text:JSON.stringify({route:'evidence',reason_code:'financial_question',confidence:0.9}),model:'openai:returned-model',usage:{input:10,output:5,cached:null}});
+    const result=await orchestrator(input);
+    expect(result).toMatchObject({route:'data',provider:'lovable_gateway',model:'deployed:openai:returned-model'});
+    expect(runLive).toHaveBeenCalledTimes(1);
+  });
+  it('falls back to the original router when a deployed version returns content instead of routing', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY','');
+    vi.mocked(liveAgent).mockResolvedValue({promptSystem:'Custom router',config:defaultConfiguration,agentId:'a',promptVersionId:'p',configVersionId:'c'});
+    vi.mocked(runLive).mockResolvedValue({text:JSON.stringify({answer:'invented content'}),model:'openai:custom',usage:{input:10,output:5,cached:null}});
+    const fetcher=vi.fn().mockResolvedValue(reply());vi.stubGlobal('fetch',fetcher);
+    expect(await orchestrator(input)).toMatchObject({route:'data',model:'returned-model'});
+    expect(recordFallback).toHaveBeenCalledTimes(1);expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
