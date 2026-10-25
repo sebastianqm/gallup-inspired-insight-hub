@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { agentSchema, configurationSchema, promptSchema, validateCapabilities } from './agent-management.rules';
 import type { AuthContext } from './access.server';
+import { deployableKeySchema } from './agent-production.rules';
 async function guard(context:AuthContext) { const a=await import('./access.server');await a.requireDeveloper(context);await a.requireAccess(context,'module:agents'); }
 const idSchema=z.object({agentId:z.string().uuid()});
 export const getAgentsOverview=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
@@ -23,6 +24,6 @@ export const redactAgentEvent=createServerFn({method:'POST'}).middleware([requir
 export const exportManagedAgent=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(idSchema.extend({since:z.string().datetime().optional()})).handler(async({context,data})=>{await guard(context);return(await import('./agent-packages.server')).exportAgent(context.userId,data.agentId,data.since);});
 export const previewAgentImport=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(z.object({base64:z.string().max(14000000)})).handler(async({context,data})=>{await guard(context);return(await(await import('./agent-packages.server')).readPackage(context.userId,data.base64)).preview;});
 export const importManagedAgent=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(z.object({base64:z.string().max(14000000),identifier:agentSchema.shape.identifier,restoreId:z.string().uuid().optional(),confirmation:z.literal('IMPORT')})).handler(async({context,data})=>{await guard(context);return(await import('./agent-packages.server')).importPackage(context.userId,data.base64,data.identifier,data.restoreId);});
-export const getProductionStatus=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{await guard(context);return(await import('./agent-production.server')).productionStatus('coach');});
+export const getProductionStatus=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(z.object({key:deployableKeySchema})).handler(async({context,data})=>{await guard(context);return(await import('./agent-production.server')).productionStatus(data.key);});
 export const deployAgentToProduction=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(idSchema).handler(async({context,data})=>{await guard(context);return(await import('./agent-production.server')).deployToProduction(context.userId,data.agentId);});
 export const restoreBuiltinBackup=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(idSchema).handler(async({context,data})=>{await guard(context);return(await import('./agent-production.server')).rollbackToBuiltin(context.userId,data.agentId);});
