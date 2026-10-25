@@ -202,7 +202,8 @@ function Customize() {
             {changes.length ? <ul className="list-disc pl-5 text-sm">{changes.map(c => <li key={c}>{c}</li>)}</ul> : <p className="text-sm text-muted-foreground">No changes yet.</p>}</Panel>
         </TabsContent>
 
-        <TabsContent value="history">
+        <TabsContent value="history" className="space-y-3">
+          {ws.data?.published && <Button variant="outline" onClick={() => setConfirm({ restore: 0 })}><RotateCcw /> Reset to built-in defaults</Button>}
           <Panel className="divide-y p-0">
             {(ws.data?.versions ?? []).map((v: any, i: number) => (
               <div key={v.id} className="flex flex-wrap items-center gap-3 p-4">
@@ -224,7 +225,7 @@ function Customize() {
       <AlertDialog open={!!confirm} onOpenChange={o => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirm === "publish" ? "Publish these changes to everyone?" : `Restore version ${typeof confirm === "object" && confirm ? confirm.restore : ""}?`}</AlertDialogTitle>
+            <AlertDialogTitle>{confirm === "publish" ? "Publish these changes to everyone?" : typeof confirm === "object" && confirm?.restore === 0 ? "Reset to the built-in defaults?" : `Restore version ${typeof confirm === "object" && confirm ? confirm.restore : ""}?`}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="text-sm">
                 {confirm === "publish" ? <>
