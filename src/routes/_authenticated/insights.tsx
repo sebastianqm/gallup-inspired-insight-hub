@@ -185,14 +185,14 @@ function Insights() {
 
 function Kpi({ icon, tone, label, help, value, foot, onClick }: { icon: React.ReactNode; tone: string; label: string; help: string; value: React.ReactNode; foot: React.ReactNode; onClick?: () => void }) {
   return (
-    <button type="button" onClick={onClick} disabled={!onClick} className="rounded-3xl border bg-card p-5 text-left shadow-[var(--shadow-card)] transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-md">
+    <div role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) onClick(); }} className={cn("rounded-3xl border bg-card p-5 text-left shadow-[var(--shadow-card)] transition", onClick && "cursor-pointer hover:-translate-y-0.5 hover:shadow-md")}>
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <span className={cn("grid size-7 place-items-center rounded-lg", tone)}>{icon}</span>
         <HelpLabel help={help}>{label}</HelpLabel>
       </div>
       <div className="mt-3 font-display text-4xl font-bold tabular-nums">{value}</div>
       <div className="mt-1 truncate text-sm text-muted-foreground">{foot}</div>
-    </button>
+    </div>
   );
 }
 
