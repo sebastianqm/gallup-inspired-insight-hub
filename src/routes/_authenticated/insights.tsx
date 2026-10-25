@@ -59,7 +59,7 @@ function Insights() {
     .map((r) => {
       const id = r.item_id!;
       const series = (waves ?? []).map((w) => s.find((x) => x.wave_id === w.wave_id && x.item_id === id)).filter((x) => x?.mean_score != null);
-      const latest = series.at(-1)!;
+      const latest = series.at(-1) ?? r;
       return { id, mean: Number(r.mean_score), fav: Number(r.favorable_pct ?? 0), n: Number(r.respondents ?? 0), latest: Number(latest.mean_score), delta: Number(latest.mean_score) - Number(r.mean_score), pulses: series.length, company: company.get(id) };
     })
     .sort((a, b) => a.id.localeCompare(b.id));
