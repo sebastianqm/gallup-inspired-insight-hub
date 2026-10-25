@@ -183,7 +183,7 @@ function Builder() {
   return (
     <div>
       <PageTitle
-        title="Action Plan Builder"
+        title={copy("builder.title")}
         sub="Drag approved blocks into your plan, reorder them, and schedule each step. HuddleUp checks every change against the Action Graph."
         right={
           plan && (

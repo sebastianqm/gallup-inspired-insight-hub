@@ -9,6 +9,8 @@ export const MODULES = [
   { id: "admin", label: "User management", path: "/admin", devOnly: true },
   { id: "journey", label: "User journeys", path: "/journey", devOnly: true },
   { id: "agents", label: "AI Agents Management", path: "/agents", devOnly: true },
+  { id: "customize", label: "App Customization", path: "/customize", devOnly: true },
+  { id: "preview", label: "User Preview", path: "/preview", devOnly: true },
   { id: "library", label: "Block library", path: "/library", devOnly: false },
   { id: "financial", label: "Financial impact", path: "/financial", devOnly: false },
   { id: "myplan", label: "My team plan", path: "/my-plan", devOnly: false },

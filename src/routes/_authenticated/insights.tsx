@@ -80,7 +80,7 @@ function Insights() {
 
   return (
     <div>
-      <PageTitle title="Insight Explorer" sub="Your whole team's engagement in one view. Team members only; groups under 5 people stay hidden." />
+      <PageTitle title={copy("insights.title")} sub={copy("insights.sub")} />
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-32 animate-pulse rounded-3xl bg-muted" />)}</div>
       ) : suppressed || !rows.length ? (

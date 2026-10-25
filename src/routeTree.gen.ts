@@ -26,6 +26,7 @@ import { Route as AuthenticatedMyPlanRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedTestsRouteImport } from './routes/_authenticated/tests'
 import { Route as AuthenticatedBlocksBlockIdRouteImport } from './routes/_authenticated/blocks.$blockId'
 import { Route as ApiPublicClientErrorsRouteImport } from './routes/api/public/client-errors'
+import { Route as ApiPublicBrandingAssetIdRouteImport } from './routes/api/public/branding.$assetId'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -112,6 +113,12 @@ const ApiPublicClientErrorsRoute = ApiPublicClientErrorsRouteImport.update({
   path: '/api/public/client-errors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicBrandingAssetIdRoute =
+  ApiPublicBrandingAssetIdRouteImport.update({
+    id: '/api/public/branding/$assetId',
+    path: '/api/public/branding/$assetId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/tests': typeof AuthenticatedTestsRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
+  '/api/public/branding/$assetId': typeof ApiPublicBrandingAssetIdRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -148,6 +156,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
+  '/api/public/branding/$assetId': typeof ApiPublicBrandingAssetIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -168,6 +177,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
+  '/api/public/branding/$assetId': typeof ApiPublicBrandingAssetIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/tests'
     | '/blocks/$blockId'
     | '/api/public/client-errors'
+    | '/api/public/branding/$assetId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/'
     | '/blocks/$blockId'
     | '/api/public/client-errors'
+    | '/api/public/branding/$assetId'
   id:
     | '__root__'
     | '/_authenticated'
@@ -225,12 +237,14 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/blocks/$blockId'
     | '/api/public/client-errors'
+    | '/api/public/branding/$assetId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ApiPublicClientErrorsRoute: typeof ApiPublicClientErrorsRoute
+  ApiPublicBrandingAssetIdRoute: typeof ApiPublicBrandingAssetIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -354,6 +368,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicClientErrorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/branding/$assetId': {
+      id: '/api/public/branding/$assetId'
+      path: '/api/public/branding/$assetId'
+      fullPath: '/api/public/branding/$assetId'
+      preLoaderRoute: typeof ApiPublicBrandingAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -398,6 +419,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ApiPublicClientErrorsRoute: ApiPublicClientErrorsRoute,
+  ApiPublicBrandingAssetIdRoute: ApiPublicBrandingAssetIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

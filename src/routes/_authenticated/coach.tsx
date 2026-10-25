@@ -43,7 +43,7 @@ function Coach() {
 
   return (
     <div>
-      <PageTitle title="Conversation Coach" sub="Choose one of your active plans, then the step you want help with." />
+      <PageTitle title={copy("coach.title")} sub={copy("coach.sub")} />
       {plans.isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-muted" /> : !active.length ? (
         <Empty>No accepted or in-progress plans yet. <Link to="/builder" className="font-semibold text-primary hover:underline">Accept a plan</Link> to start coaching.</Empty>
       ) : (

@@ -43,7 +43,7 @@ function FollowUp() {
 
   return (
     <div>
-      <PageTitle title="Follow-up and Learning" sub="Results are associations from synthetic data. They do not show that a block caused a change." />
+      <PageTitle title={copy("followup.title")} sub="Results are associations from synthetic data. They do not show that a block caused a change." />
       {role !== "HR" && (
         <div className="space-y-5">
           {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
