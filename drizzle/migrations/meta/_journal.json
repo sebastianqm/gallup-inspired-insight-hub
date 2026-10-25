@@ -267,6 +267,13 @@
       "when": 1792886057118,
       "tag": "0037_ai_provider_account_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1792887930640,
+      "tag": "0038_agent_production_deployments",
+      "breakpoints": true
     }
   ]
 }

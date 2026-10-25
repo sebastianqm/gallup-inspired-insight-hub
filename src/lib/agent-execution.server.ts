@@ -16,7 +16,7 @@ export function configuredKey(config:AgentConfiguration,keys:ExecutionKeys) {
   const key=config.credential==='lovable'?keys.lovable:keys[config.provider];
   if(!key) throw new Error('Selected provider credential is not configured.');return key;
 }
-function providerModel(config:AgentConfiguration,key:string) {
+export function providerModel(config:AgentConfiguration,key:string) {
   const managed=config.credential==='lovable';const run=createLovableAiGatewayRunIdFetch();
   const options={apiKey:key,...(managed?{baseURL:'https://ai.gateway.lovable.dev/v1',headers:{'Lovable-API-Key':key,'X-Lovable-AIG-SDK':'vercel-ai-sdk'},fetch:run.fetch}:{})};
   if(config.provider==='openai')return {model:createOpenAI(options).responses(managed?config.model:config.model.replace(/^openai\//,'')),run};
