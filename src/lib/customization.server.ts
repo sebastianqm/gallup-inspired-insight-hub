@@ -62,12 +62,13 @@ export async function publishDraft(userId: string) {
 }
 
 export async function restoreVersion(userId: string, version: number) {
-  const { data } = await db().from("app_config_versions").select("payload").eq("version", version).maybeSingle();
+  // Version 0 means the built-in defaults (no overrides).
+  const { data } = version === 0 ? { data: { payload: EMPTY_CONFIG } } : await db().from("app_config_versions").select("payload").eq("version", version).maybeSingle();
   if (!data) throw new Error("That version does not exist.");
   const payload = configPayloadSchema.parse(data.payload);
   await checkMedia(payload);
   const before = (await published())?.payload ?? EMPTY_CONFIG;
-  const summary = [`Restored version ${version}`, ...diffConfig(before, payload)];
+  const summary = [version === 0 ? "Reset to built-in defaults" : `Restored version ${version}`, ...diffConfig(before, payload)];
   const { data: v, error } = await db().rpc("publish_app_config", { p_actor: userId, p_payload: payload, p_summary: summary, p_restored_from: version });
   if (error) throw new Error("Restore failed. Nothing was changed.");
   return { version: v as number };

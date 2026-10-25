@@ -25,7 +25,7 @@ export const publishCustomization = createServerFn({ method: "POST" }).middlewar
   await guard(context);
   return (await import("./customization.server")).publishDraft(context.userId);
 });
-export const restoreCustomization = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ version: z.number().int().positive() })).handler(async ({ context, data }) => {
+export const restoreCustomization = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator(z.object({ version: z.number().int().nonnegative() })).handler(async ({ context, data }) => {
   await guard(context);
   return (await import("./customization.server")).restoreVersion(context.userId, data.version);
 });
