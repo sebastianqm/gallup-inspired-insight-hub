@@ -17,6 +17,7 @@ import { Route as AuthenticatedAgentsRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedBuilderRouteImport } from './routes/_authenticated/builder'
 import { Route as AuthenticatedCoachRouteImport } from './routes/_authenticated/coach'
+import { Route as AuthenticatedCustomizeRouteImport } from './routes/_authenticated/customize'
 import { Route as AuthenticatedFinancialRouteImport } from './routes/_authenticated/financial'
 import { Route as AuthenticatedFollowupRouteImport } from './routes/_authenticated/followup'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
@@ -65,6 +66,11 @@ const AuthenticatedBuilderRoute = AuthenticatedBuilderRouteImport.update({
 const AuthenticatedCoachRoute = AuthenticatedCoachRouteImport.update({
   id: '/coach',
   path: '/coach',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCustomizeRoute = AuthenticatedCustomizeRouteImport.update({
+  id: '/customize',
+  path: '/customize',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedFinancialRoute = AuthenticatedFinancialRouteImport.update({
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuthenticatedAuditRoute
   '/builder': typeof AuthenticatedBuilderRoute
   '/coach': typeof AuthenticatedCoachRoute
+  '/customize': typeof AuthenticatedCustomizeRoute
   '/financial': typeof AuthenticatedFinancialRoute
   '/followup': typeof AuthenticatedFollowupRoute
   '/insights': typeof AuthenticatedInsightsRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AuthenticatedAuditRoute
   '/builder': typeof AuthenticatedBuilderRoute
   '/coach': typeof AuthenticatedCoachRoute
+  '/customize': typeof AuthenticatedCustomizeRoute
   '/financial': typeof AuthenticatedFinancialRoute
   '/followup': typeof AuthenticatedFollowupRoute
   '/insights': typeof AuthenticatedInsightsRoute
@@ -167,6 +175,7 @@ export interface FileRoutesById {
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/builder': typeof AuthenticatedBuilderRoute
   '/_authenticated/coach': typeof AuthenticatedCoachRoute
+  '/_authenticated/customize': typeof AuthenticatedCustomizeRoute
   '/_authenticated/financial': typeof AuthenticatedFinancialRoute
   '/_authenticated/followup': typeof AuthenticatedFollowupRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
@@ -189,6 +198,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/builder'
     | '/coach'
+    | '/customize'
     | '/financial'
     | '/followup'
     | '/insights'
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/builder'
     | '/coach'
+    | '/customize'
     | '/financial'
     | '/followup'
     | '/insights'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/_authenticated/audit'
     | '/_authenticated/builder'
     | '/_authenticated/coach'
+    | '/_authenticated/customize'
     | '/_authenticated/financial'
     | '/_authenticated/followup'
     | '/_authenticated/insights'
@@ -303,6 +315,13 @@ declare module '@tanstack/react-router' {
       path: '/coach'
       fullPath: '/coach'
       preLoaderRoute: typeof AuthenticatedCoachRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/customize': {
+      id: '/_authenticated/customize'
+      path: '/customize'
+      fullPath: '/customize'
+      preLoaderRoute: typeof AuthenticatedCustomizeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/financial': {
@@ -384,6 +403,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedBuilderRoute: typeof AuthenticatedBuilderRoute
   AuthenticatedCoachRoute: typeof AuthenticatedCoachRoute
+  AuthenticatedCustomizeRoute: typeof AuthenticatedCustomizeRoute
   AuthenticatedFinancialRoute: typeof AuthenticatedFinancialRoute
   AuthenticatedFollowupRoute: typeof AuthenticatedFollowupRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
@@ -401,6 +421,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedBuilderRoute: AuthenticatedBuilderRoute,
   AuthenticatedCoachRoute: AuthenticatedCoachRoute,
+  AuthenticatedCustomizeRoute: AuthenticatedCustomizeRoute,
   AuthenticatedFinancialRoute: AuthenticatedFinancialRoute,
   AuthenticatedFollowupRoute: AuthenticatedFollowupRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
