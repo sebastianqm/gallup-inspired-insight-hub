@@ -91,6 +91,6 @@
 - [ ] Re-run the full engine suite and the HR/Dev and employee UI sessions with a developer login — minting another user's session needs your approval, so only the manager session and server-level checks ran this turn
 
 ## Agent production rollout
-- [ ] Unify Coach with the same fixed-contract/validator fallback as Data and Evidence; verify published-version ownership and live manager execution before leaving the console deployments active
+- [x] Coach now shares fixed-contract/semantic-rejection fallback and metering; deployment checks agent/version-kind ownership. All four published v1 deployments left active after real Dev deployment and Manager routing/data/evidence/Coach replies with passing validators; 179 tests and build OK, no browser errors.
 - [x] Coach: deploy published console version to managers, built-in backup button, automatic fallback with history
 - [x] Extend publish/deploy/restore to Orchestrator, Data and Evidence with fixed routing, SQL/privacy and evidence contracts. Real Dev published/deployed/restored all three; real Manager traces confirm deployed routing/data/evidence, and rejected evidence recovered through built-in backup. All four restored to original built-in state after acceptance; 172 tests passed, no browser errors.
