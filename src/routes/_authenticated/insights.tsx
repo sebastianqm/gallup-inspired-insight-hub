@@ -67,8 +67,8 @@ function Insights() {
   const overall = rows.length ? rows.reduce((a, r) => a + r.mean, 0) / rows.length : 0;
   const companyOverall = company.size ? [...company.values()].reduce((a, b) => a + b, 0) / company.size : null;
   const fav = rows.length ? rows.reduce((a, r) => a + r.fav, 0) / rows.length : 0;
-  const strength = [...rows].sort((a, b) => b.mean - a.mean)[0];
-  const focus = [...rows].sort((a, b) => a.mean - b.mean)[0];
+  const strength = [...rows].sort((a, b) => b.mean - a.mean)[0]!;
+  const focus = [...rows].sort((a, b) => a.mean - b.mean)[0]!;
   const respondents = Math.max(0, ...rows.map((r) => r.n));
   const visible = group === "all" ? rows : rows.filter((r) => GROUPS.find((g) => g.id === group)!.items.includes(r.id));
   const sel = rows.find((r) => r.id === (picked ?? focus?.id));
