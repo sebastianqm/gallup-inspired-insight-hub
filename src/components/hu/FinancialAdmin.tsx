@@ -223,3 +223,25 @@ function AssumptionsEditor({ assumptions, history, onSaved }: { assumptions: Adm
     </section>
   );
 }
+
+/** Shows how Total and Net are built, with the stored run values. */
+function NetBreakdown({ t, includeTA }: { t: AdminData["teams"][number]; includeTA: boolean }) {
+  const p = t.parts;
+  const m = (v: number | null) => (v == null ? "—" : money(v));
+  const cost = t.implementation_cost ?? 0;
+  return (
+    <details>
+      <summary className="cursor-pointer text-sm font-semibold text-primary">Total & net breakdown · {t.name}</summary>
+      <div className="mt-3 space-y-2 border-l-2 border-primary pl-3 text-sm">
+        <p><span className="font-semibold">1. Disengagement cost avoided</span> = cost at baseline − cost at follow-up = {m(p.cost_baseline)} − {m(p.cost_followup)} = <b>{m(p.lens_a)}</b></p>
+        <p className="text-xs text-muted-foreground">Cost at each wave = people × average salary × (% actively disengaged × AD coefficient + % not engaged × NE coefficient).</p>
+        <p><span className="font-semibold">2. Turnover savings</span> = exits avoided ({p.exits_avoided?.toFixed(3) ?? "—"}) × average salary × replacement multiplier = <b>{m(p.turnover_savings)}</b></p>
+        <p><span className="font-semibold">3. Absence savings</span> = days saved ({p.days_saved?.toFixed(2) ?? "—"}) × average salary ÷ working days = <b>{m(p.absence_savings)}</b></p>
+        <p className="text-xs text-muted-foreground">Exits avoided and days saved scale with the engagement improvement share ({p.impact_fraction == null ? "—" : `${(p.impact_fraction * 100).toFixed(1)}%`}).</p>
+        <p className="pt-1"><span className="font-semibold">Total</span> = {includeTA ? `${m(p.lens_a)} + ${m(p.turnover_savings)} + ${m(p.absence_savings)}` : `${m(p.lens_a)} (turnover and absence excluded by assumptions)`} = <b>{m(t.total_impact)}</b></p>
+        <p><span className="font-semibold">Net</span> = Total − Cost = {m(t.total_impact)} − {m(cost)} = <b>{m(t.net_impact)}</b></p>
+        <p><span className="font-semibold">ROI</span> = Net ÷ Cost = {t.roi == null ? "n/a (no cost)" : `${(t.roi * 100).toFixed(1)}%`}</p>
+      </div>
+    </details>
+  );
+}
