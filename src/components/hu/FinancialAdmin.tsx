@@ -75,6 +75,7 @@ export function FinancialAdmin({ blocks }: { blocks: { block_id: string; name: s
                       <td className="px-2 py-2 text-xs text-muted-foreground">{time(t.last_run)}</td>
                       <td className="px-2 py-2"><Button size="sm" variant="outline" disabled={recalc.isPending} help="Recalculate only this team with the latest waves and current inputs." onClick={() => recalc.mutate(t.team_id)}><RefreshCw /> Recalculate</Button></td>
                     </tr>
+                    {!t.suppressed && t.total_impact != null && <tr><td colSpan={11} className="px-2 pt-3"><NetBreakdown t={t} includeTA={!!d.assumptions?.include_turnover_absence} /></td></tr>}
                     {!t.suppressed && <tr className="border-b"><td colSpan={11} className="px-2 py-3"><details><summary className="cursor-pointer text-sm font-semibold text-primary">Cost breakdown · {t.name}</summary><div className="mt-3 space-y-3">{t.cost_breakdown.length === 0 && <p>No time-based breakdown stored.</p>}{t.cost_breakdown.map((l, i) => <div key={i} className="border-l-2 border-primary pl-3"><p className="font-semibold">{l.block_id ?? l.label} {l.plan_id ? `· ${l.plan_id}` : ""}</p><p className="break-words">{l.formula ?? `${l.label}: ${money(l.cost)}`}</p>{l.hourly_rate != null && <p className="text-xs text-muted-foreground">Hourly rate: ${l.hourly_rate.toFixed(8)}/h · People-hours: {l.hours?.toFixed(4)}</p>}</div>)}</div></details></td></tr>}
                     </Fragment>
                   ))}
@@ -220,5 +221,27 @@ function AssumptionsEditor({ assumptions, history, onSaved }: { assumptions: Adm
         ))}
       </div>
     </section>
+  );
+}
+
+/** Shows how Total and Net are built, with the stored run values. */
+function NetBreakdown({ t, includeTA }: { t: AdminData["teams"][number]; includeTA: boolean }) {
+  const p = t.parts;
+  const m = (v: number | null) => (v == null ? "—" : money(v));
+  const cost = t.implementation_cost ?? 0;
+  return (
+    <details>
+      <summary className="cursor-pointer text-sm font-semibold text-primary">Total & net breakdown · {t.name}</summary>
+      <div className="mt-3 space-y-2 border-l-2 border-primary pl-3 text-sm">
+        <p><span className="font-semibold">1. Disengagement cost avoided</span> = cost at baseline − cost at follow-up = {m(p.cost_baseline)} − {m(p.cost_followup)} = <b>{m(p.lens_a)}</b></p>
+        <p className="text-xs text-muted-foreground">Cost at each wave = people × average salary × (% actively disengaged × AD coefficient + % not engaged × NE coefficient).</p>
+        <p><span className="font-semibold">2. Turnover savings</span> = exits avoided ({p.exits_avoided?.toFixed(3) ?? "—"}) × average salary × replacement multiplier = <b>{m(p.turnover_savings)}</b></p>
+        <p><span className="font-semibold">3. Absence savings</span> = days saved ({p.days_saved?.toFixed(2) ?? "—"}) × average salary ÷ working days = <b>{m(p.absence_savings)}</b></p>
+        <p className="text-xs text-muted-foreground">Exits avoided and days saved scale with the engagement improvement share ({p.impact_fraction == null ? "—" : `${(p.impact_fraction * 100).toFixed(1)}%`}).</p>
+        <p className="pt-1"><span className="font-semibold">Total</span> = {includeTA ? `${m(p.lens_a)} + ${m(p.turnover_savings)} + ${m(p.absence_savings)}` : `${m(p.lens_a)} (turnover and absence excluded by assumptions)`} = <b>{m(t.total_impact)}</b></p>
+        <p><span className="font-semibold">Net</span> = Total − Cost = {m(t.total_impact)} − {m(cost)} = <b>{m(t.net_impact)}</b></p>
+        <p><span className="font-semibold">ROI</span> = Net ÷ Cost = {t.roi == null ? "n/a (no cost)" : `${(t.roi * 100).toFixed(1)}%`}</p>
+      </div>
+    </details>
   );
 }
