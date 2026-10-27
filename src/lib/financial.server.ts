@@ -429,6 +429,11 @@ export async function getAdminFinancialData(ctx: AuthContext) {
       n: num("n"), grand_mean_change: num("grand_mean_change"), ad_pct_change: num("ad_pct_change"),
       total_impact: num("total_impact"), implementation_cost: num("implementation_cost"),
       net_impact: num("net_impact"), roi: num("roi"),
+      parts: {
+        cost_baseline: num("cost_baseline"), cost_followup: num("cost_followup"), lens_a: num("lens_a"),
+        impact_fraction: num("impact_fraction"), exits_avoided: num("exits_avoided"), turnover_savings: num("turnover_savings"),
+        days_saved: num("days_saved"), absence_savings: num("absence_savings"),
+      },
       illustrative: r?.illustrative ?? null, suppressed: r?.suppressed ?? null, last_run: r?.created_at ?? null,
       cost_breakdown: (r?.suppressed ? [] : res["cost_breakdown"] ?? []) as CostBreakdownLine[],
     };
