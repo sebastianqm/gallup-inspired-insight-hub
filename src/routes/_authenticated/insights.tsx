@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/lib/app-state";
-import { itemsQ, scoresQ, wavesQ } from "@/lib/queries";
+import { itemsQ, scoresQ, waveShortLabel, wavesQ } from "@/lib/queries";
 import { PageTitle, PrivacyHidden, fmt } from "@/components/hu/kit";
 import { HelpLabel } from "@/components/hu/Hint";
 import { cn } from "@/lib/utils";

@@ -185,7 +185,7 @@ export async function orchestrator(input: {
 // Agent 2: Data agent (text-to-SQL; the database does the math)
 // ======================================================================
 const DATA_SCHEMA = `You can query ONLY these tables/views:
-team_q12_scores(team_id text 'T01'..'T12', wave_id text ('W0' baseline 2026-02-02 has all 12 items; 'W1' 6-week pulse 2026-03-30 and 'W2' 12-week pulse 2026-05-11 only have Q04), item_id text 'Q01'..'Q12', respondents int, mean_score numeric 1-5 (NULL when suppressed), favorable_pct numeric 0-100, suppressed boolean). Team members only; managers excluded. "This quarter" means W0. "Latest" means the latest wave that has the item.
+team_q12_scores(team_id text 'T01'..'T12', wave_id text ('W0' baseline 2026-02-02 has all 12 items; 'W1' 6-week pulse 2026-03-30 and 'W2' 12-week pulse 2026-05-11 only have Q04; 'H202402'..'H202601' are monthly pre-HuddleUp history with all 12 items, wave_id = 'H' + YYYYMM), item_id text 'Q01'..'Q12', respondents int, mean_score numeric 1-5 (NULL when suppressed), favorable_pct numeric 0-100, suppressed boolean). Team members only; managers excluded. "This quarter" means W0. "Latest" means the latest wave that has the item.
 signals(signal_id, team_id, metric_id, baseline_value, current_value, company_value, delta, respondents, confidence, computed_at)
 plans(plan_id, team_id, focus_item, block_sequence, status, decision, created_at)
 plan_blocks(plan_id, position, block_id, decision, replaced_by_block_id, due_date)
