@@ -44,7 +44,7 @@ export async function analyze(teamId: string, focusItem?: string) {
   const lowest = [...base].sort((a, b) => Number(a.mean_score) - Number(b.mean_score) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
   // Manager may choose another area; default is the lowest item
   const focus = (focusItem && base.find((r) => r.item_id === focusItem)) || lowest;
-  const pulses = rows.filter((r) => r.item_id === focus.item_id && r.wave_id !== BASELINE_WAVE && !r.suppressed).sort((a, b) => String(b.wave_id).localeCompare(String(a.wave_id)));
+  const pulses = rows.filter((r) => r.item_id === focus.item_id && r.wave_id !== BASELINE_WAVE && String(r.wave_id).startsWith("W") && !r.suppressed).sort((a, b) => String(b.wave_id).localeCompare(String(a.wave_id)));
   const latest = pulses[0] ?? focus;
   const peers = (all ?? []).filter((r) => r.item_id === focus.item_id);
   const company = peers.length ? Math.round((peers.reduce((s, r) => s + Number(r.mean_score), 0) / peers.length) * 100) / 100 : null;

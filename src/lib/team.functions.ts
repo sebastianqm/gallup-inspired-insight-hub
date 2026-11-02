@@ -81,7 +81,7 @@ export const getTeamPlanProgress = createServerFn({ method: "POST" }).middleware
   const { db } = await import("./huddle.server");
   await db.rpc("start_due_plans");
   const [{ data: members }, { data: plans }, { data: accounts }] = await Promise.all([
-    db.from("employees").select("employee_id,role,tenure_band,work_mode,employment_type").eq("team_id", team).eq("is_manager", false).order("employee_id"),
+    db.from("employees").select("employee_id,role,tenure_band,work_mode,employment_type").eq("team_id", team).eq("is_manager", false).is("termination_date", null).order("employee_id"),
     db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).in("status", OPEN),
     db.from("profiles").select("employee_id,full_name").eq("team_id", team).not("employee_id", "is", null),
   ]);
