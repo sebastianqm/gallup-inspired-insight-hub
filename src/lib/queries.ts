@@ -80,5 +80,5 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function waveShortLabel(waveId: string) {
   const fixed: Record<string, string> = { W0: "Baseline", W1: "Pulse 1", W2: "Pulse 2" };
   const m = /^H(\d{4})(\d{2})$/.exec(waveId);
-  return fixed[waveId] ?? (m ? `${MONTHS[Number(m[2]) - 1]} ${m[1].slice(2)}` : waveId);
+  return fixed[waveId] ?? (m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]!.slice(2)}` : waveId);
 }

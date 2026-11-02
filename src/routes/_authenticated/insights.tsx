@@ -24,7 +24,6 @@ export const Route = createFileRoute("/_authenticated/insights")({
   component: Insights,
 });
 
-const waveLabel: Record<string, string> = { baseline: "Baseline", pulse_1: "Pulse 1", pulse_2: "Pulse 2" };
 const GROUPS = [
   { id: "all", label: "All 12", items: [] as string[] },
   { id: "basic", label: "Basic needs", items: ["Q01", "Q02"] },
