@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { analyzeTeam, recommendPlan } from "@/lib/huddle.functions";
 import { getMyFinancialImpact } from "@/lib/financial.functions";
-import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ } from "@/lib/queries";
+import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ, waveShortLabel } from "@/lib/queries";
 import { HelpLabel } from "@/components/hu/Hint";
 import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
@@ -87,7 +87,7 @@ function ManagerHome() {
           const co = (all ?? []).filter((r) => r.wave_id === "W0" && r.item_id === id && !r.suppressed).map((r) => Number(r.mean_score));
           return { id, label: label(id) ?? id, team: t ? Number(t.mean_score) : null, company: co.length ? co.reduce((x, y) => x + y, 0) / co.length : null, favorable: t?.favorable_pct != null ? Number(t.favorable_pct) : null };
         }),
-        focus: { id: sg.focusItem, label: label(sg.focusItem) ?? sg.focusItem, suggested: sg.focusItem === sg.suggestedItem, trend: mine.filter((r) => r.item_id === sg.focusItem).sort((x, y) => String(x.wave_id).localeCompare(String(y.wave_id))).map((r) => ({ wave: waveName[String(r.wave_id)] ?? String(r.wave_id), value: Number(r.mean_score) })) },
+        focus: { id: sg.focusItem, label: label(sg.focusItem) ?? sg.focusItem, suggested: sg.focusItem === sg.suggestedItem, trend: mine.filter((r) => r.item_id === sg.focusItem).sort((x, y) => String(x.wave_id).localeCompare(String(y.wave_id))).slice(-9).map((r) => ({ wave: waveShortLabel(String(r.wave_id)), value: Number(r.mean_score) })) },
         plans: (plans.data ?? []).filter((p) => p.status !== "removed").sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).map((p) => {
           const pr = progress?.plans[p.plan_id];
           return { number: planNumber(plans.data, p.plan_id), area: p.focus_item ?? "", areaLabel: label(p.focus_item ?? undefined) ?? "", status: p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status, progress: pr ? pr.teamProgress : null, members: pr?.members ?? null, viewed: pr?.viewed ?? null, blocks: [] };

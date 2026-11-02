@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/lib/app-state";
-import { itemsQ, scoresQ, wavesQ } from "@/lib/queries";
+import { itemsQ, scoresQ, waveShortLabel, wavesQ } from "@/lib/queries";
 import { PageTitle, PrivacyHidden, fmt } from "@/components/hu/kit";
 import { HelpLabel } from "@/components/hu/Hint";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,6 @@ export const Route = createFileRoute("/_authenticated/insights")({
   component: Insights,
 });
 
-const waveLabel: Record<string, string> = { baseline: "Baseline", pulse_1: "Pulse 1", pulse_2: "Pulse 2" };
 const GROUPS = [
   { id: "all", label: "All 12", items: [] as string[] },
   { id: "basic", label: "Basic needs", items: ["Q01", "Q02"] },
@@ -60,7 +59,7 @@ function Insights() {
   const rows = base
     .map((r) => {
       const id = r.item_id!;
-      const series = (waves ?? []).map((w) => s.find((x) => x.wave_id === w.wave_id && x.item_id === id)).filter((x) => x?.mean_score != null);
+      const series = (waves ?? []).filter((w) => w.wave_type !== "historical_monthly").map((w) => s.find((x) => x.wave_id === w.wave_id && x.item_id === id)).filter((x) => x?.mean_score != null);
       const latest = series.at(-1) ?? r;
       return { id, mean: Number(r.mean_score), fav: Number(r.favorable_pct ?? 0), n: Number(r.respondents ?? 0), latest: Number(latest.mean_score), delta: Number(latest.mean_score) - Number(r.mean_score), pulses: series.length, company: company.get(id) };
     })
@@ -76,7 +75,7 @@ function Insights() {
   const sel = rows.find((r) => r.id === (picked ?? focus?.id));
   const trend = (waves ?? []).map((w) => {
     const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === sel?.id);
-    return { wave: waveLabel[w.wave_type] ?? w.wave_type, team: x?.mean_score != null ? Number(x.mean_score) : null };
+    return { wave: waveShortLabel(w.wave_id), team: x?.mean_score != null ? Number(x.mean_score) : null };
   }).filter((t) => t.team != null);
   const radar = rows.map((r) => ({ item: r.id, team: r.mean, company: r.company ?? null }));
 

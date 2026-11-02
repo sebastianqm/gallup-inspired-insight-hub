@@ -22,9 +22,14 @@ export const scoresQ = (teamId?: string) =>
   queryOptions({
     queryKey: ["scores", teamId ?? "all"],
     queryFn: async () => {
-      let q = supabase.from("team_q12_scores").select("*");
-      if (teamId) q = q.eq("team_id", teamId);
-      return must(await q);
+      const out: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        let q = supabase.from("team_q12_scores").select("*").order("team_id").order("wave_id").order("item_id").range(from, from + 999);
+        if (teamId) q = q.eq("team_id", teamId);
+        const page = must(await q);
+        out.push(...page);
+        if (page.length < 1000) return out as NonNullable<typeof page>;
+      }
     },
   });
 export const blocksQ = queryOptions({
@@ -69,3 +74,11 @@ export const tracesQ = (term: string) =>
       return must(await q);
     },
   });
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Short label for a survey wave: W0/W1/W2 or historical monthly H202402 -> "Feb 24". */
+export function waveShortLabel(waveId: string) {
+  const fixed: Record<string, string> = { W0: "Baseline", W1: "Pulse 1", W2: "Pulse 2" };
+  const m = /^H(\d{4})(\d{2})$/.exec(waveId);
+  return fixed[waveId] ?? (m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]!.slice(2)}` : waveId);
+}
