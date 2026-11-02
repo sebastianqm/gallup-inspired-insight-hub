@@ -281,6 +281,13 @@
       "when": 1792895159772,
       "tag": "0039_app_customization",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793662446848,
+      "tag": "0040_historical_waves",
+      "breakpoints": true
     }
   ]
 }

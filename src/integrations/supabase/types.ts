@@ -959,6 +959,7 @@ export type Database = {
           age_band: string | null
           employee_id: string
           employment_type: string | null
+          exit_reason: string | null
           hire_date: string | null
           is_manager: boolean
           manager_id: string | null
@@ -966,12 +967,14 @@ export type Database = {
           role_level: string
           team_id: string
           tenure_band: string
+          termination_date: string | null
           work_mode: string | null
         }
         Insert: {
           age_band?: string | null
           employee_id: string
           employment_type?: string | null
+          exit_reason?: string | null
           hire_date?: string | null
           is_manager?: boolean
           manager_id?: string | null
@@ -979,12 +982,14 @@ export type Database = {
           role_level: string
           team_id: string
           tenure_band: string
+          termination_date?: string | null
           work_mode?: string | null
         }
         Update: {
           age_band?: string | null
           employee_id?: string
           employment_type?: string | null
+          exit_reason?: string | null
           hire_date?: string | null
           is_manager?: boolean
           manager_id?: string | null
@@ -992,6 +997,7 @@ export type Database = {
           role_level?: string
           team_id?: string
           tenure_band?: string
+          termination_date?: string | null
           work_mode?: string | null
         }
         Relationships: [
