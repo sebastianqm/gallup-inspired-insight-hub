@@ -57,7 +57,7 @@ function NetworkPage() {
   const pos = new Map<string, { x: number; y: number; a: number }>();
   if (view === "circle") ordered.forEach((b, i) => { const a = (i / Math.max(ordered.length, 1)) * Math.PI * 2 - Math.PI / 2; pos.set(b.block_id, { x: CX + R * Math.cos(a), y: CY + R * Math.sin(a), a }); });
   else if (view === "force") DIMENSIONS.forEach((_, di) => {
-    const grp = live.filter(id => dimIdx(id) === di); const [ax, ay] = [[215, 165], [605, 165], [215, 455], [605, 455]][di]!;
+    const grp = live.filter(id => dimIdx(id) === di); const ax = [215, 605, 215, 605][di] ?? 215, ay = [165, 165, 455, 455][di] ?? 165;
     grp.forEach((id, i) => { const ang = (i / Math.max(grp.length, 1)) * Math.PI * 2 - Math.PI / 2; const rr = grp.length === 1 ? 0 : 95; pos.set(id, { x: ax + rr * Math.cos(ang), y: ay + rr * Math.sin(ang) * 0.85, a: ang }); });
   });
   else cols.forEach((col, ci) => col.forEach((id, i) => pos.set(id, { x: COLX[ci]!, y: 50 + i * (CH + GAP), a: 0 })));
