@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { getNetworkPlans } from "@/lib/network.functions";
 import { blocksQ, edgesQ } from "@/lib/queries";
-import { DIMENSIONS, dimensionOf, networkAt, timelineMonths, sequenceStages, forceLayout, type Dimension, type NetLink, type NetPlan } from "@/lib/block-network.rules";
+import { DIMENSIONS, dimensionOf, networkAt, timelineMonths, sequenceStages, type Dimension, type NetLink, type NetPlan } from "@/lib/block-network.rules";
 import { PageTitle, Pill } from "@/components/hu/kit";
 import { Button } from "@/components/ui/button";
 
@@ -48,11 +48,19 @@ function NetworkPage() {
   const dimIdx = (id: string) => { const b = blocks.find(x => x.block_id === id); return b ? DIMENSIONS.findIndex(d => d.id === dimensionOf(b.q12_item)) : 0; };
   const ids = ordered.map(b => b.block_id);
   const stages = useMemo(() => sequenceStages(ids, links, plans, asOf), [ids.join(), links, plans, asOf]);
-  const force = useMemo(() => forceLayout(ids, dimIdx, links.map(l => ({ from: l.from, to: l.to, w: l.uses || 0.5 })), W, H), [ids.join(), links]);
+    const connected = new Set(links.flatMap(l => [l.from, l.to]));
+  const live = view === "circle" ? ids : ids.filter(id => connected.has(id));
+  const CW = 230, CH = 46, GAP = 14, COLX = [16, 295, 574];
+  const cols = [1, 2, 3].map(st => live.filter(id => stages.get(id) === st).sort((x, y) => dimIdx(x) - dimIdx(y)));
+  const flowH = 60 + Math.max(1, ...cols.map(c => c.length)) * (CH + GAP);
+  const VH = view === "flow" ? flowH : H;
   const pos = new Map<string, { x: number; y: number; a: number }>();
   if (view === "circle") ordered.forEach((b, i) => { const a = (i / Math.max(ordered.length, 1)) * Math.PI * 2 - Math.PI / 2; pos.set(b.block_id, { x: CX + R * Math.cos(a), y: CY + R * Math.sin(a), a }); });
-  else if (view === "force") ids.forEach(id => { const q = force.get(id)!; pos.set(id, { ...q, a: Math.atan2(q.y - CY, q.x - CX) }); });
-  else for (let st = 1; st <= 4; st++) { const col = ids.filter(id => stages.get(id) === st); col.forEach((id, i) => pos.set(id, { x: 70 + (st - 1) * 205, y: 70 + (i + 0.5) * ((H - 80) / Math.max(col.length, 1)), a: 0 })); }
+  else if (view === "force") DIMENSIONS.forEach((_, di) => {
+    const grp = live.filter(id => dimIdx(id) === di); const ax = [215, 605, 215, 605][di] ?? 215, ay = [165, 165, 455, 455][di] ?? 165;
+    grp.forEach((id, i) => { const ang = (i / Math.max(grp.length, 1)) * Math.PI * 2 - Math.PI / 2; const rr = grp.length === 1 ? 0 : 95; pos.set(id, { x: ax + rr * Math.cos(ang), y: ay + rr * Math.sin(ang) * 0.85, a: ang }); });
+  });
+  else cols.forEach((col, ci) => col.forEach((id, i) => pos.set(id, { x: COLX[ci]!, y: 50 + i * (CH + GAP), a: 0 })));
   const usage = new Map<string, number>();
   links.forEach(l => { usage.set(l.from, (usage.get(l.from) ?? 0) + l.uses); usage.set(l.to, (usage.get(l.to) ?? 0) + l.uses); });
   const visible = links.filter(l => pos.has(l.from) && pos.has(l.to));
@@ -66,10 +74,11 @@ function NetworkPage() {
 
   return <div>
     <PageTitle title="Block Network" right={<Pill tone="ok">{fmt(asOf)}</Pill>} />
-    <p className="mb-6 max-w-2xl text-muted-foreground">Each dot is an action block. Lines show which blocks managers chained together in real plans. Watch connections appear and grow as more plans are built and completed.</p>
+    <p className="mb-6 max-w-2xl text-muted-foreground">How action blocks connect into plans, and how those connections grow over time. Press play to watch it from the first plan to today.</p>
 
     <div className="mb-4 inline-flex rounded-xl border bg-card p-1">{([["flow", "Sequence flow"], ["force", "Network"], ["circle", "Circle"]] as const).map(([v, l]) => <Button key={v} size="sm" variant={view === v ? "default" : "ghost"} onClick={() => setView(v)}>{l}</Button>)}</div>
-    {view === "flow" && <p className="mb-4 text-sm text-muted-foreground">Left to right: where each block usually sits in a plan. Arrows show which block came right after another. Dashed arrows go backwards.</p>}
+    {view === "force" && <p className="mb-4 text-sm text-muted-foreground">Blocks grouped by Gallup area. Bigger dots were used more; lines crossing between areas show how plans mix areas.</p>}
+    {view === "flow" && <p className="mb-4 text-sm text-muted-foreground">Read left to right: each card sits in the step where managers usually place it. Solid arrows are real "this came next" choices in plans; faint dashed arrows are sequences the library suggests. Only connected blocks are shown.</p>}
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <Button size="sm" variant={filter === "all" ? "default" : "outline"} onClick={() => setFilter("all")}>All areas</Button>
       {DIMENSIONS.map(d => <Button key={d.id} size="sm" variant={filter === d.id ? "default" : "outline"} onClick={() => setFilter(d.id)}><span className="size-2.5 rounded-full" style={{ background: COLOR[d.id] }} />{d.label}</Button>)}
@@ -77,29 +86,44 @@ function NetworkPage() {
 
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="rounded-3xl border bg-card p-4">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Block network as of ${fmt(asOf)}`}>
-          <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted-foreground)" /></marker></defs>
-          {view === "flow" && ["1 · Open", "2 · Build", "3 · Deepen", "4 · Extend"].map((t, i) => <text key={t} x={70 + i * 205} y={28} fontSize={12} fontWeight={700} fill="var(--muted-foreground)">{t}</text>)}
+        <svg viewBox={`0 0 ${W} ${VH}`} className="h-auto w-full" role="img" aria-label={`Block network as of ${fmt(asOf)}`}>
+          <defs>{(["arrowOn", "arrowOff"] as const).map(m => <marker key={m} id={m} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill={m === "arrowOn" ? "var(--primary)" : "var(--chart-2)"} opacity={m === "arrowOn" ? 1 : 0.5} /></marker>)}</defs>
+          {view === "force" && DIMENSIONS.map((d, i) => <g key={d.id}><circle cx={[215, 605, 215, 605][i]} cy={[165, 165, 455, 455][i]} r={135} fill={COLOR[d.id]} opacity={0.06} /><text x={[215, 605, 215, 605][i]} y={[165, 165, 455, 455][i]! + 4} fontSize={13} fontWeight={800} textAnchor="middle" fill={COLOR[d.id]} letterSpacing={0.5}>{d.label.toUpperCase()}</text></g>)}
+          {view === "flow" && ["Step 1 · Open", "Step 2 · Build", "Step 3 · Close"].map((t, i) => <text key={t} x={COLX[i]! + 4} y={28} fontSize={13} fontWeight={800} fill="var(--muted-foreground)" letterSpacing={0.5}>{t.toUpperCase()}</text>)}
           {visible.map(l => {
             const a = pos.get(l.from)!, b = pos.get(l.to)!;
+            if (view === "flow" && b.x <= a.x) return null;
             const on = dimOn(l.from) || dimOn(l.to);
             const focus = !selected || l.from === selected || l.to === selected;
             const isNew = newOnes.includes(l);
-            const w = l.uses > 0 ? 1.5 + (l.uses / maxUse) * 7 : 1;
-            const fwd = b.x > a.x + 10; const d = view === "flow" ? `M${a.x},${a.y} C${a.x + 100},${a.y} ${b.x - 100},${b.y} ${b.x},${b.y}` : view === "force" ? `M${a.x},${a.y} L${b.x},${b.y}` : `M${a.x},${a.y} Q${CX},${CY} ${b.x},${b.y}`;
-            return <path key={l.key} d={d} fill="none" markerEnd={view === "flow" && l.uses > 0 ? "url(#arrow)" : undefined}
-              stroke={l.uses > 0 ? (l.completed > 0 ? "var(--primary)" : "var(--chart-2)") : "var(--border)"}
-              strokeWidth={w} strokeDasharray={l.uses === 0 || (view === "flow" && !fwd) ? "4 5" : undefined}
-              opacity={!on || !focus ? 0.08 : l.uses > 0 ? 0.75 : 0.5}
-              className={isNew ? "animate-pulse" : undefined} style={{ transition: "stroke-width .6s, opacity .6s" }} />;
+            const w = l.uses > 0 ? 2.5 + (l.uses / maxUse) * 6 : 1.5;
+            const d = view === "flow"
+              ? `M${a.x + CW},${a.y + CH / 2} C${a.x + CW + 30},${a.y + CH / 2} ${b.x - 30},${b.y + CH / 2} ${b.x - 4},${b.y + CH / 2}`
+              : view === "force" ? `M${a.x},${a.y} Q${(a.x + b.x) / 2 + (b.y - a.y) * 0.15},${(a.y + b.y) / 2 - (b.x - a.x) * 0.15} ${b.x},${b.y}` : `M${a.x},${a.y} Q${CX},${CY} ${b.x},${b.y}`;
+            return <path key={l.key} d={d} fill="none" markerEnd={view === "flow" ? `url(#${l.uses > 0 ? "arrowOn" : "arrowOff"})` : undefined}
+              stroke={l.uses > 0 ? (l.completed > 0 ? "var(--primary)" : "var(--chart-2)") : "var(--chart-2)"}
+              strokeWidth={w} strokeDasharray={l.uses === 0 ? "5 5" : undefined}
+              opacity={!on || !focus ? 0.07 : l.uses > 0 ? 0.9 : 0.35}
+              className={isNew ? "animate-pulse" : undefined} style={{ transition: "opacity .5s, stroke-width .5s" }} />;
           })}
-          {ordered.map(b => {
-            const p = pos.get(b.block_id)!; const d = dimensionOf(b.q12_item); const u = usage.get(b.block_id) ?? 0;
-            const r = 9 + Math.min(14, u * 2); const on = dimOn(b.block_id);
-            const lx = view === "circle" ? CX + (R + 28) * Math.cos(p.a) : p.x + r + 6, ly = view === "circle" ? CY + (R + 28) * Math.sin(p.a) : p.y;
-            return <g key={b.block_id} className="cursor-pointer" opacity={on ? 1 : 0.2} onClick={() => setSelected(selected === b.block_id ? null : b.block_id)}>
-              <circle cx={p.x} cy={p.y} r={r} fill={COLOR[d]} stroke={selected === b.block_id ? "var(--foreground)" : "var(--card)"} strokeWidth={3} style={{ transition: "r .6s" }}><title>{b.name} · {b.q12_item} · used in {u} sequence links</title></circle>
-              <text x={lx} y={ly} fontSize={11} textAnchor={view !== "circle" ? "start" : Math.cos(p.a) > 0.2 ? "start" : Math.cos(p.a) < -0.2 ? "end" : "middle"} dominantBaseline="middle" fill="var(--muted-foreground)">{b.name.length > (view === "flow" ? 26 : 22) ? b.name.slice(0, view === "flow" ? 25 : 21) + "…" : b.name}</text>
+          {(view === "flow" ? live : view === "force" ? live : ids).map(id => {
+            const b = blocks.find(x => x.block_id === id)!; const p = pos.get(id); if (!p) return null;
+            const d = dimensionOf(b.q12_item); const u = usage.get(id) ?? 0; const on = dimOn(id); const isSel = selected === id;
+            const label = b.name.length > (view === "force" ? 22 : 28) ? b.name.slice(0, view === "force" ? 21 : 27) + "…" : b.name;
+            const click = () => setSelected(isSel ? null : id);
+            if (view === "flow") return <g key={id} className="cursor-pointer" opacity={on ? 1 : 0.25} onClick={click} style={{ transition: "opacity .4s" }}>
+              <rect x={p.x} y={p.y} width={CW} height={CH} rx={12} fill={u ? "var(--mint)" : "var(--background)"} stroke={isSel ? "var(--foreground)" : u ? "var(--primary)" : "var(--border)"} strokeWidth={isSel ? 2 : 1} />
+              <rect x={p.x} y={p.y + 10} width={4} height={CH - 20} rx={2} fill={COLOR[d]} />
+              <text x={p.x + 14} y={p.y + 20} fontSize={13} fontWeight={700} fill="var(--foreground)">{label}</text>
+              <text x={p.x + 14} y={p.y + 36} fontSize={11} fill="var(--muted-foreground)">{b.q12_item} · {u ? `used ${u}× in plans` : "suggested by library"}</text>
+              <title>{b.name}</title>
+            </g>;
+            const r = 10 + Math.min(12, u * 2);
+            const lx = view === "circle" ? CX + (R + 26) * Math.cos(p.a) : p.x, ly = view === "circle" ? CY + (R + 26) * Math.sin(p.a) : p.y + (Math.sin(p.a) < -0.3 ? -(r + 10) : r + 13);
+            const anchor = view === "force" ? "middle" : Math.cos(p.a) > 0.2 ? "start" : Math.cos(p.a) < -0.2 ? "end" : "middle";
+            return <g key={id} className="cursor-pointer" opacity={on ? 1 : 0.2} onClick={click}>
+              <circle cx={p.x} cy={p.y} r={r} fill={COLOR[d]} stroke={isSel ? "var(--foreground)" : "var(--card)"} strokeWidth={3}><title>{b.name}</title></circle>
+              <text x={lx} y={ly} fontSize={12} fontWeight={600} textAnchor={anchor} dominantBaseline="middle" fill="var(--foreground)" stroke="var(--card)" strokeWidth={4} paintOrder="stroke">{label}</text>
             </g>;
           })}
         </svg>

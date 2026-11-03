@@ -71,7 +71,7 @@ export function sequenceStages(ids: string[], links: NetLink[], plans: NetPlan[]
   }
   const depth = new Map<string, number>(ids.map(id => [id, 1]));
   for (let k = 0; k < ids.length; k++) for (const l of links) if (l.design && depth.has(l.from) && depth.has(l.to)) depth.set(l.to, Math.min(3, Math.max(depth.get(l.to)!, depth.get(l.from)! + 1)));
-  return new Map(ids.map(id => { const v = sum.get(id); return [id, v ? Math.min(4, Math.max(1, Math.round(v.s / v.n))) : depth.get(id)!]; }));
+  return new Map(ids.map(id => { const v = sum.get(id); return [id, v ? Math.min(3, Math.max(1, Math.round(v.s / v.n))) : depth.get(id)!]; }));
 }
 
 /** Deterministic force layout (no randomness): nodes start on a circle, links pull, nodes repel, areas cluster. */
