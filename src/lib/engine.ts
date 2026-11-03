@@ -42,9 +42,25 @@ export const VALIDATOR_ORDER = ["schema", "access", "eligibility", "graph", "evi
 export const MIN_RESPONDENTS = 5;
 export const REPORTABLE_CYCLES = 10;
 
-const onGraph = (id: string, edges: Edge[]) => edges.some((e) => e.from_block_id === id || e.to_block_id === id);
+/** Transitive reachability: is `target` reachable from any block in `from` through 'next' edges? */
+export function reachable(edges: Edge[], from: string[], target: string): boolean {
+  const seen = new Set(from);
+  const queue = [...from];
+  while (queue.length) {
+    const cur = queue.pop()!;
+    for (const e of edges) {
+      if (e.from_block_id !== cur) continue;
+      if (e.to_block_id === target) return true;
+      if (!seen.has(e.to_block_id)) {
+        seen.add(e.to_block_id);
+        queue.push(e.to_block_id);
+      }
+    }
+  }
+  return false;
+}
 
-export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
+export function eligibleBlocks(blocks: Block[], _edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
   return blocks.filter((b) => {
     if (!availableBlock(b, now)) return false;
     if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
@@ -53,7 +69,8 @@ export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext,
     if (typeof el.min_respondents === "number" && ctx.respondents < el.min_respondents) return false;
     const ex = b.exclusion_rules ?? {};
     if (typeof ex.team_size_below === "number" && ctx.headcount < ex.team_size_below) return false;
-    return onGraph(b.block_id, edges);
+    // A block with no graph edges is still eligible: it can run as a single-block plan.
+    return true;
   });
 }
 
