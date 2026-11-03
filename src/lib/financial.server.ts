@@ -388,7 +388,7 @@ export async function getManagerImpact(ctx: AuthContext) {
   }));
   const viewRow = view.data?.[0];
   let timeInvested: ReturnType<typeof managerTimeInvested> = [];
-  let plans: (PlanFinancial & { number: number; focus: string | null; blocks: (PlanFinancial["blocks"][number] & { name: string | null })[] })[] = [];
+  let plans: (Omit<PlanFinancial, "blocks"> & { number: number; focus: string | null; blocks: (PlanFinancial["blocks"][number] & { name: string | null })[] })[] = [];
   // Derive scope from the RLS-filtered view, never from a caller-supplied team or run ID.
   if (viewRow?.run_id && viewRow.team_id && !viewRow.suppressed) {
     const { data: run, error } = await db.from("financial_impact_runs").select("results, attribution").eq("run_id", viewRow.run_id).eq("team_id", viewRow.team_id).maybeSingle();
