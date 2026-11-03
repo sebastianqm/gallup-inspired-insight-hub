@@ -2,20 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getNetworkPlans } from "@/lib/network.functions";
 import { blocksQ, edgesQ } from "@/lib/queries";
 import { DIMENSIONS, dimensionOf, networkAt, timelineMonths, sequenceStages, forceLayout, type Dimension, type NetLink, type NetPlan } from "@/lib/block-network.rules";
 import { PageTitle, Pill } from "@/components/hu/kit";
 import { Button } from "@/components/ui/button";
 
-const netPlansQ = queryOptions({
-  queryKey: ["network-plans"],
-  queryFn: async () => {
-    const r = await supabase.from("plans").select("created_at, status, plan_blocks(block_id, position)");
-    if (r.error) throw new Error(r.error.message);
-    return (r.data ?? []).map(p => ({ created_at: p.created_at, status: p.status, blocks: p.plan_blocks ?? [] })) as NetPlan[];
-  },
-});
+const netPlansQ = queryOptions({ queryKey: ["network-plans"], queryFn: async () => (await getNetworkPlans()) as NetPlan[] });
 
 export const Route = createFileRoute("/_authenticated/network")({
   loader: ({ context }) => Promise.all([context.queryClient.ensureQueryData(blocksQ), context.queryClient.ensureQueryData(edgesQ), context.queryClient.ensureQueryData(netPlansQ)]),

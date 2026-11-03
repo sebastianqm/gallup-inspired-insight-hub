@@ -70,7 +70,7 @@ export function sequenceStages(ids: string[], links: NetLink[], plans: NetPlan[]
     });
   }
   const depth = new Map<string, number>(ids.map(id => [id, 1]));
-  for (let k = 0; k < ids.length; k++) for (const l of links) if (l.design && depth.has(l.from) && depth.has(l.to)) depth.set(l.to, Math.min(4, Math.max(depth.get(l.to)!, depth.get(l.from)! + 1)));
+  for (let k = 0; k < ids.length; k++) for (const l of links) if (l.design && depth.has(l.from) && depth.has(l.to)) depth.set(l.to, Math.min(3, Math.max(depth.get(l.to)!, depth.get(l.from)! + 1)));
   return new Map(ids.map(id => { const v = sum.get(id); return [id, v ? Math.min(4, Math.max(1, Math.round(v.s / v.n))) : depth.get(id)!]; }));
 }
 
@@ -94,8 +94,8 @@ export function forceLayout(ids: string[], group: (id: string) => number, links:
     p.forEach((q, i) => {
       const an = anchors[group(q.id) % 4]!;
       f[i]!.x += (an[0]! * w - q.x) * 0.03; f[i]!.y += (an[1]! * h - q.y) * 0.03;
-      q.x = Math.min(w - 40, Math.max(40, q.x + Math.max(-20, Math.min(20, f[i]!.x))));
-      q.y = Math.min(h - 30, Math.max(30, q.y + Math.max(-20, Math.min(20, f[i]!.y))));
+      q.x = Math.min(w - 150, Math.max(70, q.x + Math.max(-20, Math.min(20, f[i]!.x))));
+      q.y = Math.min(h - 40, Math.max(40, q.y + Math.max(-20, Math.min(20, f[i]!.y))));
     });
   }
   return new Map(p.map(q => [q.id, { x: q.x, y: q.y }]));
