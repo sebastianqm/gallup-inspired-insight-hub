@@ -26,7 +26,7 @@ export function AgentRouteMap() {
 
   return <section className="mb-8 rounded-3xl border bg-card p-6">
     <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-      <div><h2 className="font-display text-xl font-bold">Live system map</h2><p className="text-sm text-muted-foreground">How the Orchestrator routed the last {routed.length} questions. Updates every 10 seconds.</p></div>
+      <div><h2 className="font-display text-xl font-bold">Live system map</h2><p className="text-sm text-muted-foreground">{routed.length ? `How the Orchestrator routed the last ${routed.length} questions. Updates every 10 seconds.` : "Every question goes to the Orchestrator, which only picks the right agent. Recent routing history is visible to people with Trace detail access."}</p></div>
       <div className="text-sm text-muted-foreground">Avg routing time <b className="text-foreground tabular-nums">{avg === null ? "—" : `${avg} ms`}</b></div>
     </div>
     <svg viewBox="0 0 760 390" className="h-auto w-full" role="img" aria-label="Orchestrator routing map">
