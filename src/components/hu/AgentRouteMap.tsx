@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { tracesQ } from "@/lib/queries";
+import { supabase } from "@/integrations/supabase/client";
 
 type Call = { module?: string; route?: string; latency_ms?: number; provider?: string };
 const AGENTS = [
@@ -12,7 +12,7 @@ const AGENTS = [
 
 /** Live map of how the Orchestrator routed recent questions, from recorded traces. */
 export function AgentRouteMap() {
-  const { data } = useQuery({ ...tracesQ(""), refetchInterval: 10000 });
+  const { data } = useQuery({ queryKey: ["route-map"], refetchInterval: 10000, queryFn: async () => { const r = await supabase.from("traces").select("*").eq("request_type", "chat_route").order("created_at", { ascending: false }).limit(50); if (r.error) throw new Error(r.error.message); return r.data; } });
   const routed = (data ?? []).filter(t => t.request_type === "chat_route").map(t => {
     const calls = (Array.isArray(t.module_calls) ? t.module_calls : []) as Call[];
     const o = calls.find(c => c.module === "orchestrator");
