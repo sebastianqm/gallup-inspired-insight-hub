@@ -49,7 +49,7 @@ function NetworkPage() {
   const links = useMemo(() => networkAt(edges, plans, asOf), [edges, plans, asOf]);
   const prevKeys = useMemo(() => new Set(prevAsOf ? networkAt(edges, plans, prevAsOf).filter(l => l.uses > 0).map(l => l.key) : []), [edges, plans, prevAsOf]);
 
-  const shown = blocks.filter(b => b.status === "active" || links.some(l => l.uses > 0 && (l.from === b.block_id || l.to === b.block_id)));
+  const shown = blocks.filter(b => !b.block_id.startsWith("FUP_")).filter(b => b.status === "active" || links.some(l => l.uses > 0 && (l.from === b.block_id || l.to === b.block_id)));
   const ordered = [...shown].sort((a, b) => DIMENSIONS.findIndex(d => d.id === dimensionOf(a.q12_item)) - DIMENSIONS.findIndex(d => d.id === dimensionOf(b.q12_item)) || a.q12_item.localeCompare(b.q12_item));
   const pos = new Map(ordered.map((b, i) => { const a = (i / Math.max(ordered.length, 1)) * Math.PI * 2 - Math.PI / 2; return [b.block_id, { x: CX + R * Math.cos(a), y: CY + R * Math.sin(a), a }]; }));
   const usage = new Map<string, number>();
