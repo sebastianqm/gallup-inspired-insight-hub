@@ -1,5 +1,11 @@
 # Roadmap
 
+## Block connection learning
+- [ ] Queue every plan completion and historical outcome update durably without duplicating model calls.
+- [ ] Analyze active blocks, previous connections and privacy-safe historical outcomes; save validated suggestions with dates, reasons and immutable provenance.
+- [ ] Show learning status and connection history to Dev in Block Network; preserve existing reviewer, edges, plans and financial/ranking rules.
+- [ ] Verify completion trigger, privacy/security/idempotence rules, tests and real Dev read-back.
+
 ## Provider account management
 - [x] Dev-only encrypted personal/business accounts with write-only replacement and disable controls; server-only vault, no browser grants
 - [x] Account selection/resolution in isolated agent settings, activation and tests; existing production agents unchanged
