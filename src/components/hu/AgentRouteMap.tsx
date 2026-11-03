@@ -11,8 +11,8 @@ const AGENTS = [
 ];
 
 /** Live map of how the Orchestrator routed recent questions, from recorded traces. */
-export function AgentRouteMap() {
-  const { data } = useQuery({ queryKey: ["route-map"], refetchInterval: 10000, queryFn: async () => { const r = await supabase.from("traces").select("*").eq("request_type", "chat_route").order("created_at", { ascending: false }).limit(50); if (r.error) throw new Error(r.error.message); return r.data; } });
+export function AgentRouteMap({ userId, userName }: { userId?: string; userName?: string } = {}) {
+  const { data } = useQuery({ queryKey: ["route-map", userId ?? "all"], refetchInterval: userId ? 4000 : 10000, queryFn: async () => { let q = supabase.from("traces").select("*").eq("request_type", "chat_route").order("created_at", { ascending: false }).limit(50); if (userId) q = q.eq("inputs->>user_id", userId); const r = await q; if (r.error) throw new Error(r.error.message); return r.data; } });
   const routed = (data ?? []).filter(t => t.request_type === "chat_route").map(t => {
     const calls = (Array.isArray(t.module_calls) ? t.module_calls : []) as Call[];
     const o = calls.find(c => c.module === "orchestrator");
@@ -22,11 +22,12 @@ export function AgentRouteMap() {
   const lat = routed.map(r => r.ms).filter((n): n is number => typeof n === "number");
   const avg = lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null;
   const last = routed[0];
+  const fresh = last && Date.now() - new Date(last.at).getTime() < 120000;
   const max = Math.max(1, ...AGENTS.map(a => count(a.id)));
 
   return <section className="mb-8 rounded-3xl border bg-card p-6">
     <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-      <div><h2 className="font-display text-xl font-bold">Live system map</h2><p className="text-sm text-muted-foreground">{routed.length ? `How the Orchestrator routed the last ${routed.length} questions. Updates every 10 seconds.` : "Every question goes to the Orchestrator, which only picks the right agent. Recent routing history is visible to people with Trace detail access."}</p></div>
+      <div><h2 className="font-display text-xl font-bold">{userName ? `Live agent map · ${userName}` : "Live system map"}</h2><p className="text-sm text-muted-foreground">{routed.length ? `How the Orchestrator routed the last ${routed.length} questions. Updates every ${userId ? 4 : 10} seconds.` : "Every question goes to the Orchestrator, which only picks the right agent. Recent routing history is visible to people with Trace detail access."}</p></div>
       <div className="text-sm text-muted-foreground">Avg routing time <b className="text-foreground tabular-nums">{avg === null ? "—" : `${avg} ms`}</b></div>
     </div>
     <svg viewBox="0 0 760 390" className="h-auto w-full" role="img" aria-label="Orchestrator routing map">
@@ -35,7 +36,7 @@ export function AgentRouteMap() {
       <line x1={160} y1={195} x2={260} y2={195} stroke="var(--primary)" strokeWidth={3} className="flow" />
       <Node x={260} y={155} w={170} title="Orchestrator" sub="Routes only · trace_id" strong />
       {AGENTS.map(a => {
-        const n = count(a.id); const hot = last?.route === a.id;
+        const n = count(a.id); const hot = !!fresh && last?.route === a.id;
         return <g key={a.id}>
           <path d={`M430,195 C500,195 500,${a.y + 30} 560,${a.y + 30}`} fill="none" stroke={n ? (a.id === "refuse" ? "var(--chart-5)" : "var(--primary)") : "var(--border)"} strokeWidth={n ? 2 + (n / max) * 6 : 1.5} opacity={n ? 0.8 : 0.5} className={hot ? "flow" : undefined} />
           <Node x={560} y={a.y} w={180} title={a.label} sub={`${a.sub} · ${n} routed`} strong={hot} />
@@ -43,7 +44,7 @@ export function AgentRouteMap() {
       })}
     </svg>
     {last && <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
-      <span className="text-muted-foreground">Latest:</span><span className="max-w-md truncate">"{last.msg}"</span><span>→ <b>{AGENTS.find(a => a.id === last.route)?.label ?? last.route}</b></span>
+      <span className="text-muted-foreground">{fresh ? "● Live now:" : "Latest:"}</span><span className="text-xs text-muted-foreground">{new Date(last.at).toLocaleTimeString()}</span><span className="max-w-md truncate">"{last.msg}"</span><span>→ <b>{AGENTS.find(a => a.id === last.route)?.label ?? last.route}</b></span>
       <Link to="/audit" search={{ q: last.id }} className="ml-auto font-semibold text-primary underline-offset-2 hover:underline">Open trace</Link>
     </div>}
   </section>;
