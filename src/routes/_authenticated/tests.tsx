@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import {getCheckProgress} from '@/lib/checks.functions';
 import {CoachDiagnostics} from '@/components/hu/CoachDiagnostics';
+import { AgentRouteMap } from '@/components/hu/AgentRouteMap';
 import {useApp} from '@/lib/app-state';
 import {cn} from '@/lib/utils';
 

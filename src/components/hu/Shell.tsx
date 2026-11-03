@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2 } from "lucide-react";
+import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2, Building2 } from "lucide-react";
 import { moduleFromPath } from "@/lib/access.rules";
 import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
@@ -12,10 +12,12 @@ import { ChatPanel } from "./ChatPanel";
 import { cn } from "@/lib/utils";
 import { Hint } from "./Hint";
 import { NotificationBell } from "./NotificationBell";
+import { HuddleMark } from "./HuddleMark";
 import { useCopy, useBrandImage, useAppConfig } from "@/lib/app-config";
 
 const navHelp: Record<string, string> = {
   "/": "Review your team's results, choose a focus area and open your plans.",
+  "/org": "See where every team and manager sits in the organization.",
   "/insights": "Explore team-level Q12 scores and changes across survey waves.",
   "/builder": "Review, arrange and schedule approved action blocks.",
   "/network": "Watch how blocks connect into plans over time.",
@@ -35,6 +37,7 @@ const navHelp: Record<string, string> = {
 
 const NAV = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/org", label: "Organization", icon: Building2 },
   { to: "/insights", label: "Insight Explorer", icon: BarChart3 },
   { to: "/builder", label: "Action Plan Builder", icon: Boxes },
   { to: "/network", label: "Block Network", icon: Share2 },
@@ -107,7 +110,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-5">
         <div className="flex items-center gap-2.5 px-4 pt-4 md:px-0 md:pt-0">
-          {logo ? <img src={logo.src} alt={logo.alt} className="size-9 rounded-xl object-contain" /> : <span className="grid size-9 place-items-center rounded-xl bg-sidebar-primary text-lg">🤗</span>}
+          {logo ? <img src={logo.src} alt={logo.alt} className="size-9 rounded-xl object-contain" /> : <HuddleMark />}
           <div>
             <div className="font-display text-xl font-bold leading-none">{copy("app.name")}</div>
             <div className="text-[11px] text-sidebar-foreground/70">{copy("app.subtitle")}</div>
