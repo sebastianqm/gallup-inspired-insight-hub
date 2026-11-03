@@ -205,15 +205,34 @@ export function blockEffects(rows: { block_id: string; delta: number }[]) {
 export type PlanCheck = { name: string; pass: boolean; hard: boolean; detail: string };
 export const MAX_PLAN_BLOCKS = 3;
 
-/** Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved. */
-export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[]): PlanCheck[] {
-  const broken = seq.flatMap((s, i) => (i > 0 && !isEdge(edges, seq[i - 1]!, s) ? [`${seq[i - 1]} → ${s}`] : []));
+/**
+ * Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved.
+ * Follow-up is a fixed system step, not a block, so it is never part of the sequence.
+ */
+export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): PlanCheck[] {
+  const byId = new Map(blocks.map((b) => [b.block_id, b]));
+  const completedRecent = ctx?.completedRecent ?? [];
+  const broken = seq.flatMap((s, i) => (i > 0 && !reachable(edges, seq.slice(0, i), s) ? [`${s} (step ${i + 1})`] : []));
   const notElig = seq.filter((s) => !eligibleIds.includes(s));
+  const priorBad = seq.filter((s, i) => {
+    const r = byId.get(s)?.eligibility_rules?.requires_prior_any;
+    return Array.isArray(r) && r.length > 0 && !r.some((x) => seq.slice(0, i).includes(x) || completedRecent.includes(x));
+  });
+  const inPlanBad = seq.filter((s) => {
+    const r = byId.get(s)?.eligibility_rules?.requires_in_plan_any;
+    return Array.isArray(r) && r.length > 0 && !r.some((x) => seq.includes(x));
+  });
+  const optionalFirst = seq.length > 0 && byId.get(seq[0]!)?.eligibility_rules?.optional === true;
+  const basicNeeded = (ctx?.lowestItems ?? []).some(isBasicNeeds);
+  const basicOk = !basicNeeded || isBasicNeeds(ctx?.focusItem) || isBasicNeeds(byId.get(seq[0] ?? "")?.q12_item);
   return [
     { name: "size", hard: true, pass: seq.length >= 1 && seq.length <= MAX_PLAN_BLOCKS, detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks` },
     { name: "unique", hard: true, pass: new Set(seq).size === seq.length, detail: "each block used once" },
     { name: "eligibility", hard: true, pass: notElig.length === 0, detail: notElig.length ? `not eligible: ${notElig.join(", ")}` : "all blocks eligible for this team" },
-    { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not linked: ${broken.join(", ")}` : "every step follows the Action Graph" },
-    { name: "followup", hard: false, pass: seq.length > 0 && seq[seq.length - 1]!.startsWith("FUP"), detail: "plan ends with a follow-up block" },
+    { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not reachable from an earlier step: ${broken.join(", ")}` : "every step follows the Action Graph" },
+    { name: "requires_prior", hard: true, pass: priorBad.length === 0, detail: priorBad.length ? `needs an earlier block first: ${priorBad.join(", ")}` : "prior-block requirements met" },
+    { name: "requires_in_plan", hard: true, pass: inPlanBad.length === 0, detail: inPlanBad.length ? `needs a companion block in the same plan: ${inPlanBad.join(", ")}` : "in-plan requirements met" },
+    { name: "optional_first", hard: true, pass: !optionalFirst, detail: optionalFirst ? `${seq[0]} is an add-on and cannot start a plan` : "the first block can start a plan" },
+    { name: "basic_needs_first", hard: false, pass: basicOk, detail: basicOk ? "Basic Needs priority respected" : "Q01 or Q02 is among the team's lowest items — start with Basic Needs" },
   ];
 }
