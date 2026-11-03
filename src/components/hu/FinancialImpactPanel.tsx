@@ -45,7 +45,41 @@ export function FinancialImpactPanel() {
             <Stat label="ROI" value={impact.roi == null ? "n/a" : `${(impact.roi * 100).toFixed(0)}%`} help="Net divided by implementation cost. n/a when cost is not set." />
           </div>
 
-          {(q.data?.timeInvested.length ?? 0) > 0 && <section className="mt-5"><h3 className="text-sm font-bold">Time invested</h3><table className="mt-2 w-full text-sm"><thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-2">Block</th><th className="text-right">People-hours</th><th className="text-right">Cost</th></tr></thead><tbody>{q.data?.timeInvested.map((l, i) => <tr key={i} className="border-b"><td className="py-2">{l.label}</td><td className="text-right tabular-nums">{l.hours == null ? "—" : l.hours.toFixed(2)}</td><td className="text-right tabular-nums">{l.cost == null ? "Unknown" : money(l.cost)}</td></tr>)}</tbody></table><p className="mt-2 text-xs text-muted-foreground">Cost is the time your team and you spent, valued at the team's average pay.</p></section>}
+          {(q.data?.plans.length ?? 0) > 0 && (
+            <section className="mt-6">
+              <h3 className="text-sm font-bold"><HelpLabel help="What each plan cost in team time and the estimated benefit credited to its blocks. Follow-up pulses cost time but receive no credit.">Cost and benefit by plan</HelpLabel></h3>
+              <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                {q.data!.plans.map((p) => {
+                  const max = Math.max(p.cost ?? 0, p.benefit, 1);
+                  return (
+                    <article key={p.planId} className="rounded-2xl border bg-background p-4">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="font-display text-base font-bold">Plan #{p.number}{p.focus && <span className="ml-2 text-xs font-semibold text-muted-foreground">{p.focus}</span>}</div>
+                        <div className={`font-display text-lg font-bold tabular-nums ${(p.net ?? 0) > 0 ? "text-success" : (p.net ?? 0) < 0 ? "text-destructive" : "text-muted-foreground"}`}>{p.net == null ? "—" : `${p.net > 0 ? "+" : ""}${money(p.net)}`}</div>
+                      </div>
+                      <div className="mt-3 space-y-1.5 text-xs">
+                        <div className="flex items-center gap-2"><span className="w-14 text-muted-foreground">Benefit</span><div className="h-2 flex-1 rounded-full bg-muted"><div className="h-2 rounded-full bg-success" style={{ width: `${(p.benefit / max) * 100}%` }} /></div><span className="w-20 text-right tabular-nums">{money(p.benefit)}</span></div>
+                        <div className="flex items-center gap-2"><span className="w-14 text-muted-foreground">Cost</span><div className="h-2 flex-1 rounded-full bg-muted"><div className="h-2 rounded-full bg-destructive/70" style={{ width: `${((p.cost ?? 0) / max) * 100}%` }} /></div><span className="w-20 text-right tabular-nums">{p.cost == null ? "Unknown" : money(p.cost)}</span></div>
+                      </div>
+                      <table className="mt-3 w-full text-xs">
+                        <thead><tr className="border-b text-left text-muted-foreground"><th className="py-1.5">Block</th><th className="text-right">Hours</th><th className="text-right">Cost</th><th className="text-right">Benefit</th></tr></thead>
+                        <tbody>{p.blocks.map((b, i) => (
+                          <tr key={i} className="border-b last:border-0">
+                            <td className="py-1.5"><span className="font-mono font-semibold">{b.blockId}</span> <span className="text-muted-foreground">{b.name}</span></td>
+                            <td className="text-right tabular-nums">{b.hours == null ? "—" : b.hours.toFixed(1)}</td>
+                            <td className="text-right tabular-nums">{b.cost == null ? "Unknown" : money(b.cost)}</td>
+                            <td className="text-right tabular-nums">{b.credited ? money(b.benefit) : <span className="text-muted-foreground">{b.blockId.startsWith("FUP") ? "Measures only" : "No credit"}</span>}</td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                      <div className="mt-2 text-right text-[11px] text-muted-foreground">ROI {p.roi == null ? "n/a" : `${(p.roi * 100).toFixed(0)}%`}</div>
+                    </article>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">Cost is the time your team and you spent, valued at the team's average pay. Benefit is the estimated impact credited to each block; a block used in two plans splits its credit.</p>
+            </section>
+          )}
           {impact.attribution.length > 0 && (
             <table className="mt-5 w-full text-sm">
               <thead>
