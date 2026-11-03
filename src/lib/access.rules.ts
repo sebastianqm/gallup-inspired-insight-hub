@@ -39,7 +39,8 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
   return false;
 }
 export function moduleFromPath(path: string) {
-  if (path.startsWith("/blocks/") || path === "/network") return "builder";
+  if (path.startsWith("/blocks/")) return "builder";
+  if (path === "/network") return "journey";
   if (path === "/org") return "home";
   return MODULES.find(m => m.path === path)?.id;
 }
