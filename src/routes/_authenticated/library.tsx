@@ -198,7 +198,7 @@ function Library() {
                     <td className="px-3 py-4">
                       <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
                       <div className="font-bold">{b.name}</div>{data.protectedIds.includes(b.block_id)&&<Pill tone="ok" help="One of the 15 best measured performers. Manual changes are blocked for HR and Dev.">Top 15 · Protected</Pill>}
-                      {b.evidence_strength && <Pill tone={b.evidence_strength === "strong" ? "ok" : b.evidence_strength === "moderate" ? "navy" : "warn"} help={b.evidence_note ?? undefined}>Evidence: {b.evidence_strength}</Pill>}
+                      {b.evidence_strength && <Pill tone={b.evidence_strength === "strong" ? "ok" : b.evidence_strength === "moderate" ? "navy" : "warn"} {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
                       {["pending", "reviewing"].includes(b.review_state) && <details className="mt-2 max-w-md text-xs"><summary className="cursor-pointer font-semibold text-warning">{b.review_state === "reviewing" ? "AI reviewing…" : "Pending · review details"}</summary><PendingReview block={b} /></details>}
                       {b.objective && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground">{b.objective}</div>}
                     </td>

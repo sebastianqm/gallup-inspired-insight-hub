@@ -400,7 +400,7 @@ function LibraryCard({ b, used, suggested, onAdd }: { b: BlockRow; used: boolean
           <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
           {suggested && <Pill tone="ok">Fits next</Pill>}
           {used && <Pill>in plan</Pill>}
-          {b.evidence_strength && <Pill tone="soft" help={b.evidence_note ?? undefined}>Evidence: {b.evidence_strength}</Pill>}
+          {b.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
         </div>
         <div className="text-sm font-semibold leading-snug">{b.name}</div>
         <div className="mt-0.5 text-xs text-muted-foreground">{b.actor} · {b.duration_minutes} min</div>
@@ -440,7 +440,7 @@ function StepCard(props: {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-semibold text-primary">{step.block_id}</span>
             {!eligible && <Pill tone="bad">not eligible</Pill>}
-            {b?.evidence_strength && <Pill tone="soft" help={b.evidence_note ?? undefined}>Evidence: {b.evidence_strength}</Pill>}
+            {b?.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
           </div>
           <Link to="/blocks/$blockId" params={{ blockId: step.block_id }} className="block truncate font-bold hover:underline">{b?.name ?? step.block_id}</Link>
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">

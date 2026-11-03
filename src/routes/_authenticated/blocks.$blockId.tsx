@@ -67,7 +67,7 @@ function BlockDetail() {
         <Panel tint className="lg:col-span-2">
           {b.evidence_strength && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <Pill tone={b.evidence_strength === "strong" ? "ok" : b.evidence_strength === "moderate" ? "navy" : "warn"} help={b.evidence_note ?? undefined}>Evidence: {b.evidence_strength}</Pill>
+              <Pill tone={b.evidence_strength === "strong" ? "ok" : b.evidence_strength === "moderate" ? "navy" : "warn"} {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>
               {b.evidence_note && <span className="text-xs text-muted-foreground">{b.evidence_note}</span>}
             </div>
           )}
