@@ -1,7 +1,15 @@
 // Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
 import { availableBlock } from "./maturity.rules";
 
-export type Rules = { focus_item?: string; min_respondents?: number; team_size_below?: number };
+export type Rules = {
+  focus_item?: string;
+  min_respondents?: number;
+  team_size_below?: number;
+  optional?: boolean;
+  requires_prior_any?: string[];
+  requires_in_plan_any?: string[];
+  measurement_window_weeks?: number;
+};
 export type Block = {
   block_id: string;
   name: string;
@@ -17,7 +25,8 @@ export type Block = {
   measurement?: string | null;
 };
 export type Edge = { from_block_id: string; to_block_id: string };
-export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean };
+/** lowestItems: the team's lowest Q12 items (Basic Needs priority rule). completedRecent: blocks the team completed in the last 90 days. */
+export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean; lowestItems?: string[]; completedRecent?: string[] };
 export type Scored = {
   block_id: string;
   score_relevance: number;
