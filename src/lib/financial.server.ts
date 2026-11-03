@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
   attributeImpact,
-  blockTimeCost, managerTimeInvested, totalTimeCost, COST_FORMATS, type CostBreakdownLine, type CostFormat,
+  blockTimeCost, managerTimeInvested, planFinancials, type PlanFinancial, totalTimeCost, COST_FORMATS, type CostBreakdownLine, type CostFormat,
   computeTeamImpact,
   runIsIllustrative,
   mapAssumptions,
@@ -388,13 +388,22 @@ export async function getManagerImpact(ctx: AuthContext) {
   }));
   const viewRow = view.data?.[0];
   let timeInvested: ReturnType<typeof managerTimeInvested> = [];
+  let plans: (Omit<PlanFinancial, "blocks"> & { number: number; focus: string | null; blocks: (PlanFinancial["blocks"][number] & { name: string | null })[] })[] = [];
   // Derive scope from the RLS-filtered view, never from a caller-supplied team or run ID.
   if (viewRow?.run_id && viewRow.team_id && !viewRow.suppressed) {
-    const { data: run, error } = await db.from("financial_impact_runs").select("results").eq("run_id", viewRow.run_id).eq("team_id", viewRow.team_id).maybeSingle();
+    const { data: run, error } = await db.from("financial_impact_runs").select("results, attribution").eq("run_id", viewRow.run_id).eq("team_id", viewRow.team_id).maybeSingle();
     if (error) throw new Error(`financial cost read: ${error.message}`);
-    timeInvested = managerTimeInvested(((run?.results as any)?.cost_breakdown ?? []) as CostBreakdownLine[]);
+    const lines = ((run?.results as any)?.cost_breakdown ?? []) as CostBreakdownLine[];
+    timeInvested = managerTimeInvested(lines);
+    const pf = planFinancials(lines, (((run?.attribution as any)?.blocks ?? []) as { blockId: string; planIds: string[]; impact: number }[]));
+    const [{ data: tp }, { data: bk }] = await Promise.all([
+      db.from("plans").select("plan_id, created_at, focus_item").eq("team_id", viewRow.team_id),
+      db.from("blocks").select("block_id, name").in("block_id", [...new Set(pf.flatMap((p) => p.blocks.map((b) => b.blockId)))]),
+    ]);
+    const { planNumber } = await import("./utils");
+    plans = pf.map((p) => ({ ...p, number: planNumber(tp ?? [], p.planId), focus: tp?.find((x) => x.plan_id === p.planId)?.focus_item ?? null, blocks: p.blocks.map((b) => ({ ...b, name: (bk ?? []).find((x: any) => x.block_id === b.blockId)?.name ?? null })) })).sort((a, b) => a.number - b.number);
   }
-  return { impact: toManagerImpact((viewRow as any) ?? null, attribution), assumptions: asm.data as unknown as ManagerAssumptions, timeInvested };
+  return { impact: toManagerImpact((viewRow as any) ?? null, attribution), assumptions: asm.data as unknown as ManagerAssumptions, timeInvested, plans };
 }
 
 /** HR/Dev financial admin: org totals, per-team table, editable inputs and history. */
