@@ -70,7 +70,7 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
   const cat = await loadCatalog();
   // Blocks the team completed in the last 90 days satisfy requires_prior_any rules.
   const since = new Date(Date.now() - 90 * 86400000).toISOString();
-  const { data: recentEvents } = await db.from("events").select("block_id").eq("event_type", "completed").gte("created_at", since);
+  const { data: recentEvents } = await db.from("events").select("block_id, plan_id").eq("event_type", "completed").gte("created_at", since);
   const { data: teamPlans } = await db.from("plans").select("plan_id").eq("team_id", teamId);
   const planIds = new Set((teamPlans ?? []).map((p) => p.plan_id));
   const completedRecent = [...new Set((recentEvents ?? []).filter((e) => e.block_id && planIds.has(e.plan_id)).map((e) => e.block_id as string))];
