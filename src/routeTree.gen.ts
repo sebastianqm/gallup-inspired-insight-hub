@@ -26,6 +26,7 @@ import { Route as AuthenticatedJourneyRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
 import { Route as AuthenticatedMyPlanRouteImport } from './routes/_authenticated/my-plan'
 import { Route as AuthenticatedNetworkRouteImport } from './routes/_authenticated/network'
+import { Route as AuthenticatedOrgRouteImport } from './routes/_authenticated/org'
 import { Route as AuthenticatedPreviewRouteImport } from './routes/_authenticated/preview'
 import { Route as AuthenticatedTestsRouteImport } from './routes/_authenticated/tests'
 import { Route as AuthenticatedBlocksBlockIdRouteImport } from './routes/_authenticated/blocks.$blockId'
@@ -116,6 +117,11 @@ const AuthenticatedNetworkRoute = AuthenticatedNetworkRouteImport.update({
   path: '/network',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOrgRoute = AuthenticatedOrgRouteImport.update({
+  id: '/org',
+  path: '/org',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPreviewRoute = AuthenticatedPreviewRouteImport.update({
   id: '/preview',
   path: '/preview',
@@ -161,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/library': typeof AuthenticatedLibraryRoute
   '/my-plan': typeof AuthenticatedMyPlanRoute
   '/network': typeof AuthenticatedNetworkRoute
+  '/org': typeof AuthenticatedOrgRoute
   '/preview': typeof AuthenticatedPreviewRoute
   '/tests': typeof AuthenticatedTestsRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
@@ -183,6 +190,7 @@ export interface FileRoutesByTo {
   '/library': typeof AuthenticatedLibraryRoute
   '/my-plan': typeof AuthenticatedMyPlanRoute
   '/network': typeof AuthenticatedNetworkRoute
+  '/org': typeof AuthenticatedOrgRoute
   '/preview': typeof AuthenticatedPreviewRoute
   '/tests': typeof AuthenticatedTestsRoute
   '/': typeof AuthenticatedIndexRoute
@@ -208,6 +216,7 @@ export interface FileRoutesById {
   '/_authenticated/library': typeof AuthenticatedLibraryRoute
   '/_authenticated/my-plan': typeof AuthenticatedMyPlanRoute
   '/_authenticated/network': typeof AuthenticatedNetworkRoute
+  '/_authenticated/org': typeof AuthenticatedOrgRoute
   '/_authenticated/preview': typeof AuthenticatedPreviewRoute
   '/_authenticated/tests': typeof AuthenticatedTestsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/my-plan'
     | '/network'
+    | '/org'
     | '/preview'
     | '/tests'
     | '/blocks/$blockId'
@@ -256,6 +266,7 @@ export interface FileRouteTypes {
     | '/library'
     | '/my-plan'
     | '/network'
+    | '/org'
     | '/preview'
     | '/tests'
     | '/'
@@ -280,6 +291,7 @@ export interface FileRouteTypes {
     | '/_authenticated/library'
     | '/_authenticated/my-plan'
     | '/_authenticated/network'
+    | '/_authenticated/org'
     | '/_authenticated/preview'
     | '/_authenticated/tests'
     | '/_authenticated/'
@@ -417,6 +429,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedNetworkRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/org': {
+      id: '/_authenticated/org'
+      path: '/org'
+      fullPath: '/org'
+      preLoaderRoute: typeof AuthenticatedOrgRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/preview': {
       id: '/_authenticated/preview'
       path: '/preview'
@@ -469,6 +488,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
   AuthenticatedMyPlanRoute: typeof AuthenticatedMyPlanRoute
   AuthenticatedNetworkRoute: typeof AuthenticatedNetworkRoute
+  AuthenticatedOrgRoute: typeof AuthenticatedOrgRoute
   AuthenticatedPreviewRoute: typeof AuthenticatedPreviewRoute
   AuthenticatedTestsRoute: typeof AuthenticatedTestsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -489,6 +509,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,
   AuthenticatedMyPlanRoute: AuthenticatedMyPlanRoute,
   AuthenticatedNetworkRoute: AuthenticatedNetworkRoute,
+  AuthenticatedOrgRoute: AuthenticatedOrgRoute,
   AuthenticatedPreviewRoute: AuthenticatedPreviewRoute,
   AuthenticatedTestsRoute: AuthenticatedTestsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,

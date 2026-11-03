@@ -40,6 +40,7 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
 }
 export function moduleFromPath(path: string) {
   if (path.startsWith("/blocks/") || path === "/network") return "builder";
+  if (path === "/org") return "home";
   return MODULES.find(m => m.path === path)?.id;
 }
 export function sumKnownCosts(rows: { cost: number | null; currency: string | null }[]) {
