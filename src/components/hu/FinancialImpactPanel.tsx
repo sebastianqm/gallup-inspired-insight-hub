@@ -80,32 +80,6 @@ export function FinancialImpactPanel() {
               <p className="mt-2 text-xs text-muted-foreground">Cost is the time your team and you spent, valued at the team's average pay. Benefit is the estimated impact credited to each block; a block used in two plans splits its credit.</p>
             </section>
           )}
-          {impact.attribution.length > 0 && (
-            <table className="mt-5 w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2">Block</th><th>Name</th><th className="text-right">Attributed impact</th>
-                </tr>
-              </thead>
-              <tbody>
-                {impact.attribution.filter((r) => !r.unattributed).map((r) => (
-                  <tr key={r.blockId} className="border-b last:border-0">
-                    <td className="py-2 font-mono font-semibold">{r.blockId}</td>
-                    <td>{r.blockName ?? "—"}</td>
-                    <td className="text-right tabular-nums">{money(r.impact)}</td>
-                  </tr>
-                ))}
-                {impact.attribution.some((r) => r.unattributed) && (
-                  <tr className="border-b last:border-0 text-muted-foreground">
-                    <td className="py-2 font-semibold">Unattributed</td>
-                    <td><HelpLabel help="Impact not credited to any specific block. Follow-up pulse blocks never receive credit.">Not linked to a block</HelpLabel></td>
-                    <td className="text-right tabular-nums">{money(impact.attribution.find((r) => r.unattributed)?.impact ?? 0)}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          )}
-
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               Estimated with Gallup coefficients on synthetic data. Associations, not proof of cause. Only {impact.measuredItems.join(", ") || "no item"} was re-measured after baseline; the other {12 - impact.measuredItems.length} items are carried from baseline.
