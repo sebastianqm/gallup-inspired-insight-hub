@@ -1,7 +1,15 @@
 // Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
 import { availableBlock } from "./maturity.rules";
 
-export type Rules = { focus_item?: string; min_respondents?: number; team_size_below?: number };
+export type Rules = {
+  focus_item?: string;
+  min_respondents?: number;
+  team_size_below?: number;
+  optional?: boolean;
+  requires_prior_any?: string[];
+  requires_in_plan_any?: string[];
+  measurement_window_weeks?: number;
+};
 export type Block = {
   block_id: string;
   name: string;
@@ -17,7 +25,8 @@ export type Block = {
   measurement?: string | null;
 };
 export type Edge = { from_block_id: string; to_block_id: string };
-export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean };
+/** lowestItems: the team's lowest Q12 items (Basic Needs priority rule). completedRecent: blocks the team completed in the last 90 days. */
+export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean; lowestItems?: string[]; completedRecent?: string[] };
 export type Scored = {
   block_id: string;
   score_relevance: number;
@@ -33,9 +42,25 @@ export const VALIDATOR_ORDER = ["schema", "access", "eligibility", "graph", "evi
 export const MIN_RESPONDENTS = 5;
 export const REPORTABLE_CYCLES = 10;
 
-const onGraph = (id: string, edges: Edge[]) => edges.some((e) => e.from_block_id === id || e.to_block_id === id);
+/** Transitive reachability: is `target` reachable from any block in `from` through 'next' edges? */
+export function reachable(edges: Edge[], from: string[], target: string): boolean {
+  const seen = new Set(from);
+  const queue = [...from];
+  while (queue.length) {
+    const cur = queue.pop()!;
+    for (const e of edges) {
+      if (e.from_block_id !== cur) continue;
+      if (e.to_block_id === target) return true;
+      if (!seen.has(e.to_block_id)) {
+        seen.add(e.to_block_id);
+        queue.push(e.to_block_id);
+      }
+    }
+  }
+  return false;
+}
 
-export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
+export function eligibleBlocks(blocks: Block[], _edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
   return blocks.filter((b) => {
     if (!availableBlock(b, now)) return false;
     if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
@@ -44,7 +69,8 @@ export function eligibleBlocks(blocks: Block[], edges: Edge[], ctx: TeamContext,
     if (typeof el.min_respondents === "number" && ctx.respondents < el.min_respondents) return false;
     const ex = b.exclusion_rules ?? {};
     if (typeof ex.team_size_below === "number" && ctx.headcount < ex.team_size_below) return false;
-    return onGraph(b.block_id, edges);
+    // A block with no graph edges is still eligible: it can run as a single-block plan.
+    return true;
   });
 }
 
@@ -65,25 +91,58 @@ export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], lea
   };
 }
 
-/** Build a 1 to 3 block sequence that follows the Action Graph and ends with FUP_01 when possible. */
-export function buildSequence(scored: Scored[], edges: Edge[]): string[] {
+const isBasicNeeds = (item: string | undefined) => item === "Q01" || item === "Q02";
+
+/** Strict plan-rule check used to trim a built sequence: prior and in-plan requirements must hold within the plan itself. */
+function strictRulesOk(id: string, plan: string[], byId: Map<string, Block>, completedRecent: string[]): boolean {
+  const el = byId.get(id)?.eligibility_rules ?? {};
+  if (Array.isArray(el.requires_prior_any) && el.requires_prior_any.length && !el.requires_prior_any.some((r) => plan.includes(r) || completedRecent.includes(r))) return false;
+  if (Array.isArray(el.requires_in_plan_any) && el.requires_in_plan_any.length && !el.requires_in_plan_any.some((r) => plan.includes(r))) return false;
+  return true;
+}
+
+/**
+ * Build a 1 to 3 library-block sequence that follows the Action Graph.
+ * Follow-up is NOT a block: every plan gets a fixed system Follow-up step after its blocks.
+ * Rules: the first block is never an optional add-on; later blocks must be reachable by a 'next'
+ * edge from an earlier block in the plan; requires_prior_any / requires_in_plan_any are enforced;
+ * Basic Needs blocks rank first when Q01 or Q02 is among the team's lowest items.
+ */
+export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): string[] {
   const ids = new Set(scored.map((s) => s.block_id));
-  const byScore = [...scored].sort((a, b) => b.score_final - a.score_final || a.block_id.localeCompare(b.block_id));
-  const start = byScore.find((s) => s.score_relevance === 1) ?? byScore[0];
+  const byId = new Map(blocks.map((b) => [b.block_id, b]));
+  const completedRecent = ctx?.completedRecent ?? [];
+  const basicFirst = (ctx?.lowestItems ?? []).some(isBasicNeeds);
+  const byScore = [...scored].sort((a, b) => {
+    if (basicFirst) {
+      const ab = isBasicNeeds(byId.get(a.block_id)?.q12_item) ? 1 : 0;
+      const bb = isBasicNeeds(byId.get(b.block_id)?.q12_item) ? 1 : 0;
+      if (ab !== bb) return bb - ab;
+    }
+    return b.score_final - a.score_final || a.block_id.localeCompare(b.block_id);
+  });
+  const notOptional = (s: Scored) => byId.get(s.block_id)?.eligibility_rules?.optional !== true;
+  const start = byScore.find((s) => s.score_relevance === 1 && notOptional(s)) ?? byScore.find(notOptional) ?? byScore[0];
   if (!start) return [];
   const seq = [start.block_id];
-  while (seq.length < 3) {
-    const last = seq[seq.length - 1]!;
-    if (last === "FUP_01") break;
-    const next = edges.filter((e) => e.from_block_id === last && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id);
-    if (!next.length) break;
-    if (next.includes("FUP_01")) {
-      seq.push("FUP_01");
-      break;
-    }
-    const best = byScore.find((s) => next.includes(s.block_id))!;
+  while (seq.length < MAX_PLAN_BLOCKS) {
+    const next = [...new Set(edges.filter((e) => seq.includes(e.from_block_id) && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id))];
+    const candidates = next.filter((id) => {
+      const el = byId.get(id)?.eligibility_rules ?? {};
+      if (Array.isArray(el.requires_prior_any) && el.requires_prior_any.length && !el.requires_prior_any.some((r) => seq.includes(r) || completedRecent.includes(r))) return false;
+      if (Array.isArray(el.requires_in_plan_any) && el.requires_in_plan_any.length) {
+        const inPlan = el.requires_in_plan_any.some((r) => seq.includes(r));
+        const canFollow = el.requires_in_plan_any.some((r) => ids.has(r) && !seq.includes(r) && reachable(edges, [id], r));
+        if (!inPlan && !canFollow) return false;
+      }
+      return true;
+    });
+    const best = byScore.find((s) => candidates.includes(s.block_id));
+    if (!best) break;
     seq.push(best.block_id);
   }
+  // Trim trailing blocks whose in-plan requirement ended up unmet.
+  while (seq.length > 1 && !strictRulesOk(seq[seq.length - 1]!, seq, byId, completedRecent)) seq.pop();
   return seq;
 }
 
@@ -93,15 +152,15 @@ export function isEdge(edges: Edge[], a: string, b: string) {
 
 /** Active, eligible blocks that keep the sequence valid on the graph at this position. */
 export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[]): Block[] {
-  const prev = seq[position - 1];
-  const next = seq[position + 1];
-  return eligible.filter(
-    (b) =>
-      b.block_id !== seq[position] &&
-      !seq.includes(b.block_id) &&
-      (!prev || isEdge(edges, prev, b.block_id)) &&
-      (!next || isEdge(edges, b.block_id, next)),
-  );
+  const earlier = seq.slice(0, position);
+  const later = seq.slice(position + 1);
+  return eligible.filter((b) => {
+    if (b.block_id === seq[position] || seq.includes(b.block_id)) return false;
+    if (position === 0 && b.eligibility_rules?.optional === true) return false;
+    if (earlier.length && !reachable(edges, earlier, b.block_id)) return false;
+    if (later.length && !later.every((l) => reachable(edges, [b.block_id], l) || reachable(edges, earlier, l))) return false;
+    return true;
+  });
 }
 
 const CAUSAL = /\b(causes?|caused|causing|guarantees?|proves?)\b/i;
@@ -123,7 +182,8 @@ export function runValidators(input: {
   res.push({ name: "schema", pass: seq.length >= 1 && seq.length <= 3 && seq.every((s) => known.has(s)), detail: `${seq.length} blocks` });
   res.push({ name: "access", pass: role === "Manager", detail: `role ${role}` });
   res.push({ name: "eligibility", pass: seq.every((s) => elig.has(s)) });
-  res.push({ name: "graph", pass: seq.every((s, i) => i === 0 || isEdge(edges, seq[i - 1]!, s)) });
+  res.push({ name: "graph", pass: seq.every((s, i) => i === 0 || reachable(edges, seq.slice(0, i), s)), detail: "every later step is reachable from an earlier one" });
+  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
   const cited = seq.flatMap((s) => blocks.find((b) => b.block_id === s)?.evidence_source_ids ?? []);
   res.push({ name: "evidence", pass: cited.every((c) => sourceIds.includes(c)), detail: cited.join(", ") || "no citations" });
   res.push({ name: "claim", pass: !CAUSAL.test(rationale), detail: "no causal wording" });
@@ -145,15 +205,34 @@ export function blockEffects(rows: { block_id: string; delta: number }[]) {
 export type PlanCheck = { name: string; pass: boolean; hard: boolean; detail: string };
 export const MAX_PLAN_BLOCKS = 3;
 
-/** Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved. */
-export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[]): PlanCheck[] {
-  const broken = seq.flatMap((s, i) => (i > 0 && !isEdge(edges, seq[i - 1]!, s) ? [`${seq[i - 1]} → ${s}`] : []));
+/**
+ * Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved.
+ * Follow-up is a fixed system step, not a block, so it is never part of the sequence.
+ */
+export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): PlanCheck[] {
+  const byId = new Map(blocks.map((b) => [b.block_id, b]));
+  const completedRecent = ctx?.completedRecent ?? [];
+  const broken = seq.flatMap((s, i) => (i > 0 && !reachable(edges, seq.slice(0, i), s) ? [`${s} (step ${i + 1})`] : []));
   const notElig = seq.filter((s) => !eligibleIds.includes(s));
+  const priorBad = seq.filter((s, i) => {
+    const r = byId.get(s)?.eligibility_rules?.requires_prior_any;
+    return Array.isArray(r) && r.length > 0 && !r.some((x) => seq.slice(0, i).includes(x) || completedRecent.includes(x));
+  });
+  const inPlanBad = seq.filter((s) => {
+    const r = byId.get(s)?.eligibility_rules?.requires_in_plan_any;
+    return Array.isArray(r) && r.length > 0 && !r.some((x) => seq.includes(x));
+  });
+  const optionalFirst = seq.length > 0 && byId.get(seq[0]!)?.eligibility_rules?.optional === true;
+  const basicNeeded = (ctx?.lowestItems ?? []).some(isBasicNeeds);
+  const basicOk = !basicNeeded || isBasicNeeds(ctx?.focusItem) || isBasicNeeds(byId.get(seq[0] ?? "")?.q12_item);
   return [
     { name: "size", hard: true, pass: seq.length >= 1 && seq.length <= MAX_PLAN_BLOCKS, detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks` },
     { name: "unique", hard: true, pass: new Set(seq).size === seq.length, detail: "each block used once" },
     { name: "eligibility", hard: true, pass: notElig.length === 0, detail: notElig.length ? `not eligible: ${notElig.join(", ")}` : "all blocks eligible for this team" },
-    { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not linked: ${broken.join(", ")}` : "every step follows the Action Graph" },
-    { name: "followup", hard: false, pass: seq.length > 0 && seq[seq.length - 1]!.startsWith("FUP"), detail: "plan ends with a follow-up block" },
+    { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not reachable from an earlier step: ${broken.join(", ")}` : "every step follows the Action Graph" },
+    { name: "requires_prior", hard: true, pass: priorBad.length === 0, detail: priorBad.length ? `needs an earlier block first: ${priorBad.join(", ")}` : "prior-block requirements met" },
+    { name: "requires_in_plan", hard: true, pass: inPlanBad.length === 0, detail: inPlanBad.length ? `needs a companion block in the same plan: ${inPlanBad.join(", ")}` : "in-plan requirements met" },
+    { name: "optional_first", hard: true, pass: !optionalFirst, detail: optionalFirst ? `${seq[0]} is an add-on and cannot start a plan` : "the first block can start a plan" },
+    { name: "basic_needs_first", hard: false, pass: basicOk, detail: basicOk ? "Basic Needs priority respected" : "Q01 or Q02 is among the team's lowest items — start with Basic Needs" },
   ];
 }

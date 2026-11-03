@@ -63,10 +63,11 @@ export const savePlan = createServerFn({ method: "POST" })
     await assertEditable(data.planId);
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
+    const { followUpDate } = await import("./lifecycle.rules");
     const { data: pl } = await s.db.from("plans").select("focus_item").eq("plan_id", data.planId).single();
     const r = await s.recommendCore(team, "Manager", pl?.focus_item ?? undefined);
     const seq = data.steps.map((x) => x.block_id);
-    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges);
+    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges, r.catalog.blocks, r.ctx);
     const failed = checks.filter((c) => c.hard && !c.pass);
     if (failed.length) throw new Error(failed.map((c) => c.detail).join("; "));
     const scoreOf = (id: string) => {
@@ -88,7 +89,10 @@ export const savePlan = createServerFn({ method: "POST" })
         ...scoreOf(st.block_id),
       })),
     );
-    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager" }).eq("plan_id", data.planId);
+    // Fixed Follow-up system step: last block due date + measurement window (default 6 weeks, or a longer block window).
+    const planBlocks = r.catalog.blocks.filter((b) => seq.includes(b.block_id));
+    const followUp = seq.length ? followUpDate(data.steps, planBlocks) : null;
+    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager", follow_up_date: followUp }).eq("plan_id", data.planId);
     if (saveError) throw new Error(saveError.message);
     if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
     await s.db.from("traces").insert({
@@ -160,9 +164,11 @@ export const recommendPlan = createServerFn({ method: "POST" })
         })
         .select("signal_id")
         .single();
+      const { followUpDate } = await import("./lifecycle.rules");
+      const planBlocks = r.catalog.blocks.filter((b) => r.seq.includes(b.block_id));
       const { data: plan, error: planError } = await s.db
         .from("plans")
-        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > ") })
+        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > "), follow_up_date: r.seq.length ? followUpDate([], planBlocks) : null })
         .select("plan_id")
         .single();
       if (!plan) throw new Error(planError?.message ?? "Could not create a plan.");
@@ -243,7 +249,9 @@ export const logEvent = createServerFn({ method: "POST" })
     if (!plan || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
     const { data: blocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", data.planId);
     const live = (blocks ?? []).filter(b => b.decision !== "removed").map(b => b.replaced_by_block_id ?? b.block_id);
-    if (!live.includes(data.blockId)) throw new Error("This block is not in that plan.");
+    // FOLLOWUP is the fixed system Follow-up step: it is never a plan block and never counts toward completion.
+    const isFollowUpStep = data.blockId === "FOLLOWUP" && data.type === "followup_sent";
+    if (!isFollowUpStep && !live.includes(data.blockId)) throw new Error("This block is not in that plan.");
     const { error: startedError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId);
     if (startedError) throw new Error(startedError.message);
     const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
@@ -405,17 +413,67 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   await safe("Every Q12 area has an approved, linked activity", async () => {
     const cat = await s.loadCatalog();
     const { data: items } = await s.db.from("q12_items").select("item_id").order("item_id");
-    const active = new Set(cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id));
-    const next = (id: string) => cat.edges.filter((e) => e.from_block_id === id && active.has(e.to_block_id)).map((e) => e.to_block_id);
-    const reachesPulse = (id: string) => next(id).includes("FUP_01") || next(id).some((x) => next(x).includes("FUP_01"));
     const missing = (items ?? [])
       .map((i) => String(i.item_id))
-      .filter((it) => !cat.blocks.some((b) => b.status === "active" && b.q12_item === it && reachesPulse(b.block_id)));
+      .filter((it) => !cat.blocks.some((b) => b.status === "active" && b.q12_item === it));
     add(
       "Every Q12 area has an approved, linked activity",
       missing.length === 0,
-      missing.length ? `no approved activity that reaches the pulse: ${missing.join(", ")}` : "all 12 areas can build a plan",
+      missing.length ? `no approved active activity: ${missing.join(", ")}` : "all 12 areas have an approved active block",
     );
+  });
+  await safe("Follow-up is a fixed plan step, not a block", async () => {
+    const cat = await s.loadCatalog();
+    const fupActive = cat.blocks.filter((b) => b.block_id.startsWith("FUP") && b.status === "active").map((b) => b.block_id);
+    const fupEdges = cat.edges.filter((e) => e.from_block_id.startsWith("FUP") || e.to_block_id.startsWith("FUP")).length;
+    add("Follow-up is a fixed plan step, not a block", fupActive.length === 0 && fupEdges === 0, fupActive.length || fupEdges ? `active FUP blocks: ${fupActive.join(", ") || "none"}; FUP edges: ${fupEdges}` : "no active FUP blocks and no FUP edges; every plan ends with the system Follow-up step");
+  });
+  await safe("Plan rules: next-edge reachability", async () => {
+    const cat = await s.loadCatalog();
+    const { reachable } = await import("./engine");
+    const r = await s.recommendCore("T01", "Manager");
+    const bad = r.seq.filter((id, i) => i > 0 && !reachable(cat.edges, r.seq.slice(0, i), id));
+    add("Plan rules: next-edge reachability", bad.length === 0, bad.length ? `unreachable: ${bad.join(", ")}` : `sequence ${r.seq.join(" → ")} follows the Action Graph`);
+  });
+  await safe("Plan rules: requires_prior_any", async () => {
+    const cat = await s.loadCatalog();
+    const { checkManagerSequence } = await import("./engine");
+    const blocks = cat.blocks;
+    const elig = blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const alone = checkManagerSequence(["PRG_01"], elig, cat.edges, blocks).find((c) => c.name === "requires_prior");
+    const withPrior = checkManagerSequence(["CLR_04", "PRG_01"], elig, cat.edges, blocks).find((c) => c.name === "requires_prior");
+    const ok = alone?.pass === false && withPrior?.pass === true;
+    add("Plan rules: requires_prior_any", ok, ok ? "PRG_01 needs CLR_04, DEV_01 or GRO_03 earlier in the plan or completed in the last 90 days" : `alone=${alone?.pass}, with prior=${withPrior?.pass}`);
+  });
+  await safe("Plan rules: requires_in_plan_any", async () => {
+    const cat = await s.loadCatalog();
+    const { checkManagerSequence } = await import("./engine");
+    const elig = cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const alone = checkManagerSequence(["GRO_02"], elig, cat.edges, cat.blocks).find((c) => c.name === "requires_in_plan");
+    const paired = checkManagerSequence(["GRO_02", "PRG_01"], elig, cat.edges, cat.blocks).find((c) => c.name === "requires_in_plan");
+    const ok = alone?.pass === false && paired?.pass === true;
+    add("Plan rules: requires_in_plan_any", ok, ok ? "GRO_02 must be paired with PRG_01 or PRG_02 in the same plan" : `alone=${alone?.pass}, paired=${paired?.pass}`);
+  });
+  await safe("Plan rules: optional blocks are add-ons", async () => {
+    const cat = await s.loadCatalog();
+    const { checkManagerSequence, buildSequence, scoreBlock, eligibleBlocks } = await import("./engine");
+    const elig = cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const firstCheck = checkManagerSequence(["REC_03"], elig, cat.edges, cat.blocks).find((c) => c.name === "optional_first");
+    const ctx = { focusItem: "Q04", respondents: 11, headcount: 11, suppressed: false };
+    const eligible = eligibleBlocks(cat.blocks, cat.edges, ctx);
+    const seq = buildSequence(eligible.map((b) => scoreBlock(b, "Q04", cat.sourceIds)), cat.edges, cat.blocks, ctx);
+    const ok = firstCheck?.pass === false && seq.length > 0 && seq[0] !== "REC_03";
+    add("Plan rules: optional blocks are add-ons", ok, ok ? `REC_03 cannot start a plan; recommended Q04 sequence starts with ${seq[0] ?? "none"}` : `first=${firstCheck?.pass}, seq=${seq.join("→")}`);
+  });
+  await safe("Plan rules: Basic Needs first", async () => {
+    const cat = await s.loadCatalog();
+    const { buildSequence, scoreBlock, eligibleBlocks } = await import("./engine");
+    const ctx = { focusItem: "Q02", respondents: 11, headcount: 11, suppressed: false, lowestItems: ["Q02", "Q05", "Q09"] };
+    const eligible = eligibleBlocks(cat.blocks, cat.edges, ctx);
+    const seq = buildSequence(eligible.map((b) => scoreBlock(b, "Q02", cat.sourceIds)), cat.edges, cat.blocks, ctx);
+    const first = cat.blocks.find((b) => b.block_id === seq[0]);
+    const ok = seq.length > 0 && (first?.q12_item === "Q01" || first?.q12_item === "Q02");
+    add("Plan rules: Basic Needs first", ok, ok ? `with Q02 among the lowest items, the sequence starts with ${seq[0]} (Basic Needs)` : `sequence: ${seq.join("→") || "empty"}`);
   });
   let core: Awaited<ReturnType<typeof s.recommendCore>> | null = null;
   await safe("Plan has 1 to 3 blocks", async () => {

@@ -421,7 +421,7 @@ export async function evidenceAgent(message: string, opts: { teamId: string; pla
   }
   const blockIds = [...new Set([...planOrder, ...(mentionedBlock ? [mentionedBlock] : []), ...(opts.blockId && mode === "block" && !mentionedBlock ? [opts.blockId] : [])])];
   const { data: blocks } = blockIds.length
-    ? await db.from("blocks").select("block_id, name, q12_item, engagement_need, objective, actor, duration_minutes, measurement, risk_notes, evidence_source_ids").in("block_id", blockIds)
+    ? await db.from("blocks").select("block_id, name, q12_item, engagement_need, objective, actor, duration_minutes, measurement, risk_notes, evidence_source_ids, evidence_strength, evidence_note").in("block_id", blockIds)
     : { data: [] as never[] };
   packet["blocks"] = blocks ?? [];
   const { data: allSources } = await db.from("sources").select("source_id, citation, url, summary, read_in_full");

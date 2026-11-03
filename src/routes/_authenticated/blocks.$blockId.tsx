@@ -20,11 +20,15 @@ export const Route = createFileRoute("/_authenticated/blocks/$blockId")({
   component: BlockDetail,
 });
 
-function rulesText(r: { focus_item?: string; min_respondents?: number; team_size_below?: number }, kind: "elig" | "excl") {
+function rulesText(r: { focus_item?: string; min_respondents?: number; team_size_below?: number; optional?: boolean; requires_prior_any?: string[]; requires_in_plan_any?: string[]; measurement_window_weeks?: number }, kind: "elig" | "excl") {
   const out: string[] = [];
   if (r.focus_item) out.push(`The team's focus item must be ${r.focus_item}.`);
   if (r.min_respondents) out.push(`At least ${r.min_respondents} people must have responded.`);
   if (r.team_size_below) out.push(`Not used for teams with fewer than ${r.team_size_below} people.`);
+  if (r.optional) out.push("Add-on only: it is never recommended as the first block of a plan.");
+  if (r.requires_prior_any?.length) out.push(`Requires one of ${r.requires_prior_any.join(", ")} earlier in the plan or completed by the team in the last 90 days.`);
+  if (r.requires_in_plan_any?.length) out.push(`Requires one of ${r.requires_in_plan_any.join(", ")} in the same plan.`);
+  if (r.measurement_window_weeks) out.push(`Measurement window: ${r.measurement_window_weeks} weeks after the last block.`);
   if (!out.length) out.push(kind === "elig" ? "No special conditions." : "No exclusions.");
   return out;
 }
@@ -61,6 +65,12 @@ function BlockDetail() {
       />
       <div className="grid gap-5 lg:grid-cols-3">
         <Panel tint className="lg:col-span-2">
+          {b.evidence_strength && (
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Pill tone={b.evidence_strength === "strong" ? "ok" : b.evidence_strength === "moderate" ? "navy" : "warn"} {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>
+              {b.evidence_note && <span className="text-xs text-muted-foreground">{b.evidence_note}</span>}
+            </div>
+          )}
           <dl className="grid gap-4 sm:grid-cols-2">
             {([["Objective", b.objective], ["Engagement need", b.engagement_need], ["Actor", b.actor], ["Duration", b.duration_minutes ? `${b.duration_minutes} minutes` : null], ["Cadence", b.cadence], ["Measurement", b.measurement]] as const).map(([k, v]) => (
               <div key={k}><Label>{k}</Label><dd className="mt-1 text-sm">{v ?? "Not defined yet (draft)"}</dd></div>

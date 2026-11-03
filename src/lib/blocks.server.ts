@@ -16,7 +16,7 @@ async function actorLabel(ctx: AuthContext, role: string) {
 async function record(blockId: string, ctx: AuthContext, role: string, action: string, changes: Record<string, unknown>) {
   checked(await db.from("block_history").insert({ block_id: blockId, actor_id: ctx.userId, actor_label: await actorLabel(ctx, role), action, changes: changes as never }));
 }
-const EDITABLE = ["name", "q12_item", "actor", "objective", "instructions", "duration_minutes", "cadence", "measurement", "risk_notes", "engagement_need"] as const;
+const EDITABLE = ["name", "q12_item", "actor", "objective", "instructions", "duration_minutes", "cadence", "measurement", "risk_notes", "engagement_need", "evidence_strength", "evidence_note"] as const;
 
 export async function overview() {
   const [blocks, history, teams, planBlocks, plans, outcomes, settings] = await Promise.all([
@@ -116,10 +116,7 @@ export async function setStatus(ctx: AuthContext, blockId: string, action: "appr
   if (action === "suspend" && block.status !== "active") throw new Error("Only an active block can be suspended.");
   const details = (block.review_details ?? {}) as Record<string, unknown>;
   checked(await db.from("blocks").update({ status: next, maturity: "inactive", inactive_reason: reason, review_state: "manual", review_details: { ...details, humanReason: feedbackReason ?? null } as never, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("block_id", blockId));
-  // Approved/activated blocks must sit on the Action Graph or the engine can never pick them; link them to the follow-up step.
-  if (next === "active" && blockId !== "FUP_01") {
-    await db.from("block_edges").upsert({ from_block_id: blockId, to_block_id: "FUP_01" } as never, { onConflict: "from_block_id,to_block_id", ignoreDuplicates: true });
-  }
+  // Follow-up is a fixed system step, not a block: activated blocks are eligible on their own and need no graph link.
   await record(blockId, ctx, "hr/dev", action === "suspend" ? "suspended" : "activated", { status: { before: block.status, after: next }, reason: next === "suspended" ? reason : null });
   return { ok: true };
 }
@@ -215,7 +212,7 @@ export async function propose(ctx: AuthContext, input: Proposal) {
     decision = "pending";
     checked(await db.from("blocks").update({ review_state: decision, review_details: { ...details, error: "Capacity changed during review. Pending HR / Dev." } as never }).eq("block_id", blockId));
   } else checked(activation);
-  if (decision === "auto_approved") checked(await db.from("block_edges").upsert({ from_block_id: blockId, to_block_id: "FUP_01" }, { onConflict: "from_block_id,to_block_id" }));
+  // Auto-approved blocks are eligible as single-block plans; no follow-up edge is needed (Follow-up is a system step).
   await record(blockId, ctx, reviewed ? "ai review" : "system", decision, details);
   return { ok: true, block_id: blockId, decision, similar, reviewError, learning, capacityReached: decision === "pending" && reviewed && (matches.length === 0 || learned === "pending") && (count.count ?? 0) >= limit };
 }

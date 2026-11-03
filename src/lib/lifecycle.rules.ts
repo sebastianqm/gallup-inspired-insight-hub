@@ -18,6 +18,25 @@ export function teamScenario(baseline: number | null, delta: number | null, cycl
   return [{ week: "Now", score: baseline }, { week: "6 weeks", score: Math.min(5, Math.max(1, baseline + delta / 2)) }, { week: "12 weeks", score: Math.min(5, Math.max(1, baseline + delta)) }];
 }
 export const START_AFTER_HOURS = 24;
+export const DEFAULT_MEASUREMENT_WINDOW_WEEKS = 6;
+/**
+ * Fixed Follow-up step date for a plan: the last block's due date plus the measurement window
+ * (default 6 weeks, or the longest measurement_window_weeks set by a block in the plan).
+ * Follow-up is a system stage, never a block.
+ */
+export function followUpDate(
+  steps: { due_date?: string | null }[],
+  planBlocks: { eligibility_rules?: { measurement_window_weeks?: number } | null }[],
+  from = new Date(),
+) {
+  const dues = steps.map((s) => s.due_date).filter((d): d is string => !!d).sort();
+  const base = dues.length ? new Date(`${dues[dues.length - 1]}T00:00:00Z`) : from;
+  const weeks = Math.max(DEFAULT_MEASUREMENT_WINDOW_WEEKS, ...planBlocks.map((b) => Number(b.eligibility_rules?.measurement_window_weeks) || 0));
+  const d = new Date(base);
+  d.setDate(d.getDate() + weeks * 7);
+  return d.toISOString().slice(0, 10);
+}
+export const FOLLOW_UP_QUESTIONS = ["Did we do what we said?", "Did it make a difference?"] as const;
 /** An accepted plan starts for the whole team after 24h, or earlier as soon as any team member views it. */
 export function shouldStartPlan(plan: { status: string; accepted_at: string | null }, now: Date, memberViewed: boolean) {
   if (plan.status !== "accepted") return false;

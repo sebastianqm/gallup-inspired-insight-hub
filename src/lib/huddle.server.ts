@@ -68,13 +68,22 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
   const a = await analyze(teamId, focusItem);
   const calls: unknown[] = [{ module: "analyze", input: { teamId }, output: a }];
   const cat = await loadCatalog();
+  // Blocks the team completed in the last 90 days satisfy requires_prior_any rules.
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  const { data: recentEvents } = await db.from("events").select("block_id, plan_id").eq("event_type", "completed").gte("created_at", since);
+  const { data: teamPlans } = await db.from("plans").select("plan_id").eq("team_id", teamId);
+  const planIds = new Set((teamPlans ?? []).map((p) => p.plan_id));
+  const completedRecent = [...new Set((recentEvents ?? []).filter((e) => e.block_id && planIds.has(e.plan_id)).map((e) => e.block_id as string))];
+  // The team's lowest baseline items drive the Basic Needs priority rule.
+  const { data: baseRows } = await db.from("team_q12_scores").select("item_id, mean_score").eq("team_id", teamId).eq("wave_id", BASELINE_WAVE).eq("suppressed", false);
+  const lowestItems = (baseRows ?? []).sort((x, y) => Number(x.mean_score) - Number(y.mean_score)).slice(0, 3).map((r) => String(r.item_id));
   const ctx: TeamContext = a.refused
-    ? { focusItem: "", respondents: 0, headcount: 0, suppressed: true }
-    : { focusItem: a.focusItem, respondents: a.respondents, headcount: a.headcount, suppressed: false };
+    ? { focusItem: "", respondents: 0, headcount: 0, suppressed: true, lowestItems, completedRecent }
+    : { focusItem: a.focusItem, respondents: a.respondents, headcount: a.headcount, suppressed: false, lowestItems, completedRecent };
   const eligible = a.refused ? [] : eligibleBlocks(cat.blocks, cat.edges, ctx);
   calls.push({ module: "eligible", output: eligible.map((b) => b.block_id) });
   const scored = eligible.map((b) => scoreBlock(b, ctx.focusItem, cat.sourceIds));
-  const seq = buildSequence(scored, cat.edges);
+  const seq = buildSequence(scored, cat.edges, cat.blocks, ctx);
   calls.push({ module: "recommend", output: seq, scores: scored });
   const rationale = a.refused ? "" : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team.`;
   const validators = runValidators({ seq, role, blocks: cat.blocks, eligible, edges: cat.edges, sourceIds: cat.sourceIds, rationale, ctx });
