@@ -31,8 +31,9 @@ export function networkAt(designEdges: { from_block_id: string; to_block_id: str
     if (new Date(p.created_at).getTime() > t || p.status === "deleted") continue;
     const seq = [...p.blocks].sort((a, b) => a.position - b.position);
     for (let i = 0; i + 1 < seq.length; i++) {
-      const key = `${seq[i].block_id}>${seq[i + 1].block_id}`;
-      const link = map.get(key) ?? { from: seq[i].block_id, to: seq[i + 1].block_id, key, design: false, uses: 0, completed: 0, firstSeen: null };
+      const x = seq[i]!, y = seq[i + 1]!;
+      const key = `${x.block_id}>${y.block_id}`;
+      const link = map.get(key) ?? { from: x.block_id, to: y.block_id, key, design: false, uses: 0, completed: 0, firstSeen: null };
       link.uses += 1;
       if (p.status === "completed") link.completed += 1;
       if (!link.firstSeen || p.created_at < link.firstSeen) link.firstSeen = p.created_at;

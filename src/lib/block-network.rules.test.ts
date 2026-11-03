@@ -20,7 +20,7 @@ describe("block network", () => {
     expect(late.some(l => l.key === "C>A")).toBe(false);
   });
   it("keeps design edges at every date", () => {
-    expect(networkAt([{ from_block_id: "X", to_block_id: "Y" }], [], "2020-01-01T00:00:00Z")[0].design).toBe(true);
+    expect(networkAt([{ from_block_id: "X", to_block_id: "Y" }], [], "2020-01-01T00:00:00Z")[0]?.design).toBe(true);
   });
   it("builds monthly checkpoints ending today", () => {
     const t = timelineMonths(plans, "2026-05-10T00:00:00Z");

@@ -44,8 +44,8 @@ function NetworkPage() {
     return () => clearInterval(t);
   }, [playing, steps.length]);
 
-  const asOf = steps[Math.min(idx, steps.length - 1)];
-  const prevAsOf = idx > 0 ? steps[idx - 1] : null;
+  const asOf = steps[Math.min(idx, steps.length - 1)] ?? today;
+  const prevAsOf = idx > 0 ? steps[idx - 1] ?? null : null;
   const links = useMemo(() => networkAt(edges, plans, asOf), [edges, plans, asOf]);
   const prevKeys = useMemo(() => new Set(prevAsOf ? networkAt(edges, plans, prevAsOf).filter(l => l.uses > 0).map(l => l.key) : []), [edges, plans, prevAsOf]);
 
@@ -99,7 +99,7 @@ function NetworkPage() {
         </svg>
         <div className="mt-2 flex items-center gap-3 px-2">
           <Button size="icon" variant="outline" aria-label={playing ? "Pause" : "Play time-lapse"} onClick={() => { if (!playing && idx >= steps.length - 1) setIdx(0); setPlaying(p => !p); }}>{playing ? <Pause /> : <Play />}</Button>
-          <span className="w-14 text-xs text-muted-foreground">{fmt(steps[0])}</span>
+          <span className="w-14 text-xs text-muted-foreground">{fmt(steps[0] ?? today)}</span>
           <input type="range" aria-label="Date" min={0} max={steps.length - 1} value={idx} onChange={e => { setPlaying(false); setIdx(Number(e.target.value)); }} className="flex-1 accent-primary" />
           <span className="w-14 text-right text-xs text-muted-foreground">Today</span>
         </div>
