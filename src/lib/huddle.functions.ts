@@ -413,17 +413,67 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   await safe("Every Q12 area has an approved, linked activity", async () => {
     const cat = await s.loadCatalog();
     const { data: items } = await s.db.from("q12_items").select("item_id").order("item_id");
-    const active = new Set(cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id));
-    const next = (id: string) => cat.edges.filter((e) => e.from_block_id === id && active.has(e.to_block_id)).map((e) => e.to_block_id);
-    const reachesPulse = (id: string) => next(id).includes("FUP_01") || next(id).some((x) => next(x).includes("FUP_01"));
     const missing = (items ?? [])
       .map((i) => String(i.item_id))
-      .filter((it) => !cat.blocks.some((b) => b.status === "active" && b.q12_item === it && reachesPulse(b.block_id)));
+      .filter((it) => !cat.blocks.some((b) => b.status === "active" && b.q12_item === it));
     add(
       "Every Q12 area has an approved, linked activity",
       missing.length === 0,
-      missing.length ? `no approved activity that reaches the pulse: ${missing.join(", ")}` : "all 12 areas can build a plan",
+      missing.length ? `no approved active activity: ${missing.join(", ")}` : "all 12 areas have an approved active block",
     );
+  });
+  await safe("Follow-up is a fixed plan step, not a block", async () => {
+    const cat = await s.loadCatalog();
+    const fupActive = cat.blocks.filter((b) => b.block_id.startsWith("FUP") && b.status === "active").map((b) => b.block_id);
+    const fupEdges = cat.edges.filter((e) => e.from_block_id.startsWith("FUP") || e.to_block_id.startsWith("FUP")).length;
+    add("Follow-up is a fixed plan step, not a block", fupActive.length === 0 && fupEdges === 0, fupActive.length || fupEdges ? `active FUP blocks: ${fupActive.join(", ") || "none"}; FUP edges: ${fupEdges}` : "no active FUP blocks and no FUP edges; every plan ends with the system Follow-up step");
+  });
+  await safe("Plan rules: next-edge reachability", async () => {
+    const cat = await s.loadCatalog();
+    const { reachable } = await import("./engine");
+    const r = await s.recommendCore("T01", "Manager");
+    const bad = r.seq.filter((id, i) => i > 0 && !reachable(cat.edges, r.seq.slice(0, i), id));
+    add("Plan rules: next-edge reachability", bad.length === 0, bad.length ? `unreachable: ${bad.join(", ")}` : `sequence ${r.seq.join(" → ")} follows the Action Graph`);
+  });
+  await safe("Plan rules: requires_prior_any", async () => {
+    const cat = await s.loadCatalog();
+    const { checkManagerSequence } = await import("./engine");
+    const blocks = cat.blocks;
+    const elig = blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const alone = checkManagerSequence(["PRG_01"], elig, cat.edges, blocks).find((c) => c.name === "requires_prior");
+    const withPrior = checkManagerSequence(["CLR_04", "PRG_01"], elig, cat.edges, blocks).find((c) => c.name === "requires_prior");
+    const ok = alone?.pass === false && withPrior?.pass === true;
+    add("Plan rules: requires_prior_any", ok, ok ? "PRG_01 needs CLR_04, DEV_01 or GRO_03 earlier in the plan or completed in the last 90 days" : `alone=${alone?.pass}, with prior=${withPrior?.pass}`);
+  });
+  await safe("Plan rules: requires_in_plan_any", async () => {
+    const cat = await s.loadCatalog();
+    const { checkManagerSequence } = await import("./engine");
+    const elig = cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const alone = checkManagerSequence(["GRO_02"], elig, cat.edges, cat.blocks).find((c) => c.name === "requires_in_plan");
+    const paired = checkManagerSequence(["GRO_02", "PRG_01"], elig, cat.edges, cat.blocks).find((c) => c.name === "requires_in_plan");
+    const ok = alone?.pass === false && paired?.pass === true;
+    add("Plan rules: requires_in_plan_any", ok, ok ? "GRO_02 must be paired with PRG_01 or PRG_02 in the same plan" : `alone=${alone?.pass}, paired=${paired?.pass}`);
+  });
+  await safe("Plan rules: optional blocks are add-ons", async () => {
+    const cat = await s.loadCatalog();
+    const { checkManagerSequence, buildSequence, scoreBlock, eligibleBlocks } = await import("./engine");
+    const elig = cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const firstCheck = checkManagerSequence(["REC_03"], elig, cat.edges, cat.blocks).find((c) => c.name === "optional_first");
+    const ctx = { focusItem: "Q04", respondents: 11, headcount: 11, suppressed: false };
+    const eligible = eligibleBlocks(cat.blocks, cat.edges, ctx);
+    const seq = buildSequence(eligible.map((b) => scoreBlock(b, "Q04", cat.sourceIds)), cat.edges, cat.blocks, ctx);
+    const ok = firstCheck?.pass === false && seq.length > 0 && seq[0] !== "REC_03";
+    add("Plan rules: optional blocks are add-ons", ok, ok ? `REC_03 cannot start a plan; recommended Q04 sequence starts with ${seq[0] ?? "none"}` : `first=${firstCheck?.pass}, seq=${seq.join("→")}`);
+  });
+  await safe("Plan rules: Basic Needs first", async () => {
+    const cat = await s.loadCatalog();
+    const { buildSequence, scoreBlock, eligibleBlocks } = await import("./engine");
+    const ctx = { focusItem: "Q02", respondents: 11, headcount: 11, suppressed: false, lowestItems: ["Q02", "Q05", "Q09"] };
+    const eligible = eligibleBlocks(cat.blocks, cat.edges, ctx);
+    const seq = buildSequence(eligible.map((b) => scoreBlock(b, "Q02", cat.sourceIds)), cat.edges, cat.blocks, ctx);
+    const first = cat.blocks.find((b) => b.block_id === seq[0]);
+    const ok = seq.length > 0 && (first?.q12_item === "Q01" || first?.q12_item === "Q02");
+    add("Plan rules: Basic Needs first", ok, ok ? `with Q02 among the lowest items, the sequence starts with ${seq[0]} (Basic Needs)` : `sequence: ${seq.join("→") || "empty"}`);
   });
   let core: Awaited<ReturnType<typeof s.recommendCore>> | null = null;
   await safe("Plan has 1 to 3 blocks", async () => {
