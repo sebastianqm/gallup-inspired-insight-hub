@@ -39,7 +39,7 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
   return false;
 }
 export function moduleFromPath(path: string) {
-  if (path.startsWith("/blocks/")) return "builder";
+  if (path.startsWith("/blocks/") || path === "/network") return "builder";
   return MODULES.find(m => m.path === path)?.id;
 }
 export function sumKnownCosts(rows: { cost: number | null; currency: string | null }[]) {

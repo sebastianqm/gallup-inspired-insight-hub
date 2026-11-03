@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye } from "lucide-react";
+import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2 } from "lucide-react";
 import { moduleFromPath } from "@/lib/access.rules";
 import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
@@ -18,6 +18,7 @@ const navHelp: Record<string, string> = {
   "/": "Review your team's results, choose a focus area and open your plans.",
   "/insights": "Explore team-level Q12 scores and changes across survey waves.",
   "/builder": "Review, arrange and schedule approved action blocks.",
+  "/network": "Watch how blocks connect into plans over time.",
   "/coach": "Prepare, run and record a conversation for a selected block.",
   "/followup": "Record completed activities and review follow-up results.",
   "/tests": "Run live checks. Agent checks make AI calls and may consume credits.",
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/", label: "Home", icon: Home },
   { to: "/insights", label: "Insight Explorer", icon: BarChart3 },
   { to: "/builder", label: "Action Plan Builder", icon: Boxes },
+  { to: "/network", label: "Block Network", icon: Share2 },
   { to: "/coach", label: "Conversation Coach", icon: MessagesSquare },
   { to: "/followup", label: "Follow-up", icon: LineChart },
   { to: "/tests", label: "System Checks", icon: ClipboardCheck },
