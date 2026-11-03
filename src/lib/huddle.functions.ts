@@ -63,10 +63,11 @@ export const savePlan = createServerFn({ method: "POST" })
     await assertEditable(data.planId);
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
+    const { followUpDate } = await import("./lifecycle.rules");
     const { data: pl } = await s.db.from("plans").select("focus_item").eq("plan_id", data.planId).single();
     const r = await s.recommendCore(team, "Manager", pl?.focus_item ?? undefined);
     const seq = data.steps.map((x) => x.block_id);
-    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges);
+    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges, r.catalog.blocks, r.ctx);
     const failed = checks.filter((c) => c.hard && !c.pass);
     if (failed.length) throw new Error(failed.map((c) => c.detail).join("; "));
     const scoreOf = (id: string) => {
@@ -88,7 +89,10 @@ export const savePlan = createServerFn({ method: "POST" })
         ...scoreOf(st.block_id),
       })),
     );
-    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager" }).eq("plan_id", data.planId);
+    // Fixed Follow-up system step: last block due date + measurement window (default 6 weeks, or a longer block window).
+    const planBlocks = r.catalog.blocks.filter((b) => seq.includes(b.block_id));
+    const followUp = seq.length ? followUpDate(data.steps, planBlocks) : null;
+    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager", follow_up_date: followUp }).eq("plan_id", data.planId);
     if (saveError) throw new Error(saveError.message);
     if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
     await s.db.from("traces").insert({
@@ -160,9 +164,11 @@ export const recommendPlan = createServerFn({ method: "POST" })
         })
         .select("signal_id")
         .single();
+      const { followUpDate } = await import("./lifecycle.rules");
+      const planBlocks = r.catalog.blocks.filter((b) => r.seq.includes(b.block_id));
       const { data: plan, error: planError } = await s.db
         .from("plans")
-        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > ") })
+        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > "), follow_up_date: r.seq.length ? followUpDate([], planBlocks) : null })
         .select("plan_id")
         .single();
       if (!plan) throw new Error(planError?.message ?? "Could not create a plan.");
@@ -243,7 +249,9 @@ export const logEvent = createServerFn({ method: "POST" })
     if (!plan || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
     const { data: blocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", data.planId);
     const live = (blocks ?? []).filter(b => b.decision !== "removed").map(b => b.replaced_by_block_id ?? b.block_id);
-    if (!live.includes(data.blockId)) throw new Error("This block is not in that plan.");
+    // FOLLOWUP is the fixed system Follow-up step: it is never a plan block and never counts toward completion.
+    const isFollowUpStep = data.blockId === "FOLLOWUP" && data.type === "followup_sent";
+    if (!isFollowUpStep && !live.includes(data.blockId)) throw new Error("This block is not in that plan.");
     const { error: startedError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId);
     if (startedError) throw new Error(startedError.message);
     const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
