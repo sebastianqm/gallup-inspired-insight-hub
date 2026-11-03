@@ -346,3 +346,24 @@ export function assumptionsRefinement(v: { engaged_cutoff: number; ad_cutoff: nu
   if (v.gm_top <= v.gm_bottom) return "Top quartile mean must be greater than bottom quartile mean.";
   return null;
 }
+
+/** Per-plan cost and estimated benefit. A block's impact is split evenly across the plans that credited it; FUP blocks cost time but get no benefit. */
+export interface PlanFinancialBlock { blockId: string; cost: number | null; hours: number | null; benefit: number; credited: boolean }
+export interface PlanFinancial { planId: string; blocks: PlanFinancialBlock[]; cost: number | null; benefit: number; net: number | null; roi: number | null }
+export function planFinancials(lines: CostBreakdownLine[], blocks: { blockId: string; planIds: string[]; impact: number }[]): PlanFinancial[] {
+  const byPlan = new Map<string, PlanFinancialBlock[]>();
+  for (const l of lines) {
+    if (!l.plan_id || !l.block_id) continue;
+    const a = blocks.find((b) => b.blockId === l.block_id && b.planIds.includes(l.plan_id!));
+    const benefit = a ? Number(a.impact) / a.planIds.length : 0;
+    const list = byPlan.get(l.plan_id) ?? [];
+    list.push({ blockId: l.block_id, cost: l.cost, hours: l.hours ?? null, benefit, credited: !!a });
+    byPlan.set(l.plan_id, list);
+  }
+  return [...byPlan].map(([planId, bs]) => {
+    const cost = bs.some((b) => b.cost == null) ? null : bs.reduce((s, b) => s + (b.cost ?? 0), 0);
+    const benefit = bs.reduce((s, b) => s + b.benefit, 0);
+    const net = cost == null ? null : benefit - cost;
+    return { planId, blocks: bs, cost, benefit, net, roi: net == null ? null : roi(net, cost) };
+  });
+}
