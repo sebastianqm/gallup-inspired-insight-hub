@@ -28,3 +28,20 @@ describe("block network", () => {
     expect(t.at(-1)).toBe("2026-05-10T00:00:00.000Z");
   });
 });
+
+import { sequenceStages, forceLayout } from "./block-network.rules";
+describe("sequence view", () => {
+  it("places blocks by their average plan position", () => {
+    const links = networkAt([], plans, "2026-06-01T00:00:00Z");
+    const s = sequenceStages(["A", "B", "C"], links, plans, "2026-06-01T00:00:00Z");
+    expect([s.get("A"), s.get("B"), s.get("C")]).toEqual([1, 2, 3]);
+  });
+  it("uses design-edge depth for unused blocks", () => {
+    const links = networkAt([{ from_block_id: "X", to_block_id: "Y" }], [], "2026-06-01T00:00:00Z");
+    expect(sequenceStages(["X", "Y"], links, [], "2026-06-01T00:00:00Z").get("Y")).toBe(2);
+  });
+  it("force layout is deterministic", () => {
+    const a = forceLayout(["A", "B"], () => 0, [], 800, 600), b = forceLayout(["A", "B"], () => 0, [], 800, 600);
+    expect(a.get("A")).toEqual(b.get("A"));
+  });
+});

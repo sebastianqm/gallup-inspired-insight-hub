@@ -29,3 +29,4 @@
 - Financial administration uses /financial and the independent HR/Dev module:financial server guard; manager Follow-up remains separate from admin access.
 - App customization (texts, theme tokens, branding images) is a validated payload in `customization.rules.ts`; drafts are per developer, publishing/rollback goes through `publish_app_config` into append-only `app_config_versions`, and everyone reads only the `app_config_published` view; images live in a private bucket served by `/api/public/branding/$assetId`.
 - User Preview (`/preview` + `/preview-app`) renders only in-code synthetic fixtures (`preview-fixtures.ts`), never calls the backend or impersonates users; its writes are disabled.
+- Block Network (/network) is developer-only via the module:journey guard; its plan sequences come from a requireDeveloper server function returning only dates, status and block order, and layouts/stages are pure tested functions in block-network.rules.ts.
