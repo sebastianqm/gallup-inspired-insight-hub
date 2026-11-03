@@ -5,6 +5,7 @@ import { CheckCircle2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { getBlockEffects, logEvent } from "@/lib/huddle.functions";
+import { FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
 import { blocksQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,19 @@ function FollowUp() {
                       </div>
                     );
                   })}
+                  {!live.some((pb) => (pb.replaced_by_block_id ?? pb.block_id).startsWith("FUP")) && (
+                    <div className="rounded-lg border border-dashed bg-background px-3 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-semibold text-primary">FOLLOW-UP</span>
+                        <span className="flex-1 text-sm">Follow-up pulse · {p.focus_item} is re-asked{p.follow_up_date ? ` · due ${p.follow_up_date}` : ""}</span>
+                        <Pill tone="navy" help="Follow-up is a fixed system step, not a block. It is never ranked, replaced or costed, and it produces the plan's outcome.">System step</Pill>
+                        {p.events.some((e) => e.block_id === "FOLLOWUP" && e.event_type === "followup_sent") ? <Pill>pulse sent</Pill> : role === "Manager" && ["accepted", "in_progress"].includes(p.status) && (
+                          <Button size="sm" onClick={() => ev.mutate({ planId: p.plan_id, blockId: "FOLLOWUP", type: "followup_sent" })}><Send /> Send follow-up pulse</Button>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-xs text-muted-foreground">Then answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”.</p>
+                    </div>
+                  )}
                 </div>
               </Panel>
             );

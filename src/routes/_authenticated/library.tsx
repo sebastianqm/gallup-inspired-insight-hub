@@ -38,7 +38,7 @@ type BlockRow = Overview["blocks"][number];
 const time = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : "—");
 const originTone: Record<string, "soft" | "lavender" | "warn" | "ok"> = { library: "soft", bulk: "lavender", manual: "warn", ai: "ok" };
 const statusTone: Record<string, "ok" | "warn" | "bad" | "soft"> = { active: "ok", draft: "warn", suspended: "bad" };
-const emptyDraft: BlockInput = { block_id: "", name: "", q12_item: "Q04", actor: "Manager", objective: "", instructions: "", duration_minutes: 30, cadence: "", measurement: "", risk_notes: "", engagement_need: "" };
+const emptyDraft: BlockInput = { block_id: "", name: "", q12_item: "Q04", actor: "Manager", objective: "", instructions: "", duration_minutes: 30, cadence: "", measurement: "", risk_notes: "", engagement_need: "", evidence_strength: null, evidence_note: null };
 
 const CSV_HEADER = "block_id,name,q12_item,actor,objective,instructions,duration_minutes,cadence,measurement,risk_notes";
 function parseCsv(text: string): BlockInput[] {
@@ -198,6 +198,7 @@ function Library() {
                     <td className="px-3 py-4">
                       <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
                       <div className="font-bold">{b.name}</div>{data.protectedIds.includes(b.block_id)&&<Pill tone="ok" help="One of the 15 best measured performers. Manual changes are blocked for HR and Dev.">Top 15 · Protected</Pill>}
+                      {b.evidence_strength && <Pill tone={b.evidence_strength === "strong" ? "ok" : b.evidence_strength === "moderate" ? "navy" : "warn"} help={b.evidence_note ?? undefined}>Evidence: {b.evidence_strength}</Pill>}
                       {["pending", "reviewing"].includes(b.review_state) && <details className="mt-2 max-w-md text-xs"><summary className="cursor-pointer font-semibold text-warning">{b.review_state === "reviewing" ? "AI reviewing…" : "Pending · review details"}</summary><PendingReview block={b} /></details>}
                       {b.objective && <div className="mt-0.5 max-w-md truncate text-xs text-muted-foreground">{b.objective}</div>}
                     </td>
@@ -213,7 +214,7 @@ function Library() {
                         {b.status === "active" && <Button variant="ghost" size="icon" disabled={data.protectedIds.includes(b.block_id)} aria-label={`Suspend ${b.block_id}`} help="Stop use in new plans while keeping existing use and history." onClick={() => status.mutate({ block_id: b.block_id, action: "suspend", reason: window.confirm("Suspend due to poor performance? Choose Cancel for a manual decision.") ? "poor_performance" : "manual" })}><CirclePause className="text-warning" /></Button>}
                         {b.status === "suspended" && <Button variant="ghost" size="icon" disabled={data.protectedIds.includes(b.block_id)} aria-label={`Activate ${b.block_id}`} help="Make this suspended block available again, subject to the active-block cap." onClick={() => status.mutate({ block_id: b.block_id, action: "activate" })}><CirclePlay className="text-success" /></Button>}
                         {b.status === "candidate" && <Button variant="ghost" size="icon" disabled={data.protectedIds.includes(b.block_id)} aria-label={`Trial ${b.block_id}`} help="Start an approved block trial with an expiration date, within capacity." onClick={()=>setTrialBlock(b)}><CirclePlay className="text-success" /></Button>}
-                        <Button variant="ghost" size="icon" disabled={data.protectedIds.includes(b.block_id)} aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need }, isNew: false })}><Pencil /></Button>
+                        <Button variant="ghost" size="icon" disabled={data.protectedIds.includes(b.block_id)} aria-label={`Edit ${b.block_id}`} onClick={() => setDraft({ block: { block_id: b.block_id, name: b.name, q12_item: b.q12_item, actor: b.actor, objective: b.objective, instructions: b.instructions, duration_minutes: b.duration_minutes, cadence: b.cadence, measurement: b.measurement, risk_notes: b.risk_notes, engagement_need: b.engagement_need, evidence_strength: (b as { evidence_strength?: "strong" | "moderate" | "limited" | null }).evidence_strength ?? null, evidence_note: (b as { evidence_note?: string | null }).evidence_note ?? null }, isNew: false })}><Pencil /></Button>
                         <Button variant="ghost" size="icon" disabled={data.protectedIds.includes(b.block_id)} aria-label={`Delete ${b.block_id}`} onClick={() => { setDeleting(b); setConfirm(""); }}><Trash2 className="text-destructive" /></Button>
                       </div>
                     </td>
@@ -355,6 +356,14 @@ function Library() {
                 </label>
                 <label className="text-sm font-semibold sm:col-span-2">Risk notes
                   <Textarea className="mt-1" rows={2} value={draft.block.risk_notes ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, risk_notes: e.target.value || null } })} />
+                </label>
+                <label className="text-sm font-semibold"><HelpLabel help="Evidence grade from the approved library review. Shown to managers on block cards.">Evidence strength</HelpLabel>
+                  <select aria-label="Evidence strength" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" value={draft.block.evidence_strength ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, evidence_strength: (e.target.value || null) as "strong" | "moderate" | "limited" | null } })}>
+                    <option value="">Not graded</option><option value="strong">strong</option><option value="moderate">moderate</option><option value="limited">limited</option>
+                  </select>
+                </label>
+                <label className="text-sm font-semibold">Evidence note
+                  <Input className="mt-1" maxLength={500} placeholder="Short caveat shown on hover" value={draft.block.evidence_note ?? ""} onChange={e => setDraft({ ...draft, block: { ...draft.block, evidence_note: e.target.value || null } })} />
                 </label>
               </div>
               <p className="text-xs text-muted-foreground">{draft.isNew ? "The block is created as a draft with origin manual. Approve it to make it available to managers." : "Edits apply immediately; an active block stays active."} The change is recorded in the history.</p>
