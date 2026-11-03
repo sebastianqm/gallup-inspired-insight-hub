@@ -152,15 +152,15 @@ export function isEdge(edges: Edge[], a: string, b: string) {
 
 /** Active, eligible blocks that keep the sequence valid on the graph at this position. */
 export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[]): Block[] {
-  const prev = seq[position - 1];
-  const next = seq[position + 1];
-  return eligible.filter(
-    (b) =>
-      b.block_id !== seq[position] &&
-      !seq.includes(b.block_id) &&
-      (!prev || isEdge(edges, prev, b.block_id)) &&
-      (!next || isEdge(edges, b.block_id, next)),
-  );
+  const earlier = seq.slice(0, position);
+  const later = seq.slice(position + 1);
+  return eligible.filter((b) => {
+    if (b.block_id === seq[position] || seq.includes(b.block_id)) return false;
+    if (position === 0 && b.eligibility_rules?.optional === true) return false;
+    if (earlier.length && !reachable(edges, earlier, b.block_id)) return false;
+    if (later.length && !later.every((l) => reachable(edges, [b.block_id], l) || reachable(edges, earlier, l))) return false;
+    return true;
+  });
 }
 
 const CAUSAL = /\b(causes?|caused|causing|guarantees?|proves?)\b/i;
