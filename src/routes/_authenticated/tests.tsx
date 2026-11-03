@@ -75,6 +75,7 @@ function Tests() {
   return (
     <div>
       <PageTitle title="System Checks" sub="Live agent checks, confirmed step details and browser incidents." />
+      <AgentRouteMap />
       {role==='Developer'&&<CoachDiagnostics/>}
       <div className="space-y-4">{SUITES.map((s) => <Suite key={s.id} {...s} />)}</div>
     </div>
