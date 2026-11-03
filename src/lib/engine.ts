@@ -91,25 +91,58 @@ export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], lea
   };
 }
 
-/** Build a 1 to 3 block sequence that follows the Action Graph and ends with FUP_01 when possible. */
-export function buildSequence(scored: Scored[], edges: Edge[]): string[] {
+const isBasicNeeds = (item: string | undefined) => item === "Q01" || item === "Q02";
+
+/** Strict plan-rule check used to trim a built sequence: prior and in-plan requirements must hold within the plan itself. */
+function strictRulesOk(id: string, plan: string[], byId: Map<string, Block>, completedRecent: string[]): boolean {
+  const el = byId.get(id)?.eligibility_rules ?? {};
+  if (Array.isArray(el.requires_prior_any) && el.requires_prior_any.length && !el.requires_prior_any.some((r) => plan.includes(r) || completedRecent.includes(r))) return false;
+  if (Array.isArray(el.requires_in_plan_any) && el.requires_in_plan_any.length && !el.requires_in_plan_any.some((r) => plan.includes(r))) return false;
+  return true;
+}
+
+/**
+ * Build a 1 to 3 library-block sequence that follows the Action Graph.
+ * Follow-up is NOT a block: every plan gets a fixed system Follow-up step after its blocks.
+ * Rules: the first block is never an optional add-on; later blocks must be reachable by a 'next'
+ * edge from an earlier block in the plan; requires_prior_any / requires_in_plan_any are enforced;
+ * Basic Needs blocks rank first when Q01 or Q02 is among the team's lowest items.
+ */
+export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): string[] {
   const ids = new Set(scored.map((s) => s.block_id));
-  const byScore = [...scored].sort((a, b) => b.score_final - a.score_final || a.block_id.localeCompare(b.block_id));
-  const start = byScore.find((s) => s.score_relevance === 1) ?? byScore[0];
+  const byId = new Map(blocks.map((b) => [b.block_id, b]));
+  const completedRecent = ctx?.completedRecent ?? [];
+  const basicFirst = (ctx?.lowestItems ?? []).some(isBasicNeeds);
+  const byScore = [...scored].sort((a, b) => {
+    if (basicFirst) {
+      const ab = isBasicNeeds(byId.get(a.block_id)?.q12_item) ? 1 : 0;
+      const bb = isBasicNeeds(byId.get(b.block_id)?.q12_item) ? 1 : 0;
+      if (ab !== bb) return bb - ab;
+    }
+    return b.score_final - a.score_final || a.block_id.localeCompare(b.block_id);
+  });
+  const notOptional = (s: Scored) => byId.get(s.block_id)?.eligibility_rules?.optional !== true;
+  const start = byScore.find((s) => s.score_relevance === 1 && notOptional(s)) ?? byScore.find(notOptional) ?? byScore[0];
   if (!start) return [];
   const seq = [start.block_id];
-  while (seq.length < 3) {
-    const last = seq[seq.length - 1]!;
-    if (last === "FUP_01") break;
-    const next = edges.filter((e) => e.from_block_id === last && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id);
-    if (!next.length) break;
-    if (next.includes("FUP_01")) {
-      seq.push("FUP_01");
-      break;
-    }
-    const best = byScore.find((s) => next.includes(s.block_id))!;
+  while (seq.length < MAX_PLAN_BLOCKS) {
+    const next = [...new Set(edges.filter((e) => seq.includes(e.from_block_id) && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id))];
+    const candidates = next.filter((id) => {
+      const el = byId.get(id)?.eligibility_rules ?? {};
+      if (Array.isArray(el.requires_prior_any) && el.requires_prior_any.length && !el.requires_prior_any.some((r) => seq.includes(r) || completedRecent.includes(r))) return false;
+      if (Array.isArray(el.requires_in_plan_any) && el.requires_in_plan_any.length) {
+        const inPlan = el.requires_in_plan_any.some((r) => seq.includes(r));
+        const canFollow = el.requires_in_plan_any.some((r) => ids.has(r) && !seq.includes(r) && reachable(edges, [id], r));
+        if (!inPlan && !canFollow) return false;
+      }
+      return true;
+    });
+    const best = byScore.find((s) => candidates.includes(s.block_id));
+    if (!best) break;
     seq.push(best.block_id);
   }
+  // Trim trailing blocks whose in-plan requirement ended up unmet.
+  while (seq.length > 1 && !strictRulesOk(seq[seq.length - 1]!, seq, byId, completedRecent)) seq.pop();
   return seq;
 }
 
