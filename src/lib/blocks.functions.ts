@@ -14,6 +14,8 @@ export const blockInputSchema = z.object({
   measurement: z.string().trim().max(300).nullable(),
   risk_notes: z.string().trim().max(500).nullable(),
   engagement_need: z.string().trim().max(120).nullable(),
+  evidence_strength: z.enum(["strong", "moderate", "limited"]).nullable().optional(),
+  evidence_note: z.string().trim().max(500).nullable().optional(),
 });
 export type BlockInput = z.infer<typeof blockInputSchema>;
 
