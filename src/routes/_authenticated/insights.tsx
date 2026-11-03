@@ -39,6 +39,8 @@ function Insights() {
   const { teamId } = useApp();
   const [group, setGroup] = useState("all");
   const [picked, setPicked] = useState<string | null>(null);
+  const [fromW, setFromW] = useState<string>("");
+  const [toW, setToW] = useState<string>("");
   const { data: scores, isLoading } = useQuery(scoresQ(teamId));
   const { data: allScores } = useQuery(scoresQ());
   const { data: items } = useQuery(itemsQ);
@@ -73,10 +75,18 @@ function Insights() {
   const respondents = Math.max(0, ...rows.map((r) => r.n));
   const visible = group === "all" ? rows : rows.filter((r) => GROUPS.find((g) => g.id === group)!.items.includes(r.id));
   const sel = rows.find((r) => r.id === (picked ?? focus?.id));
-  const trend = (waves ?? []).map((w) => {
+  const allW = waves ?? [];
+  const fromIdx = fromW ? allW.findIndex((w) => w.wave_id === fromW) : 0;
+  const toIdx = toW ? allW.findIndex((w) => w.wave_id === toW) : allW.length - 1;
+  const rangeW = allW.slice(Math.max(0, Math.min(fromIdx, toIdx)), Math.max(fromIdx, toIdx) + 1);
+  const preset = (months: number | null) => { setToW(""); setFromW(months == null ? "" : allW[Math.max(0, allW.length - months)]?.wave_id ?? ""); };
+  const activePreset = toW ? null : !fromW ? "all" : String(allW.length - allW.findIndex((w) => w.wave_id === fromW));
+  const trend = rangeW.map((w) => {
     const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === sel?.id);
     return { wave: waveShortLabel(w.wave_id), team: x?.mean_score != null ? Number(x.mean_score) : null };
   }).filter((t) => t.team != null);
+  const periodAvg = trend.length ? trend.reduce((a, t) => a + (t.team ?? 0), 0) / trend.length : null;
+  const periodChange = trend.length > 1 ? (trend.at(-1)!.team ?? 0) - (trend[0]!.team ?? 0) : null;
   const radar = rows.map((r) => ({ item: r.id, team: r.mean, company: r.company ?? null }));
 
   return (
@@ -157,14 +167,31 @@ function Insights() {
                 <Link to="/builder" className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90">Build a plan for {sel.id} <ArrowRight className="size-4" /></Link>
               </div>
               <div className="lg:col-span-3">
-                <div className="text-sm font-semibold">Across waves</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-semibold">Over time</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex gap-1 rounded-full bg-muted p-1">
+                      {([["3", 3], ["6", 6], ["12", 12], ["24", 24], ["all", null]] as const).map(([k, m]) => (
+                        <button key={k} onClick={() => preset(m)} className={cn("rounded-full px-2.5 py-1 text-xs font-semibold transition", activePreset === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{m == null ? "All" : `${m}M`}</button>
+                      ))}
+                    </div>
+                    <select aria-label="From" value={allW[Math.max(0, Math.min(fromIdx, toIdx))]?.wave_id ?? ""} onChange={(e) => setFromW(e.target.value)} className="rounded-full border bg-card px-2 py-1 text-xs">
+                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)}</option>)}
+                    </select>
+                    <span className="text-xs text-muted-foreground">to</span>
+                    <select aria-label="To" value={allW[Math.max(fromIdx, toIdx)]?.wave_id ?? ""} onChange={(e) => setToW(e.target.value)} className="rounded-full border bg-card px-2 py-1 text-xs">
+                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)}</option>)}
+                    </select>
+                  </div>
+                </div>
+                {periodAvg != null && <div className="mt-2 flex gap-4 text-xs text-muted-foreground"><span>Period average <b className="tabular-nums text-foreground">{fmt(periodAvg, 2)}</b></span>{periodChange != null && <span>Change in period <Delta v={periodChange} /></span>}<span>{trend.length} surveys</span></div>}
                 <div className="mt-2 h-60">
                   {trend.length > 1 ? (
                     <ResponsiveContainer>
                       <AreaChart data={trend}>
                         <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.3} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient></defs>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="wave" tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
+                        <XAxis dataKey="wave" tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={16} stroke="var(--muted-foreground)" />
                         <YAxis domain={[1, 5]} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
                         <Tooltip formatter={(v) => [fmt(v, 2), "Team"]} />
                         <Area type="monotone" dataKey="team" stroke="var(--primary)" strokeWidth={3} fill="url(#g)" dot={{ r: 5, fill: "var(--primary)" }} />
@@ -172,7 +199,7 @@ function Insights() {
                       </AreaChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="grid h-full place-items-center rounded-2xl bg-muted/50 text-center text-sm text-muted-foreground">Measured at baseline only.<br />Pulses currently track Q04.</div>
+                    <div className="grid h-full place-items-center rounded-2xl bg-muted/50 text-center text-sm text-muted-foreground">No measurements for this item in the selected dates.<br />Try a wider range.</div>
                   )}
                 </div>
               </div>
