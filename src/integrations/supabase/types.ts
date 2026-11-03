@@ -748,7 +748,9 @@ export type Database = {
           duration_minutes: number | null
           eligibility_rules: Json
           engagement_need: string | null
+          evidence_note: string | null
           evidence_source_ids: string[]
+          evidence_strength: string | null
           exclusion_rules: Json
           inactive_reason: string | null
           instructions: string | null
@@ -779,7 +781,9 @@ export type Database = {
           duration_minutes?: number | null
           eligibility_rules?: Json
           engagement_need?: string | null
+          evidence_note?: string | null
           evidence_source_ids?: string[]
+          evidence_strength?: string | null
           exclusion_rules?: Json
           inactive_reason?: string | null
           instructions?: string | null
@@ -810,7 +814,9 @@ export type Database = {
           duration_minutes?: number | null
           eligibility_rules?: Json
           engagement_need?: string | null
+          evidence_note?: string | null
           evidence_source_ids?: string[]
+          evidence_strength?: string | null
           exclusion_rules?: Json
           inactive_reason?: string | null
           instructions?: string | null
@@ -1502,6 +1508,7 @@ export type Database = {
           decided_by: string | null
           decision: string | null
           focus_item: string | null
+          follow_up_date: string | null
           is_draft: boolean
           plan_id: string
           recommender_version: string
@@ -1517,6 +1524,7 @@ export type Database = {
           decided_by?: string | null
           decision?: string | null
           focus_item?: string | null
+          follow_up_date?: string | null
           is_draft?: boolean
           plan_id?: string
           recommender_version?: string
@@ -1532,6 +1540,7 @@ export type Database = {
           decided_by?: string | null
           decision?: string | null
           focus_item?: string | null
+          follow_up_date?: string | null
           is_draft?: boolean
           plan_id?: string
           recommender_version?: string

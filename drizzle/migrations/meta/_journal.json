@@ -288,6 +288,13 @@
       "when": 1793662446848,
       "tag": "0040_historical_waves",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793732912150,
+      "tag": "0041_block_library_v1_schema",
+      "breakpoints": true
     }
   ]
 }
