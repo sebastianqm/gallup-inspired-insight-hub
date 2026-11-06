@@ -2387,6 +2387,7 @@ export type Database = {
         }
         Returns: Json
       }
+      block_learning_acceptance_checks: { Args: never; Returns: Json }
       block_learning_context: { Args: { p_job: string }; Returns: Json }
       block_portfolio_metrics: {
         Args: never
