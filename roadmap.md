@@ -1,10 +1,11 @@
 # Roadmap
 
 ## Block connection learning
-- [ ] Queue every plan completion and historical outcome update durably without duplicating model calls.
-- [ ] Analyze active blocks, previous connections and privacy-safe historical outcomes; save validated suggestions with dates, reasons and immutable provenance.
-- [ ] Show learning status and connection history to Dev in Block Network; preserve existing reviewer, edges, plans and financial/ranking rules.
-- [ ] Verify completion trigger, privacy/security/idempotence rules, tests and real Dev read-back.
+- [x] Queue every plan completion and reportable historical outcome update durably without duplicate completion calls; both app completion actions invoke the processor.
+- [x] Analyze active blocks, previous connections and privacy-safe historical/current outcomes; save validated suggestions with dates, reasons and immutable provenance.
+- [x] Show learning status and connection history to Dev in Block Network; preserve existing reviewer, edges, plans and financial/ranking rules.
+- [x] Real Manager created/accepted/completed Q01 Plan #7; one actual review generated two suggestions, read back in real Dev Network. 98 tests and 20/20 live engine checks passed.
+- [ ] Automatic wake-up/drain for concurrent completions and late outcome imports — blocked by unavailable managed event-delivery configuration; pending jobs require the Dev processing control. No recurring polling configured and no activation of suggested edges.
 
 ## Provider account management
 - [x] Dev-only encrypted personal/business accounts with write-only replacement and disable controls; server-only vault, no browser grants
