@@ -43,7 +43,7 @@ export async function processConnectionLearning(planId?: string, actorId?: strin
     if(finished.error||!finished.data)throw new Error('Could not persist validated learning result');
     if(actorId){
       const {meterCall}=await import('./usage.server');
-      await meterCall({userId:actorId,sessionId:`block-learning:${job.id}`} ,'block_connections','lovable_gateway',async()=>({model:response.model,usage:{input:response.usage?.input_tokens??null,output:response.usage?.output_tokens??null,cached:response.usage?.input_tokens_details?.cached_tokens??null}}));
+      await meterCall({userId:actorId,sessionId:`block-learning:${job.id}`} ,'block_connections','lovable_gateway',async()=>({model:response.model ?? 'openai/gpt-6-astra',usage:{input:response.usage?.input_tokens??null,output:response.usage?.output_tokens??null,cached:response.usage?.input_tokens_details?.cached_tokens??null}}));
     }
     return {processed:true,jobId:job.id,status:'completed',suggestions:output.suggestions.length};
   }catch(error){
