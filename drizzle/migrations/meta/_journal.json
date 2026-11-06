@@ -330,6 +330,13 @@
       "when": 1793935815576,
       "tag": "0046_isolate_block_learning_acceptance_fixture",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793935921711,
+      "tag": "0047_include_current_result_in_learning_context",
+      "breakpoints": true
     }
   ]
 }
