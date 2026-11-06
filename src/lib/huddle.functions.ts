@@ -411,6 +411,14 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     const result=out[position];
     if(result)await progress?.({phase:'finished',position,name,description:checkDescription('engine',name),pass:result.pass,detail:result.detail});
   };
+  await safe("Block learning: completion, history and privacy", async () => {
+    const before = await s.db.from('block_learning_jobs').select('id',{count:'exact',head:true});
+    const checked = await s.db.rpc('block_learning_acceptance_checks');
+    if(checked.error) throw new Error(checked.error.message);
+    const after = await s.db.from('block_learning_jobs').select('id',{count:'exact',head:true});
+    const results = checked.data as Record<string,boolean>;
+    add('Block learning: completion, history and privacy',Object.values(results).every(Boolean) && before.count===after.count,JSON.stringify(results));
+  });
   await safe("Signal computed", async () => {
     const a = await s.analyze("T01");
     add("Signal computed", !a.refused && !!a.focusItem, a.refused ? a.reason : `T01 focus ${a.focusItem}, delta ${a.delta}`);
