@@ -1,0 +1,7 @@
+import { createServerFn } from '@tanstack/react-start';
+import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import type { AuthContext } from './access.server';
+async function guard(ctx:AuthContext){const a=await import('./access.server');await a.requireDeveloper(ctx);await a.requireAccess(ctx,'module:journey');}
+export const getConnectionLearning=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{await guard(context);return(await import('./block-connections.server')).connectionLearningOverview();});
+export const processPendingConnectionLearning=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{await guard(context);return(await import('./block-connections.server')).processConnectionLearning(undefined,context.userId);});
+export const resumeConnectionLearning=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).handler(async({context})=>{await guard(context);const {supabaseAdmin}=await import('@/integrations/supabase/client.server');const r=await supabaseAdmin.from('block_learning_control').update({paused:false,pause_reason:null}).eq('id',true);if(r.error)throw new Error('Could not resume future reviews');return{ok:true};});

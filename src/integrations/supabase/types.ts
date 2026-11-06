@@ -637,6 +637,45 @@ export type Database = {
         }
         Relationships: []
       }
+      block_connection_events: {
+        Row: {
+          created_at: string
+          event_key: string
+          evidence_refs: Json
+          from_block_id: string
+          id: string
+          job_id: string | null
+          kind: string
+          reason: string
+          snapshot: Json
+          to_block_id: string
+        }
+        Insert: {
+          created_at?: string
+          event_key: string
+          evidence_refs?: Json
+          from_block_id: string
+          id?: string
+          job_id?: string | null
+          kind: string
+          reason: string
+          snapshot?: Json
+          to_block_id: string
+        }
+        Update: {
+          created_at?: string
+          event_key?: string
+          evidence_refs?: Json
+          from_block_id?: string
+          id?: string
+          job_id?: string | null
+          kind?: string
+          reason?: string
+          snapshot?: Json
+          to_block_id?: string
+        }
+        Relationships: []
+      }
       block_costs: {
         Row: {
           block_id: string
@@ -735,6 +774,84 @@ export type Database = {
           changes?: Json
           created_at?: string
           id?: string
+        }
+        Relationships: []
+      }
+      block_learning_control: {
+        Row: {
+          id: boolean
+          lease_token: string | null
+          lease_until: string | null
+          pause_reason: string | null
+          paused: boolean
+        }
+        Insert: {
+          id?: boolean
+          lease_token?: string | null
+          lease_until?: string | null
+          pause_reason?: string | null
+          paused?: boolean
+        }
+        Update: {
+          id?: boolean
+          lease_token?: string | null
+          lease_until?: string | null
+          pause_reason?: string | null
+          paused?: boolean
+        }
+        Relationships: []
+      }
+      block_learning_jobs: {
+        Row: {
+          cause: string
+          context_snapshot: Json | null
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          model: string | null
+          plan_id: string
+          result: Json | null
+          revision: string
+          started_at: string | null
+          status: string
+          usage: Json | null
+        }
+        Insert: {
+          cause: string
+          context_snapshot?: Json | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          model?: string | null
+          plan_id: string
+          result?: Json | null
+          revision: string
+          started_at?: string | null
+          status?: string
+          usage?: Json | null
+        }
+        Update: {
+          cause?: string
+          context_snapshot?: Json | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          model?: string | null
+          plan_id?: string
+          result?: Json | null
+          revision?: string
+          started_at?: string | null
+          status?: string
+          usage?: Json | null
         }
         Relationships: []
       }
@@ -2270,6 +2387,9 @@ export type Database = {
         }
         Returns: Json
       }
+      block_learning_acceptance_checks: { Args: never; Returns: Json }
+      block_learning_context: { Args: { p_job: string }; Returns: Json }
+      block_learning_context_v1: { Args: { p_job: string }; Returns: Json }
       block_portfolio_metrics: {
         Args: never
         Returns: {
@@ -2283,7 +2403,19 @@ export type Database = {
         Returns: Json
       }
       can_use_resource: { Args: { p_resource: string }; Returns: boolean }
+      claim_block_learning: { Args: { p_plan?: string }; Returns: Json }
       financial_privilege_audit: { Args: never; Returns: Json }
+      finish_block_learning: {
+        Args: {
+          p_error?: string
+          p_job: string
+          p_pause?: boolean
+          p_result: Json
+          p_status: string
+          p_token: string
+        }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

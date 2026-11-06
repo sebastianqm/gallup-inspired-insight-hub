@@ -30,6 +30,7 @@ import { Route as AuthenticatedOrgRouteImport } from './routes/_authenticated/or
 import { Route as AuthenticatedPreviewRouteImport } from './routes/_authenticated/preview'
 import { Route as AuthenticatedTestsRouteImport } from './routes/_authenticated/tests'
 import { Route as AuthenticatedBlocksBlockIdRouteImport } from './routes/_authenticated/blocks.$blockId'
+import { Route as ApiPublicBlockLearningRouteImport } from './routes/api/public/block-learning'
 import { Route as ApiPublicClientErrorsRouteImport } from './routes/api/public/client-errors'
 import { Route as ApiPublicBrandingAssetIdRouteImport } from './routes/api/public/branding.$assetId'
 
@@ -138,6 +139,11 @@ const AuthenticatedBlocksBlockIdRoute =
     path: '/blocks/$blockId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicBlockLearningRoute = ApiPublicBlockLearningRouteImport.update({
+  id: '/api/public/block-learning',
+  path: '/api/public/block-learning',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicClientErrorsRoute = ApiPublicClientErrorsRouteImport.update({
   id: '/api/public/client-errors',
   path: '/api/public/client-errors',
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/preview': typeof AuthenticatedPreviewRoute
   '/tests': typeof AuthenticatedTestsRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
+  '/api/public/block-learning': typeof ApiPublicBlockLearningRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
   '/api/public/branding/$assetId': typeof ApiPublicBrandingAssetIdRoute
 }
@@ -195,6 +202,7 @@ export interface FileRoutesByTo {
   '/tests': typeof AuthenticatedTestsRoute
   '/': typeof AuthenticatedIndexRoute
   '/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
+  '/api/public/block-learning': typeof ApiPublicBlockLearningRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
   '/api/public/branding/$assetId': typeof ApiPublicBrandingAssetIdRoute
 }
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   '/_authenticated/tests': typeof AuthenticatedTestsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/blocks/$blockId': typeof AuthenticatedBlocksBlockIdRoute
+  '/api/public/block-learning': typeof ApiPublicBlockLearningRoute
   '/api/public/client-errors': typeof ApiPublicClientErrorsRoute
   '/api/public/branding/$assetId': typeof ApiPublicBrandingAssetIdRoute
 }
@@ -247,6 +256,7 @@ export interface FileRouteTypes {
     | '/preview'
     | '/tests'
     | '/blocks/$blockId'
+    | '/api/public/block-learning'
     | '/api/public/client-errors'
     | '/api/public/branding/$assetId'
   fileRoutesByTo: FileRoutesByTo
@@ -271,6 +281,7 @@ export interface FileRouteTypes {
     | '/tests'
     | '/'
     | '/blocks/$blockId'
+    | '/api/public/block-learning'
     | '/api/public/client-errors'
     | '/api/public/branding/$assetId'
   id:
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/_authenticated/tests'
     | '/_authenticated/'
     | '/_authenticated/blocks/$blockId'
+    | '/api/public/block-learning'
     | '/api/public/client-errors'
     | '/api/public/branding/$assetId'
   fileRoutesById: FileRoutesById
@@ -304,6 +316,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   PreviewAppRoute: typeof PreviewAppRoute
+  ApiPublicBlockLearningRoute: typeof ApiPublicBlockLearningRoute
   ApiPublicClientErrorsRoute: typeof ApiPublicClientErrorsRoute
   ApiPublicBrandingAssetIdRoute: typeof ApiPublicBrandingAssetIdRoute
 }
@@ -457,6 +470,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBlocksBlockIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/block-learning': {
+      id: '/api/public/block-learning'
+      path: '/api/public/block-learning'
+      fullPath: '/api/public/block-learning'
+      preLoaderRoute: typeof ApiPublicBlockLearningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/client-errors': {
       id: '/api/public/client-errors'
       path: '/api/public/client-errors'
@@ -523,6 +543,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   PreviewAppRoute: PreviewAppRoute,
+  ApiPublicBlockLearningRoute: ApiPublicBlockLearningRoute,
   ApiPublicClientErrorsRoute: ApiPublicClientErrorsRoute,
   ApiPublicBrandingAssetIdRoute: ApiPublicBrandingAssetIdRoute,
 }

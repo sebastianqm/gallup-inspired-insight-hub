@@ -309,6 +309,34 @@
       "when": 1793733469324,
       "tag": "0043_reconcile_respects_retirement",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1793935167193,
+      "tag": "0044_block_connection_learning",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1793935338227,
+      "tag": "0045_block_learning_acceptance_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1793935815576,
+      "tag": "0046_isolate_block_learning_acceptance_fixture",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793935921711,
+      "tag": "0047_include_current_result_in_learning_context",
+      "breakpoints": true
     }
   ]
 }

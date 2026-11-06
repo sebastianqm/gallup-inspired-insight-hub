@@ -1,5 +1,6 @@
 export type CheckProgress = { phase: "running" | "finished"; position: number; name: string; description: string; pass?: boolean; detail?: string };
 const FINANCIAL_DESCRIPTIONS: Record<string, string> = {
+  "Block learning: completion, history and privacy": "Exercise completed-plan insertion, deduplication, late reportable outcomes, suppression, single-flight claims and immutable connection history inside a rolled-back transaction. No AI calls or retained demo changes.",
   "Cost breakdown reproduces": "Read the latest T12 run; reconstruct every time-cost line from its stored drivers, members, salary and assumptions, and compare each line and the team total within one cent. No writes.",
   "Financial rules match the known case": "Run the deterministic impact formula with the documented Test A inputs and compare the computed total with the hand-verified figure.",
   "Financial run reproduces from stored inputs": "Recompute impact and attribution from the latest stored T12 run's own inputs and trace, without writing anything, and compare every figure.",

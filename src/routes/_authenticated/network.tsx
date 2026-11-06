@@ -7,6 +7,7 @@ import { blocksQ, edgesQ } from "@/lib/queries";
 import { DIMENSIONS, dimensionOf, networkAt, timelineMonths, sequenceStages, type Dimension, type NetLink, type NetPlan } from "@/lib/block-network.rules";
 import { PageTitle, Pill } from "@/components/hu/kit";
 import { Button } from "@/components/ui/button";
+import { ConnectionLearning } from '@/components/hu/ConnectionLearning';
 
 const netPlansQ = queryOptions({ queryKey: ["network-plans"], queryFn: async () => (await getNetworkPlans()) as NetPlan[] });
 
@@ -137,9 +138,9 @@ function NetworkPage() {
 
       <aside className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <Stat label="Learned links" value={learned.length} tone="bg-mint text-mint-foreground" />
+          <Stat label="Observed links" value={learned.length} tone="bg-mint text-mint-foreground" />
           <Stat label="New this month" value={newOnes.length} tone="bg-lavender text-lavender-foreground" />
-          <Stat label="Proven by completion" value={learned.filter(l => l.completed > 0).length} tone="bg-sun text-sun-foreground" />
+          <Stat label="Used in completed plans" value={learned.filter(l => l.completed > 0).length} tone="bg-sun text-sun-foreground" />
           <Stat label="Library suggestions" value={visible.filter(l => l.design && l.uses === 0).length} tone="bg-peach text-peach-foreground" />
         </div>
         <div className="rounded-2xl border bg-card p-5 text-sm">
@@ -163,6 +164,7 @@ function NetworkPage() {
         </div>
       </aside>
     </div>
+    <ConnectionLearning names={new Map(blocks.map(b=>[b.block_id,b.name]))}/>
   </div>;
 }
 
