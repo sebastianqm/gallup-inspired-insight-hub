@@ -257,8 +257,13 @@ export const logEvent = createServerFn({ method: "POST" })
     const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
     if (eventError) throw new Error(eventError.message);
     const { data: completed } = await s.db.from("events").select("block_id").eq("plan_id", data.planId).eq("event_type", "completed");
-    if (live.length && live.every(id => completed?.some(e => e.block_id === id))) await s.db.from("plans").update({ status: "completed" }).eq("plan_id", data.planId);
-    return { ok: true };
+    let learning;
+    if (live.length && live.every(id => completed?.some(e => e.block_id === id))) {
+      const closed = await s.db.from("plans").update({ status: "completed" }).eq("plan_id", data.planId);
+      if (closed.error) throw new Error(closed.error.message);
+      learning = await (await import('./block-connections.server')).processConnectionLearning(data.planId, context.userId);
+    }
+    return { ok: true, learning };
   });
 
 export const getBlockEffects = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
@@ -359,8 +364,13 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
     const { data: allBlocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", plan.plan_id);
     const { data: done } = await s.db.from("events").select("block_id").eq("plan_id", plan.plan_id).eq("event_type", "completed");
     const live = (allBlocks ?? []).filter(b => b.decision !== "removed");
-    if (live.length && live.every(b => done?.some(e => e.block_id === (b.replaced_by_block_id ?? b.block_id)))) await s.db.from("plans").update({ status: "completed" }).eq("plan_id", plan.plan_id);
-    return { ok: true };
+    let learning;
+    if (live.length && live.every(b => done?.some(e => e.block_id === (b.replaced_by_block_id ?? b.block_id)))) {
+      const closed = await s.db.from("plans").update({ status: "completed" }).eq("plan_id", plan.plan_id);
+      if (closed.error) throw new Error(closed.error.message);
+      learning = await (await import('./block-connections.server')).processConnectionLearning(plan.plan_id, context.userId);
+    }
+    return { ok: true, learning };
   });
 
 /** Agent test suite for the System Checks page. Managers or developers. */
