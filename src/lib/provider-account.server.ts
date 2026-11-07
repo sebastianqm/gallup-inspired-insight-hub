@@ -20,7 +20,7 @@ export function decryptProviderKey(value:string, scope:string) {
   return Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString('utf8');
 }
 export async function listProviderAccounts() {
-  const {data,error}=await db.from('ai_provider_accounts').select('id,provider,label,account_type,enabled').order('created_at');
+  const {data,error}=await db.from('ai_provider_accounts').select('id,provider,label,account_type,enabled,endpoint,deployment,api_version,last_test_ok,last_test_at').order('created_at');
   if(error)throw new Error('Could not load provider accounts.');
   return (data ?? []).map(safeAccount);
 }
@@ -32,7 +32,7 @@ export async function saveProviderAccount(actor:string,input:unknown) {
     if(error||!data)throw new Error('Account not found.');
     if(data.provider!==v.provider)throw new Error('Create a separate account to change provider.');
   } else if(!v.apiKey) throw new Error('A new account requires an API key.');
-  const metadata={provider:v.provider,label:v.label,account_type:v.accountType,updated_by:actor,updated_at:new Date().toISOString()};
+  const metadata={provider:v.provider,label:v.label,account_type:v.accountType,endpoint:v.provider==='azure'?v.endpoint??null:null,deployment:v.provider==='azure'?v.deployment??null:null,api_version:v.provider==='azure'?v.apiVersion??null:null,last_test_ok:null,last_test_at:null,updated_by:actor,updated_at:new Date().toISOString()};
   const encrypted=v.apiKey ? {credential_ciphertext:encryptProviderKey(v.apiKey,`${id}:${v.provider}`)} : {};
   const r=v.id ? await db.from('ai_provider_accounts').update({...metadata,...encrypted}).eq('id',id) : await db.from('ai_provider_accounts').insert({id,...metadata,...encrypted,created_by:actor,credential_ciphertext:encrypted.credential_ciphertext ?? ''});
   if(r.error)throw new Error('Could not save provider account.');
@@ -70,4 +70,34 @@ export async function resolveProviderCredential(config:AgentConfiguration) {
   if(del.error)throw new Error('Could not delete provider account.');
   await audit(actor,null,'provider_account_deleted',{accountId:id,provider:row.provider,label:row.label});
   return {deleted:true};
+}
+
+/** Non-secret Azure routing metadata for an account credential. */
+export async function azureSettings(credential:string) {
+  const id=credential.slice(8);
+  const {data,error}=await db.from('ai_provider_accounts').select('endpoint,deployment,api_version').eq('id',id).single();
+  if(error||!data?.endpoint||!data.deployment)throw new Error('Azure connection is missing its endpoint or deployment.');
+  return {endpoint:data.endpoint,deployment:data.deployment,apiVersion:data.api_version};
+}
+/** Sends one tiny request with the saved key. Never returns provider error bodies (they can echo request data). */
+export async function testProviderAccount(actor:string,id:string) {
+  const {data,error}=await db.from('ai_provider_accounts').select('provider,enabled,deployment').eq('id',id).single();
+  if(error||!data)throw new Error('Account not found.');
+  const {defaultModelFor}=await import('./agent-management.rules');
+  const config={provider:data.provider as 'openai',model:data.provider==='azure'?(data.deployment??''):defaultModelFor(data.provider as 'openai'),credential:`account:${id}` as `account:${string}`,temperature:null,maxOutputTokens:512,timeoutSeconds:30,retries:0 as const,fallbackModel:'' as const,executionLimit:1,tokenLimit:4096,tools:[],sourceIds:[]};
+  const started=Date.now();let ok=false,message='';
+  try{
+    const {resolveModel}=await import('./agent-execution.server');
+    const {generateText}=await import('ai');
+    const {model}=await resolveModel(config,{});
+    const r=await generateText({model,prompt:'Reply with the single word: ok',maxOutputTokens:16,maxRetries:0,abortSignal:AbortSignal.timeout(20000)});
+    ok=!!r.text.trim();message=ok?'Connected. The provider answered.':'The provider answered with no text.';
+  }catch(e){
+    const status=e&&typeof e==='object'&&'statusCode' in e?Number((e as {statusCode:unknown}).statusCode):0;
+    message=status===401||status===403?'The key was rejected (401/403). Check the key and that it belongs to this resource.':status===404?'Endpoint or deployment not found (404). Check the endpoint, deployment name and API version.':status===429?'Rate limit reached (429). The connection works but the shared quota is busy; try again later.':e instanceof Error&&/endpoint|deployment|disabled/i.test(e.message)?e.message:'Could not reach the provider. Check the endpoint and network.';
+    if(status===429)ok=true;
+  }
+  await db.from('ai_provider_accounts').update({last_test_ok:ok,last_test_at:new Date().toISOString()}).eq('id',id);
+  await audit(actor,null,'provider_account_tested',{accountId:id,provider:data.provider,ok});
+  return {ok,message,latencyMs:Date.now()-started};
 }

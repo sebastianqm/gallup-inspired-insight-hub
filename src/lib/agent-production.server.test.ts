@@ -12,7 +12,7 @@ vi.mock('@/integrations/supabase/client.server', () => ({ supabaseAdmin: { from:
 vi.mock('./agent-management.server', () => ({ agentRecord: vi.fn(), audit: vi.fn() }));
 vi.mock('./usage.server', () => ({ meteredLlm: () => mocks.builtin, meterCall: (_ctx: unknown, _agent: string, _provider: string, call: () => unknown) => call() }));
 vi.mock('ai', () => ({ generateText: mocks.generate }));
-vi.mock('./agent-execution.server', () => ({ providerModel: () => ({ model: 'test' }), configuredKey: () => 'test-only' }));
+vi.mock('./agent-execution.server', () => ({ resolveModel: async () => ({ model: 'test' }) }));
 vi.mock('./provider-account.server', () => ({ resolveProviderCredential: vi.fn() }));
 import { productionLlm, liveAgent, deployToProduction } from './agent-production.server';
 import { agentRecord } from './agent-management.server';

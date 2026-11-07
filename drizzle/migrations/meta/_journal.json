@@ -372,6 +372,13 @@
       "when": 1794085588797,
       "tag": "0052_plan_member_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1794094106029,
+      "tag": "0053_azure_provider_accounts",
+      "breakpoints": true
     }
   ]
 }
