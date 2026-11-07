@@ -23,6 +23,7 @@ export type Block = {
   trial_ends_at?: string | null;
   actor?: string | null;
   measurement?: string | null;
+  evidence_strength?: string | null;
 };
 export type Edge = { from_block_id: string; to_block_id: string };
 /** lowestItems: the team's lowest Q12 items (Basic Needs priority rule). completedRecent: blocks the team completed in the last 90 days. */
@@ -60,18 +61,62 @@ export function reachable(edges: Edge[], from: string[], target: string): boolea
   return false;
 }
 
+/**
+ * Every active block the team may use in a plan (team-level gates only: availability,
+ * min_respondents and team_size_below). Only blocks passing canStartBlock() may open a plan;
+ * the rest can join later through a 'next' edge from an earlier block in the same plan.
+ */
 export function eligibleBlocks(blocks: Block[], _edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
   return blocks.filter((b) => {
     if (!availableBlock(b, now)) return false;
-    if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
     const el = b.eligibility_rules ?? {};
-    if (typeof el.focus_item === "string" && el.focus_item !== ctx.focusItem) return false;
     if (typeof el.min_respondents === "number" && ctx.respondents < el.min_respondents) return false;
     const ex = b.exclusion_rules ?? {};
     if (typeof ex.team_size_below === "number" && ctx.headcount < ex.team_size_below) return false;
     // A block with no graph edges is still eligible: it can run as a single-block plan.
     return true;
   });
+}
+
+/** A block can start a plan only when it targets the team's focus item (or any item) and is not an optional add-on. */
+export function canStartBlock(b: Block, ctx: TeamContext): boolean {
+  if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
+  const el = b.eligibility_rules ?? {};
+  if (typeof el.focus_item === "string" && el.focus_item !== ctx.focusItem) return false;
+  if (el.optional === true) return false;
+  return true;
+}
+
+const EVIDENCE_RANK: Record<string, number> = { strong: 0, moderate: 1, limited: 2 };
+const evidenceRank = (b: Block | undefined) => EVIDENCE_RANK[b?.evidence_strength ?? ""] ?? 3;
+
+/** Shared ranking: Basic Needs first when required, then final score, then evidence strength, then block id. */
+export function compareScored(byId: Map<string, Block>, basicFirst: boolean) {
+  return (a: Scored, b: Scored): number => {
+    if (basicFirst) {
+      const ab = isBasicNeeds(byId.get(a.block_id)?.q12_item) ? 1 : 0;
+      const bb = isBasicNeeds(byId.get(b.block_id)?.q12_item) ? 1 : 0;
+      if (ab !== bb) return bb - ab;
+    }
+    return b.score_final - a.score_final || evidenceRank(byId.get(a.block_id)) - evidenceRank(byId.get(b.block_id)) || a.block_id.localeCompare(b.block_id);
+  };
+}
+
+/** Learned score from plan history: 0.5 with no comparable outcomes; otherwise outcome-weighted, shrinking toward 0.5 while observations are few. */
+export function learnedScore(avgChange: number | null, outcomes: number): number {
+  if (!outcomes || avgChange === null) return 0.5;
+  const clamped = Math.max(-0.5, Math.min(0.5, avgChange / 0.4));
+  return Math.round((0.5 + clamped * (outcomes / (outcomes + 3))) * 1000) / 1000;
+}
+
+export type BlockHistoryStat = { times_in_plans: number; completed: number; partial: number; not_done: number; outcomes: number; avg_change: number | null };
+/** One short, non-causal history sentence for the plan explanation (claim validator still applies). */
+export function historySentence(blockId: string, focusItem: string, stat?: BlockHistoryStat): string {
+  if (!stat || !stat.times_in_plans) return `No past ${focusItem} results for ${blockId} yet.`;
+  const total = stat.completed + stat.partial + stat.not_done;
+  const pct = total ? Math.round((stat.completed / total) * 100) : 0;
+  const avg = stat.avg_change === null ? "0" : (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
+  return `History: ${blockId} was in ${stat.times_in_plans} past ${focusItem} plans, completed ${pct}% of the time, average ${focusItem} change ${avg} (an association, not proof).`;
 }
 
 export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], learned = 0): Scored {
