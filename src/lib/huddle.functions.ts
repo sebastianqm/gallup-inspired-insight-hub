@@ -211,12 +211,13 @@ export const recommendPlan = createServerFn({ method: "POST" })
         .single();
       if (!plan) throw new Error(planError?.message ?? "Could not create a plan.");
       planId = plan.plan_id;
+      const { unitsPlanned } = await import("./lifecycle.rules");
       await s.db.from("plan_blocks").insert(
         r.seq.map((id, i) => {
           const scored = r.scored.find((x) => x.block_id === id);
           if (!scored) throw new Error("Block score not found.");
           const { block_id: _b, ...sc } = scored;
-          return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", ...sc };
+          return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", units_planned: unitsPlanned(id), ...sc };
         }),
       );
       // Record what the agent recommended: survey period, sequence and explanation.
