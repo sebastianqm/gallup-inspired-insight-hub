@@ -25,7 +25,7 @@ export type Block = {
   measurement?: string | null;
   evidence_strength?: string | null;
 };
-export type Edge = { from_block_id: string; to_block_id: string };
+export type Edge = { from_block_id: string; to_block_id: string; /** Suggested by the block agent, not yet a catalog link. Valid in plans; at most one per plan. */ trial?: boolean };
 /** lowestItems: the team's lowest Q12 items (Basic Needs priority rule). completedRecent: blocks the team completed in the last 90 days. */
 export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean; lowestItems?: string[]; completedRecent?: string[] };
 export type Scored = {
@@ -42,6 +42,8 @@ export const WEIGHTS = { relevance: 0.4, evidence: 0.3, effort: 0.2, learned: 0.
 export const VALIDATOR_ORDER = ["schema", "access", "eligibility", "graph", "evidence", "claim", "privacy"] as const;
 export const MIN_RESPONDENTS = 5;
 export const REPORTABLE_CYCLES = 10;
+/** A recommended plan may use at most one trial connection suggested by the block agent. */
+export const MAX_TRIAL_LINKS = 1;
 
 /** Transitive reachability: is `target` reachable from any block in `from` through 'next' edges? */
 export function reachable(edges: Edge[], from: string[], target: string): boolean {
@@ -115,8 +117,11 @@ export function historySentence(blockId: string, focusItem: string, stat?: Block
   if (!stat || !stat.times_in_plans) return `No past ${focusItem} results for ${blockId} yet.`;
   const total = stat.completed + stat.partial + stat.not_done;
   const pct = total ? Math.round((stat.completed / total) * 100) : 0;
-  const avg = stat.avg_change === null ? "0" : (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
-  return `History: ${blockId} was in ${stat.times_in_plans} past ${focusItem} plans, completed ${pct}% of the time, average ${focusItem} change ${avg} (an association, not proof).`;
+  const base = `History: ${blockId} was in ${stat.times_in_plans} past ${focusItem} plans, completed ${pct}% of the time`;
+  // No comparable result yet: never print "average change 0", which would read as a real result.
+  if (!stat.outcomes || stat.avg_change === null) return `${base}; no comparable ${focusItem} result yet.`;
+  const avg = (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
+  return `${base}, average ${focusItem} change ${avg} (an association, not proof).`;
 }
 
 export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], learned = 0): Scored {
