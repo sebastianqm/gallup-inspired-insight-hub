@@ -113,9 +113,9 @@
 - [x] User Preview: Manager/Employee/Admin, viewport sizes, role comparison, read-only
 
 ## Prompt 2b — history counts like real data + trial links + fixes
-- [ ] Migration 0049 applied (counts_as_followup, block_trial_links, block_connection_stats, updated functions)
-- [ ] Part B: undo is_simulated filters (planNumber, signalQ, financial, team plans); window_days=84 -> counts_as_followup
-- [ ] Part C: blocks mix like nodes (reachable chain, trial links in loadCatalog, max 1 trial per plan, agent context)
-- [ ] Part D: starter rule fix, plan_recommendations only recommended blocks, closeDuePulses fixes, units_planned map, historySentence fix
-- [ ] New engine tests; run tests + build + System Checks
+- [x] Migration 0049 applied (counts_as_followup, block_trial_links, block_connection_stats, updated functions)
+- [x] Part B: undo is_simulated filters (planNumber, signalQ, financial, team plans); window_days=84 -> counts_as_followup
+- [x] Part C: blocks mix like nodes (reachable chain, trial links in loadCatalog, max 1 trial per plan, agent context)
+- [x] Part D: starter rule fix, plan_recommendations only recommended blocks, closeDuePulses fixes, units_planned map, historySentence fix
+- [x] New engine tests; 240 tests pass, typecheck+build OK, System Checks engine suite 20/20
 - [ ] Prompt 3 pending (not yet received)
