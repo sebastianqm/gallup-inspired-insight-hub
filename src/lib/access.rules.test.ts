@@ -13,11 +13,11 @@ describe("Developer management rules", () => {
     expect(hasAccess("manager", "module:library")).toBe(false);
     expect(hasAccess("manager", "module:library", { "module:library": true })).toBe(false);
   });
-  it("HR has no general workspace or agent access by default", () => {
-    expect(hasAccess("hr", "module:home")).toBe(false);
+  it("HR lands on the Organization overview but has no agent or admin access by default", () => {
+    expect(hasAccess("hr", "module:home")).toBe(true);
     expect(hasAccess("hr", "module:admin")).toBe(false);
     expect(hasAccess("hr", "agent:coach")).toBe(false);
-    expect(hasAccess("hr", "module:home", { "module:home": true })).toBe(true);
+    expect(hasAccess("hr", "module:home", { "module:home": false })).toBe(false);
   });
   it("unknown costs remain unknown and currencies stay separate", () => { expect(sumKnownCosts([{ cost: null, currency: "credits" }])).toEqual({}); expect(sumKnownCosts([{ cost: 2, currency: "credits" }, { cost: 1, currency: "USD" }])).toEqual({ credits: 2, USD: 1 }); });
   it("managers retain their team financial follow-up", () => {
@@ -41,6 +41,14 @@ describe("Developer management rules", () => {
     expect(hasAccess("hr", "module:financial", { "module:financial": false })).toBe(false);
     expect(hasAccess("developer", "module:financial", {}, false)).toBe(false);
     expect(hasAccess("developer", "module:financial", { "module:library": false })).toBe(true);
+  });
+});
+describe("Block Network module", () => {
+  it("is developer-only and maps from /network", () => {
+    expect(moduleFromPath("/network")).toBe("network");
+    expect(hasAccess("developer", "module:network")).toBe(true);
+    expect(hasAccess("manager", "module:network", { "module:network": true })).toBe(false);
+    expect(hasAccess("hr", "module:network")).toBe(false);
   });
 });
 describe("Organization module", () => {
