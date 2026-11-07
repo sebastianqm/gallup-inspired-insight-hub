@@ -128,3 +128,5 @@
 - [x] Part D: starter rule fix, plan_recommendations only recommended blocks, closeDuePulses fixes, units_planned map, historySentence fix
 - [x] New engine tests; 240 tests pass, typecheck+build OK, System Checks engine suite 20/20
 - [x] Prompt 3 screens/actions implemented; acceptance limitations recorded above
+- [x] Follow-up: send/close pulse now, close checklist (blocks recorded + pulse closed; pending members warn), reminders, permanent manager–member chat
+- [x] Organization module for Dev; manager/Dev click a team to see its roster
