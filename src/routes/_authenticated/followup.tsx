@@ -66,6 +66,7 @@ function FollowUp() {
     <div>
       <PageTitle title={copy("followup.title")} sub="Results are associations from synthetic data. They do not show that a block caused a change." />
       {role !== "HR" && (
+        <>
         <div className="mb-4 flex gap-2"><Button variant={!past?"default":"outline"} onClick={()=>setPast(false)}>Current plans</Button><Button variant={past?"default":"outline"} onClick={()=>setPast(true)}>Past plans</Button></div>
         <div className="space-y-5">
           {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
@@ -113,6 +114,7 @@ function FollowUp() {
             );
           })}
         </div>
+        </>
       )}
       {role === "Manager" && <FinancialImpactPanel />}
       <BlockAssociations effects={effects.data} name={name} />

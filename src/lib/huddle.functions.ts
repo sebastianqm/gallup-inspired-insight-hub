@@ -231,7 +231,8 @@ export const recommendPlan = createServerFn({ method: "POST" })
       if (r.seq.length) {
         const { error: recError } = await s.db.from("plan_recommendations").insert(
           r.seq.map((id, i) => {
-            const sc = r.scored.find((x) => x.block_id === id)!;
+            const sc = r.scored.find((x) => x.block_id === id);
+            if (!sc) throw new Error("Block score not found.");
             return {
               plan_id: plan.plan_id,
               rank: i + 1,
@@ -518,6 +519,36 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     if(checked.error) throw new Error(checked.error.message);
     const results = checked.data as Record<string,boolean>;
     add('Block learning: completion, history and privacy',Object.values(results).every(Boolean),JSON.stringify(results));
+  });
+  await safe("Simulated history follows library rules", async () => {
+    const cat=await s.loadCatalog();
+    const {data:plans,error}=await s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true);
+    if(error) throw new Error(error.message);
+    const {simulatedSequenceValid}=await import("./plan-screens.rules");
+    const invalid=(plans??[]).filter(p=>!simulatedSequenceValid(p,cat.blocks,cat.edges));
+    add("Simulated history follows library rules",invalid.length===0,`${plans?.length??0} simulated plans checked; ${invalid.length} invalid. ${invalid.map(p=>p.plan_id).join(", ")}${!plans?.length ? " No simulated plans installed — structural data acceptance unverified." : ""}`);
+  });
+  await safe("Simulated history has no side effects and counts in learning", async () => {
+    const {data:plans}=await s.db.from("plans").select("plan_id").eq("is_simulated",true);
+    const ids=(plans??[]).map(p=>p.plan_id);
+    const [jobs,notifications,stats,portfolio]=await Promise.all([
+      s.db.from("block_learning_jobs").select("id").in("plan_id",ids.length?ids:[""]),
+      s.db.from("notifications").select("id").in("entity_id",ids.length?ids:[""]),
+      s.db.from("block_learning_stats").select("simulated_plans"),
+      s.db.rpc("block_portfolio_metrics"),
+    ]);
+    for(const r of [jobs,notifications,stats,portfolio]) if(r.error) throw new Error(r.error.message);
+    const metricAudit=await s.db.rpc("history_metrics_audit");
+    if(metricAudit.error) throw new Error(metricAudit.error.message);
+    const audit=metricAudit.data as {portfolio_counts_history:boolean;learning_counts_history:boolean};
+    const pass=!jobs.data?.length&&!notifications.data?.length&&audit.portfolio_counts_history&&audit.learning_counts_history;
+    add("Simulated history has no side effects and counts in learning",pass,`${ids.length} simulated plans; jobs ${jobs.data?.length??0}; notifications ${notifications.data?.length??0}; ${JSON.stringify(audit)}${!ids.length?"; no simulated rows to validate actual historical inclusion":""}`);
+  });
+  await safe("Every closed plan has one Follow-up and one outcome", async () => {
+    const r=await s.db.from("plans").select("plan_id,plan_followups(plan_id),outcomes(outcome_id)").eq("status","completed");
+    if(r.error) throw new Error(r.error.message);
+    const invalid=r.data.filter(p=>!p.plan_followups || p.outcomes.length!==1);
+    add("Every closed plan has one Follow-up and one outcome",invalid.length===0,`${r.data.length} closed plans; ${invalid.length} violations: ${invalid.map(p=>p.plan_id).join(", ")}. Existing history was not changed.`);
   });
   await safe("Signal computed", async () => {
     const a = await s.analyze("T01");
