@@ -546,10 +546,11 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     add("Simulated history has no side effects and counts in learning",pass,`${ids.length} simulated plans; jobs ${jobs.data?.length??0}; notifications ${notifications.data?.length??0}; ${JSON.stringify(audit)}${!ids.length?"; no simulated rows to validate actual historical inclusion":""}`);
   });
   await safe("Every closed plan has one Follow-up and one outcome", async () => {
-    const r=await s.db.from("plans").select("plan_id,plan_followups(plan_id),outcomes(outcome_id)").eq("status","completed");
-    if(r.error) throw new Error(r.error.message);
-    const invalid=r.data.filter(p=>!p.plan_followups || p.outcomes.length!==1);
-    add("Every closed plan has one Follow-up and one outcome",invalid.length===0,`${r.data.length} closed plans; ${invalid.length} violations: ${invalid.map(p=>p.plan_id).join(", ")}. Existing history was not changed.`);
+    const { readAllRows } = await import("./pagination");
+    const { closureAudit } = await import("./plan-screens.rules");
+    const rows=await readAllRows((from,to)=>s.db.from("plans").select("plan_id,closed_at,plan_followups(plan_id),outcomes(outcome_id)").eq("status","completed").order("plan_id").range(from,to));
+    const {closed,older,invalid}=closureAudit(rows);
+    add("Every closed plan has one Follow-up and one outcome",invalid.length===0,`${closed.length} closed plans; ${invalid.length} violations: ${invalid.map(p=>p.plan_id).join(", ") || "none"}. ${older.length} older plans closed before the Follow-up step, not changed: ${older.map(p=>p.plan_id).join(", ") || "none"}.`);
   });
   await safe("Signal computed", async () => {
     const a = await s.analyze("T01");
