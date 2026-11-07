@@ -44,7 +44,7 @@ const MODULE_ICONS: Record<string, typeof Home> = {
 };
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { teamId, fullName, email, role, sessionId, canAccess } = useApp();
+  const { teamId, fullName, email, role, sessionId, canAccess, accessMap, accessEnabled } = useApp();
   const isDev = role === "Developer";
   const isHr = role === "HR";
   const isEmp = role === "Employee";
@@ -60,16 +60,19 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const copy = useCopy();
   const logo = useBrandImage("logo");
-  const { previewing } = useAppConfig();
+  const { previewing, config } = useAppConfig();
   const navKey: Record<string, string> = { "/": "nav.home", "/insights": "nav.insights", "/builder": "nav.builder", "/coach": "nav.coach", "/followup": "nav.followup", "/my-plan": "nav.myplan" };
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const items = (isDev ? DEV_NAV : isHr ? HR_NAV : isEmp ? EMP_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
+  const roleKey = role.toLowerCase() as ManagedRole;
+  const groups = menuForRole(roleKey, config.navigation, accessMap, accessEnabled);
+  const items = groups.flatMap((gr) => gr.modules.map((id) => MODULES.find((m) => m.id === id)!));
   const module = moduleFromPath(path);
   const devBlocked = !module || !canAccess(`module:${module}`);
+  const landing = landingPath(roleKey, config.navigation, accessMap, accessEnabled);
   useEffect(() => {
-    if (devBlocked && items[0]) void navigate({ to: items[0].to, replace: true });
-  }, [devBlocked, navigate, items[0]?.to]);
+    if (devBlocked) void navigate({ to: landing, replace: true });
+  }, [devBlocked, navigate, landing]);
   useEffect(() => {
     if (!module || devBlocked || sessionId === "ssr") return;
     const visit = { sessionId, module, kind: "module_view" as const };
@@ -95,15 +98,23 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="text-[11px] text-sidebar-foreground/70">{copy("app.subtitle")}</div>
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col md:p-0">
-          {items.map((i) => {
-            const active = i.to === "/" ? path === "/" : path.startsWith(i.to);
-            return (
-              <Hint key={i.to} text={navHelp[i.to] ?? i.label}><Link to={i.to} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
-                <i.icon className="size-4" /> {navKey[i.to] ? copy(navKey[i.to]!) : i.label}
-              </Link></Hint>
-            );
-          })}
+        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col md:gap-4 md:overflow-visible md:p-0">
+          {groups.map((gr) => (
+            <div key={gr.id} className="flex gap-1 md:flex-col">
+              {groups.length > 1 && <div className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50 md:block">{gr.title}</div>}
+              {gr.modules.map((id) => {
+                const mod = MODULES.find((m) => m.id === id)!;
+                const Icon = MODULE_ICONS[id] ?? Home;
+                const active = mod.path === "/" ? path === "/" : path.startsWith(mod.path);
+                const label = isHr && id === "home" ? "Organization overview" : navKey[mod.path] ? copy(navKey[mod.path]!) : mod.label;
+                return (
+                  <Hint key={id} text={navHelp[mod.path] ?? mod.label}><Link to={mod.path} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
+                    <Icon className="size-4" /> {label}
+                  </Link></Hint>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block">
           {copy("app.sidebar_note")}
