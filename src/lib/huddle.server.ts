@@ -91,12 +91,25 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
     : { focusItem: a.focusItem, respondents: a.respondents, headcount: a.headcount, suppressed: false, lowestItems, completedRecent };
   const eligible = a.refused ? [] : eligibleBlocks(cat.blocks, cat.edges, ctx);
   calls.push({ module: "eligible", output: eligible.map((b) => b.block_id) });
-  const scored = eligible.map((b) => scoreBlock(b, ctx.focusItem, cat.sourceIds));
+  // Plan history (real + simulated) per block for this focus item; only active library blocks count.
+  const { data: histRows } = a.refused
+    ? { data: [] as never[] }
+    : await db.from("block_learning_stats").select("*").eq("focus_item", a.focusItem);
+  const activeIds = new Set(cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id));
+  const histById = new Map(
+    (histRows ?? []).filter((h) => activeIds.has(h.block_id)).map((h) => [h.block_id, h as unknown as BlockHistoryStat]),
+  );
+  const scored = eligible.map((b) => {
+    const h = histById.get(b.block_id);
+    return scoreBlock(b, ctx.focusItem, cat.sourceIds, learnedScore(h?.avg_change ?? null, h?.outcomes ?? 0));
+  });
   const seq = buildSequence(scored, cat.edges, cat.blocks, ctx);
   calls.push({ module: "recommend", output: seq, scores: scored });
-  const rationale = a.refused ? "" : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team.`;
+  const rationale = a.refused
+    ? ""
+    : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team. ${historySentence(seq[0] ?? "", ctx.focusItem, histById.get(seq[0] ?? ""))}`;
   const validators = runValidators({ seq, role, blocks: cat.blocks, eligible, edges: cat.edges, sourceIds: cat.sourceIds, rationale, ctx });
-  return { analysis: a, ctx, eligible, scored, seq, validators, calls, catalog: cat };
+  return { analysis: a, ctx, eligible, scored, seq, validators, calls, catalog: cat, rationale, history: histById };
 }
 
 export async function planSequence(planId: string) {
@@ -110,11 +123,84 @@ export async function replaceOptionsFor(planId: string, position: number) {
   const a = await analyze(plan.team_id, plan.focus_item ?? undefined);
   if (a.refused) return [];
   const cat = await loadCatalog();
-  const eligible = eligibleBlocks(cat.blocks, cat.edges, { focusItem: a.focusItem, respondents: a.respondents, headcount: a.headcount, suppressed: false });
+  const ctx: TeamContext = { focusItem: a.focusItem, respondents: a.respondents, headcount: a.headcount, suppressed: false };
+  const eligible = eligibleBlocks(cat.blocks, cat.edges, ctx);
   const rows = await planSequence(planId);
   const seq = rows.map((r) => r.effective);
   const idx = rows.findIndex((r) => r.position === position);
-  return replacementOptions(seq, idx, eligible, cat.edges).map((b) => ({ block_id: b.block_id, name: b.name }));
+  return replacementOptions(seq, idx, eligible, cat.edges, ctx).map((b) => ({ block_id: b.block_id, name: b.name }));
+}
+
+/**
+ * Closes team pulses whose 7-day window has ended: writes the plan_followups row and one
+ * outcomes row per real plan. Individual pulse answers stay server-only; only aggregates are stored.
+ */
+export async function closeDuePulses(teamId?: string) {
+  const { isPulseClosed } = await import("./lifecycle.rules");
+  const today = new Date().toISOString().slice(0, 10);
+  let q = db.from("plans").select("plan_id, team_id, focus_item, follow_up_date, source_wave_id, created_at").eq("status", "in_progress").eq("is_simulated", false).not("follow_up_date", "is", null);
+  if (teamId) q = q.eq("team_id", teamId);
+  const { data: plans, error } = await q;
+  if (error) throw new Error(error.message);
+  const due = (plans ?? []).filter((p) => p.follow_up_date && p.focus_item && isPulseClosed(p.follow_up_date, today));
+  let closed = 0;
+  for (const p of due) {
+    const { data: existing } = await db.from("plan_followups").select("plan_id").eq("plan_id", p.plan_id).maybeSingle();
+    if (existing) continue;
+    let baseline: number | null = null;
+    let nBase = 0;
+    let waveDate: string | null = null;
+    if (p.source_wave_id) {
+      const [{ data: sc }, { data: wv }] = await Promise.all([
+        db.from("team_q12_scores").select("mean_score, respondents").eq("team_id", p.team_id).eq("item_id", p.focus_item!).eq("wave_id", p.source_wave_id).maybeSingle(),
+        db.from("survey_waves").select("wave_date").eq("wave_id", p.source_wave_id).maybeSingle(),
+      ]);
+      if (sc) {
+        baseline = Number(sc.mean_score);
+        nBase = Number(sc.respondents);
+      }
+      waveDate = (wv?.wave_date as string | undefined) ?? null;
+    }
+    const { data: answers } = await db.from("plan_pulse_answers").select("score").eq("plan_id", p.plan_id);
+    const nPulse = answers?.length ?? 0;
+    const pulse = nPulse ? (answers ?? []).reduce((sum, r) => sum + Number(r.score), 0) / nPulse : null;
+    const comparable = nBase >= 5 && nPulse >= 5;
+    const delta = comparable && baseline !== null && pulse !== null ? Math.round((pulse - baseline) * 100) / 100 : null;
+    const from = waveDate ?? p.created_at.slice(0, 10);
+    const windowDays = Math.max(0, Math.round((new Date(`${p.follow_up_date}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86400000));
+    const { error: fuErr } = await db.from("plan_followups").insert({
+      plan_id: p.plan_id,
+      focus_item: p.focus_item!,
+      followup_date: p.follow_up_date!,
+      pulse_sent_at: null,
+      pulse_closed_at: new Date().toISOString(),
+      reference_wave_id: p.source_wave_id,
+      baseline_score: baseline,
+      pulse_score: comparable ? pulse : null,
+      n_baseline: nBase,
+      n_pulse: nPulse,
+      delta,
+      comparable,
+      window_weeks: Math.round(windowDays / 7),
+    });
+    if (fuErr) throw new Error(fuErr.message);
+    const { error: oErr } = await db.from("outcomes").insert({
+      plan_id: p.plan_id,
+      metric_id: p.focus_item!,
+      baseline,
+      followup: comparable ? pulse : null,
+      delta,
+      window_days: windowDays,
+      comparable_flag: comparable,
+      team_id: p.team_id,
+      window_label: `${windowDays} d`,
+      n_baseline: nBase,
+      n_followup: nPulse,
+    });
+    if (oErr) throw new Error(oErr.message);
+    closed += 1;
+  }
+  return closed;
 }
 
 // ---------- AI ----------
