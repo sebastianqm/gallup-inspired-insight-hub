@@ -52,9 +52,11 @@ export const savePlan = createServerFn({ method: "POST" })
     z.object({
       planId: z.string(),
       accept: z.boolean().default(false),
+      sizeException: z.boolean().default(false),
+      sizeExceptionReason: z.string().max(500).optional(),
       steps: z
         .array(z.object({ block_id: z.string(), due_date: z.string().nullable(), owner: z.string().max(80).nullable(), note: z.string().max(500).nullable() }))
-        .max(10),
+        .max(5),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -64,10 +66,13 @@ export const savePlan = createServerFn({ method: "POST" })
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
     const { followUpDate } = await import("./lifecycle.rules");
-    const { data: pl } = await s.db.from("plans").select("focus_item").eq("plan_id", data.planId).single();
+    const { data: pl } = await s.db.from("plans").select("focus_item, recommended_sequence").eq("plan_id", data.planId).single();
     const r = await s.recommendCore(team, "Manager", pl?.focus_item ?? undefined);
     const seq = data.steps.map((x) => x.block_id);
-    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges, r.catalog.blocks, r.ctx);
+    if (seq.length === 5 && (!data.sizeException || !data.sizeExceptionReason?.trim())) {
+      throw new Error("A 5-block plan needs the exception marked with a written reason.");
+    }
+    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges, r.catalog.blocks, r.ctx, { sizeException: data.sizeException });
     const failed = checks.filter((c) => c.hard && !c.pass);
     if (failed.length) throw new Error(failed.map((c) => c.detail).join("; "));
     const scoreOf = (id: string) => {
