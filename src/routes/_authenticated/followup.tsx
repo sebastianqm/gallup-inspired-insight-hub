@@ -208,29 +208,3 @@ function BlockAssociations({ effects, name }: { effects: { block_id: string; cyc
     </Panel>
   );
 }
-      <Panel className="mt-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Label>Block associations</Label>
-          <Pill tone="warn">Illustrative only. Not enough cycles for a reliable estimate.</Pill>
-        </div>
-        <table className="mt-3 w-full text-sm">
-          <thead>
-            <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-              <th className="py-2">Block</th><th className="text-right">Cycles</th><th className="text-right">Mean 12-week Q04 change (mean score) associated with completion</th><th className="text-right">Reportable</th>
-            </tr>
-          </thead>
-          <tbody>
-            {effects.data?.map((e) => (
-              <tr key={e.block_id} className="border-b last:border-0">
-                <td className="py-2"><span className="font-mono font-semibold">{e.block_id}</span> {name(e.block_id)}</td>
-                <td className="text-right tabular-nums">{e.cycles}</td>
-                <td className="text-right tabular-nums">{signed(e.mean_delta)}</td>
-                <td className="text-right">{e.reportable ? <Pill tone="ok">yes</Pill> : <Pill>no (&lt;10 cycles)</Pill>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
-    </div>
-  );
-}
