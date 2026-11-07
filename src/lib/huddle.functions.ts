@@ -65,7 +65,7 @@ export const savePlan = createServerFn({ method: "POST" })
     await assertEditable(data.planId);
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
-    const { followUpDate } = await import("./lifecycle.rules");
+    const { followUpDate, unitsPlanned } = await import("./lifecycle.rules");
     const { data: pl } = await s.db.from("plans").select("focus_item, recommended_sequence").eq("plan_id", data.planId).single();
     const r = await s.recommendCore(team, "Manager", pl?.focus_item ?? undefined);
     const seq = data.steps.map((x) => x.block_id);
@@ -91,6 +91,7 @@ export const savePlan = createServerFn({ method: "POST" })
         due_date: st.due_date || null,
         owner: st.owner || null,
         note: st.note || null,
+        units_planned: unitsPlanned(st.block_id),
         ...scoreOf(st.block_id),
       })),
     );
@@ -210,36 +211,39 @@ export const recommendPlan = createServerFn({ method: "POST" })
         .single();
       if (!plan) throw new Error(planError?.message ?? "Could not create a plan.");
       planId = plan.plan_id;
+      const { unitsPlanned } = await import("./lifecycle.rules");
       await s.db.from("plan_blocks").insert(
         r.seq.map((id, i) => {
           const scored = r.scored.find((x) => x.block_id === id);
           if (!scored) throw new Error("Block score not found.");
           const { block_id: _b, ...sc } = scored;
-          return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", ...sc };
+          return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", units_planned: unitsPlanned(id), ...sc };
         }),
       );
-      // Record what the agent recommended: survey period, sequence, explanation and the full ranked list.
-      const { compareScored } = await import("./engine");
-      const byId = new Map(r.catalog.blocks.map((b) => [b.block_id, b]));
-      const ranked = [...r.scored].sort(compareScored(byId, (r.ctx.lowestItems ?? []).some((i) => i === "Q01" || i === "Q02")));
+      // Record what the agent recommended: survey period, sequence and explanation.
+      // plan_recommendations holds one row per RECOMMENDED block only (rank 1..n);
+      // the full ranked list stays in the trace, so times_recommended counts real recommendations.
       await s.db.from("plans").update({
         source_wave_id: a.currentWave,
         recommended_sequence: r.seq.join(" > "),
         recommendation_explanation: r.rationale,
       }).eq("plan_id", plan.plan_id);
-      if (ranked.length) {
+      if (r.seq.length) {
         const { error: recError } = await s.db.from("plan_recommendations").insert(
-          ranked.map((sc, i) => ({
-            plan_id: plan.plan_id,
-            rank: i + 1,
-            block_id: sc.block_id,
-            score_relevance: sc.score_relevance,
-            score_evidence: sc.score_evidence,
-            score_effort: sc.score_effort,
-            score_learned: sc.score_learned,
-            score_final: sc.score_final,
-            in_final_plan: r.seq.includes(sc.block_id),
-          })),
+          r.seq.map((id, i) => {
+            const sc = r.scored.find((x) => x.block_id === id)!;
+            return {
+              plan_id: plan.plan_id,
+              rank: i + 1,
+              block_id: id,
+              score_relevance: sc.score_relevance,
+              score_evidence: sc.score_evidence,
+              score_effort: sc.score_effort,
+              score_learned: sc.score_learned,
+              score_final: sc.score_final,
+              in_final_plan: true,
+            };
+          }),
         );
         if (recError) throw new Error(recError.message);
       }
@@ -328,9 +332,12 @@ export const logEvent = createServerFn({ method: "POST" })
     const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: eventType, event_code: result === "completed" ? null : result, actor_role: "Manager" });
     if (eventError) throw new Error(eventError.message);
     const { data: blk } = await s.db.from("blocks").select("measurement").eq("block_id", data.blockId).maybeSingle();
+    const { unitsPlanned, unitsDoneFor } = await import("./lifecycle.rules");
+    const planned = unitsPlanned(data.blockId);
     const { error: pbError } = await s.db.from("plan_blocks").update({
       completion_status: result,
-      units_done: data.unitsDone ?? null,
+      units_planned: planned,
+      units_done: unitsDoneFor(result, planned, data.unitsDone ?? null),
       completion_measure: blk?.measurement ?? null,
       completed_at: result === "completed" ? new Date().toISOString().slice(0, 10) : null,
     }).eq("plan_id", data.planId).or(`block_id.eq.${data.blockId},replaced_by_block_id.eq.${data.blockId}`);
@@ -346,11 +353,12 @@ export const answerFollowup = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
-    const { data: plan } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
+    const { data: plan } = await s.db.from("plans").select("status, team_id").eq("plan_id", data.planId).single();
     if (!plan || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
     const { data: fu } = await s.db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
     if (!fu) throw new Error("The follow-up pulse is still open. It closes 7 days after the Follow-up date.");
-    const { error: fuError } = await s.db.from("plan_followups").update({ did_what_we_said: data.didWhatWeSaid, made_difference: data.madeDifference, answered_at: new Date().toISOString(), answered_by: "Manager" }).eq("plan_id", data.planId);
+    const { data: teamRow } = await s.db.from("teams").select("manager_id").eq("team_id", plan.team_id).single();
+    const { error: fuError } = await s.db.from("plan_followups").update({ did_what_we_said: data.didWhatWeSaid, made_difference: data.madeDifference, answered_at: new Date().toISOString(), answered_by: teamRow?.manager_id ?? null }).eq("plan_id", data.planId);
     if (fuError) throw new Error(fuError.message);
     const { error } = await s.db.from("plans").update({ status: "completed", closed_at: new Date().toISOString() }).eq("plan_id", data.planId);
     if (error) throw new Error(error.message);

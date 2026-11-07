@@ -25,7 +25,7 @@ export type Block = {
   measurement?: string | null;
   evidence_strength?: string | null;
 };
-export type Edge = { from_block_id: string; to_block_id: string };
+export type Edge = { from_block_id: string; to_block_id: string; /** Suggested by the block agent, not yet a catalog link. Valid in plans; at most one per plan. */ trial?: boolean };
 /** lowestItems: the team's lowest Q12 items (Basic Needs priority rule). completedRecent: blocks the team completed in the last 90 days. */
 export type TeamContext = { focusItem: string; respondents: number; headcount: number; suppressed: boolean; lowestItems?: string[]; completedRecent?: string[] };
 export type Scored = {
@@ -42,6 +42,8 @@ export const WEIGHTS = { relevance: 0.4, evidence: 0.3, effort: 0.2, learned: 0.
 export const VALIDATOR_ORDER = ["schema", "access", "eligibility", "graph", "evidence", "claim", "privacy"] as const;
 export const MIN_RESPONDENTS = 5;
 export const REPORTABLE_CYCLES = 10;
+/** A recommended plan may use at most one trial connection suggested by the block agent. */
+export const MAX_TRIAL_LINKS = 1;
 
 /** Transitive reachability: is `target` reachable from any block in `from` through 'next' edges? */
 export function reachable(edges: Edge[], from: string[], target: string): boolean {
@@ -115,8 +117,11 @@ export function historySentence(blockId: string, focusItem: string, stat?: Block
   if (!stat || !stat.times_in_plans) return `No past ${focusItem} results for ${blockId} yet.`;
   const total = stat.completed + stat.partial + stat.not_done;
   const pct = total ? Math.round((stat.completed / total) * 100) : 0;
-  const avg = stat.avg_change === null ? "0" : (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
-  return `History: ${blockId} was in ${stat.times_in_plans} past ${focusItem} plans, completed ${pct}% of the time, average ${focusItem} change ${avg} (an association, not proof).`;
+  const base = `History: ${blockId} was in ${stat.times_in_plans} past ${focusItem} plans, completed ${pct}% of the time`;
+  // No comparable result yet: never print "average change 0", which would read as a real result.
+  if (!stat.outcomes || stat.avg_change === null) return `${base}; no comparable ${focusItem} result yet.`;
+  const avg = (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
+  return `${base}, average ${focusItem} change ${avg} (an association, not proof).`;
 }
 
 export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], learned = 0): Scored {
@@ -161,12 +166,21 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
   const byScore = [...scored].sort(compareScored(byId, basicFirst));
   // Only a focus-item block may open the plan; with none available there is no plan.
   const startCtx = ctx ?? { focusItem: "", respondents: 0, headcount: 0, suppressed: false };
-  const start = byScore.find((s) => {
-    const b = byId.get(s.block_id);
-    return b ? canStartBlock(b, startCtx) : false;
-  });
+  // A starter must also pass its own rules: requires_prior_any needs a block the team completed
+  // in the last 90 days; requires_in_plan_any needs one listed block available and linked from it.
+  // If the best-scoring starter fails, the next one is tried.
+  const startOk = (id: string): boolean => {
+    const b = byId.get(id);
+    if (!b || !canStartBlock(b, startCtx)) return false;
+    const el = b.eligibility_rules ?? {};
+    if (Array.isArray(el.requires_prior_any) && el.requires_prior_any.length && !el.requires_prior_any.some((r) => completedRecent.includes(r))) return false;
+    if (Array.isArray(el.requires_in_plan_any) && el.requires_in_plan_any.length && !el.requires_in_plan_any.some((r) => ids.has(r) && r !== id && reachable(edges, [id], r))) return false;
+    return true;
+  };
+  const start = byScore.find((s) => startOk(s.block_id));
   if (!start) return [];
   const seq = [start.block_id];
+  let trialsUsed = 0;
   while (seq.length < MAX_PLAN_BLOCKS) {
     const next = [...new Set(edges.filter((e) => seq.includes(e.from_block_id) && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id))];
     const candidates = next.filter((id) => {
@@ -177,10 +191,17 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
         const canFollow = el.requires_in_plan_any.some((r) => ids.has(r) && !seq.includes(r) && reachable(edges, [id], r));
         if (!inPlan && !canFollow) return false;
       }
+      // Trial links are valid, but a plan may use at most one: joining this block through a
+      // trial link counts when no direct catalog edge reaches it from the plan so far.
+      const direct = edges.filter((e) => seq.includes(e.from_block_id) && e.to_block_id === id);
+      const viaTrial = direct.length > 0 && direct.every((e) => e.trial === true);
+      if (viaTrial && trialsUsed >= MAX_TRIAL_LINKS) return false;
       return true;
     });
     const best = byScore.find((s) => candidates.includes(s.block_id));
     if (!best) break;
+    const direct = edges.filter((e) => seq.includes(e.from_block_id) && e.to_block_id === best.block_id);
+    if (direct.length > 0 && direct.every((e) => e.trial === true)) trialsUsed += 1;
     seq.push(best.block_id);
   }
   // Trim trailing blocks whose in-plan requirement ended up unmet.
@@ -190,6 +211,16 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
 
 export function isEdge(edges: Edge[], a: string, b: string) {
   return edges.some((e) => e.from_block_id === a && e.to_block_id === b);
+}
+
+/** Trial connections a sequence relies on: steps reachable only through agent-suggested (non-catalog) links. */
+export function trialLinksIn(seq: string[], edges: Edge[]): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  for (let i = 1; i < seq.length; i++) {
+    const direct = edges.filter((e) => seq.slice(0, i).includes(e.from_block_id) && e.to_block_id === seq[i]);
+    if (direct.length && direct.every((e) => e.trial === true)) out.push({ from: direct[0]!.from_block_id, to: seq[i]! });
+  }
+  return out;
 }
 
 /** Active, eligible blocks that keep the sequence valid on the graph at this position. Position 0 must be a plan starter. */

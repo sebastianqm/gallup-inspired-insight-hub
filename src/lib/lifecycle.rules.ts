@@ -37,6 +37,39 @@ export function followUpDate(
   return d.toISOString().slice(0, 10);
 }
 export const FOLLOW_UP_QUESTIONS = ["Did we do what we said?", "Did it make a difference?"] as const;
+/** Planned units of work per block (what "done" means). A block without an entry uses 1 unit. */
+export const BLOCK_UNITS: Record<string, number> = {
+  CLR_03: 4, // week 1 to week 4 check-in
+  CLR_04: 1, // goal written
+  RES_03: 2, // barrier list made, one item fixed
+  RES_05: 1, // item dropped or delayed
+  STR_01: 4, // week 1 to week 4 strength-matched task
+  REC_02: 4, // week 1 to week 4 recognition
+  REC_03: 3, // huddle 1 to 3
+  CARE_01: 2, // check-in held, support action done
+  DEV_01: 2, // goal and next step agreed, week 4 check held
+  VOI_02: 2, // round 1 and round 2 idea owned
+  VOI_03: 2, // update 1 and update 2 posted
+  PUR_02: 2, // contact 1 and contact 2 held
+  PUR_03: 1, // map posted
+  QLT_03: 1, // criteria posted
+  QLT_05: 3, // target set, week 2 review, week 4 review
+  REL_03: 2, // round 1 and round 2 matched
+  PRG_01: 3, // review 1 to 3
+  PRG_02: 2, // conversation held, step agreed
+  GRO_02: 1, // assignment accepted
+  GRO_03: 2, // plan written, plan approved
+};
+export function unitsPlanned(blockId: string) {
+  return BLOCK_UNITS[blockId] ?? 1;
+}
+/** Units done for a recorded result: completed = all units, partly done = 1 to planned-1, not done = 0. */
+export function unitsDoneFor(result: "completed" | "partial" | "not_done", planned: number, explicit?: number | null) {
+  if (typeof explicit === "number") return Math.max(0, Math.min(planned, explicit));
+  if (result === "completed") return planned;
+  if (result === "not_done") return 0;
+  return Math.max(1, planned - 1);
+}
 export const PULSE_WINDOW_DAYS = 7;
 /** The team pulse opens on the Follow-up date and stays open for 7 days. */
 export function pulseWindow(followUp: string) {

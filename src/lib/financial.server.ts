@@ -131,17 +131,21 @@ export async function runFinancialImpact(
   const { data: cmp, error: cErr } = await (db.rpc as any)("team_engagement_comparison", { p_team: teamId, p_base: baseline, p_follow: followup });
   if (cErr) throw new Error(`team_engagement_comparison: ${cErr.message}`);
 
-  // Comparable cycles across ALL teams (same "reportable" definition as the Follow-up associations table)
-  const { count: comparableCycles, error: ccErr } = await db
-    .from("outcomes")
-    .select("outcome_id", { count: "exact", head: true })
-    .eq("comparable_flag", true)
-    .eq("is_simulated", false)
-    .eq("window_days", 84)
-    .gte("n_baseline", 5)
-    .gte("n_followup", 5)
-    .not("delta", "is", null);
+  // Comparable cycles across ALL teams (same "reportable" definition as the Follow-up associations table).
+  // A cycle counts when it has a Follow-up row (any window length) or a legacy 84-day window;
+  // the simulated history counts like real data.
+  const { data: fuPlans, error: fuErr } = await db.from("plan_followups").select("plan_id");
+  if (fuErr) throw new Error(`plan_followups: ${fuErr.message}`);
+  const fuIds = [...new Set((fuPlans ?? []).map((f) => f.plan_id as string))];
+  const baseCount = () =>
+    db.from("outcomes").select("outcome_id", { count: "exact", head: true }).eq("comparable_flag", true).gte("n_baseline", 5).gte("n_followup", 5).not("delta", "is", null);
+  const { count: legacyCycles, error: ccErr } = await baseCount().eq("window_days", 84);
   if (ccErr) throw new Error(`outcomes: ${ccErr.message}`);
+  const { count: fuCycles, error: cfErr } = fuIds.length
+    ? await baseCount().in("plan_id", fuIds).neq("window_days", 84)
+    : { count: 0, error: null };
+  if (cfErr) throw new Error(`outcomes: ${cfErr.message}`);
+  const comparableCycles = (legacyCycles ?? 0) + (fuCycles ?? 0);
 
   // Per-block comparable observations (read-only; same reportability rule as the Follow-up associations table)
   const { data: portfolio, error: pfErr } = await (db.rpc as any)("block_portfolio_metrics");

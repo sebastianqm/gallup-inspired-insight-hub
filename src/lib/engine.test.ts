@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockEffects, buildSequence, canStartBlock, checkManagerSequence, compareScored, eligibleBlocks, historySentence, learnedScore, planSizeOk, reachable, replacementOptions, runValidators, scoreBlock, type Block, type Edge } from "./engine";
+import { blockEffects, buildSequence, canStartBlock, checkManagerSequence, compareScored, eligibleBlocks, historySentence, learnedScore, MAX_TRIAL_LINKS, planSizeOk, reachable, replacementOptions, runValidators, scoreBlock, trialLinksIn, type Block, type Edge } from "./engine";
 import { followUpDate, isPulseClosed, isPulseOpen, pulseWindow, DEFAULT_MEASUREMENT_WINDOW_WEEKS, PULSE_WINDOW_DAYS } from "./lifecycle.rules";
 
 const mk = (id: string, item: string, dur: number, extra: Partial<Block> = {}): Block => ({
@@ -150,6 +150,88 @@ describe("learned score and evidence tie-break", () => {
     expect(s).toContain("4 past Q04 plans");
     expect(s).toContain("an association, not proof");
     expect(s).not.toMatch(/caus|prov/i);
+  });
+});
+
+describe("starter rules (prompt 2b fix)", () => {
+  // Mirror of the real Q07/Q11 library rules that broke recommendations.
+  const voi = [
+    mk("VOI_02", "Q07", 15),
+    mk("VOI_03", "Q07", 10, { eligibility_rules: { focus_item: "Q07", requires_prior_any: ["VOI_02"] } }),
+    mk("PRG_02", "Q11", 20),
+    mk("PRG_01", "Q11", 20, { eligibility_rules: { focus_item: "Q11", requires_prior_any: ["CLR_04", "DEV_01", "GRO_03"] } }),
+    mk("CLR_04", "Q01", 20),
+    mk("DEV_01", "Q06", 25),
+  ];
+  const voiEdges: Edge[] = [
+    { from_block_id: "VOI_02", to_block_id: "VOI_03" },
+    { from_block_id: "PRG_02", to_block_id: "PRG_01" },
+  ];
+  it("Q07 with no recent VOI_02 starts with VOI_02, not VOI_03, and passes its own checks", () => {
+    const c = { focusItem: "Q07", respondents: 11, headcount: 11, suppressed: false };
+    const el = eligibleBlocks(voi, voiEdges, c);
+    // VOI_03 scores higher (shorter) but cannot start: it needs VOI_02 first.
+    const seq = buildSequence(el.map((b) => scoreBlock(b, "Q07", [])), voiEdges, voi, c);
+    expect(seq[0]).toBe("VOI_02");
+    const v = runValidators({ seq, role: "Manager", blocks: voi, eligible: el, edges: voiEdges, sourceIds: [], rationale: "", ctx: c });
+    expect(v.every((x) => x.pass)).toBe(true);
+  });
+  it("Q07 with VOI_02 completed 30 days ago may start with VOI_03", () => {
+    const c = { focusItem: "Q07", respondents: 11, headcount: 11, suppressed: false, completedRecent: ["VOI_02"] };
+    const el = eligibleBlocks(voi, voiEdges, c);
+    const seq = buildSequence(el.map((b) => scoreBlock(b, "Q07", [])), voiEdges, voi, c);
+    expect(seq[0]).toBe("VOI_03");
+  });
+  it("Q11 with no recent goal block starts with PRG_02, not PRG_01", () => {
+    const c = { focusItem: "Q11", respondents: 11, headcount: 11, suppressed: false };
+    const el = eligibleBlocks(voi, voiEdges, c);
+    const seq = buildSequence(el.map((b) => scoreBlock(b, "Q11", [])), voiEdges, voi, c);
+    expect(seq[0]).toBe("PRG_02");
+    const v = runValidators({ seq, role: "Manager", blocks: voi, eligible: el, edges: voiEdges, sourceIds: [], rationale: "", ctx: c });
+    expect(v.every((x) => x.pass)).toBe(true);
+  });
+  it("Q11 with DEV_01 completed 30 days ago may start with PRG_01", () => {
+    const c = { focusItem: "Q11", respondents: 11, headcount: 11, suppressed: false, completedRecent: ["DEV_01"] };
+    const el = eligibleBlocks(voi, voiEdges, c);
+    const seq = buildSequence(el.map((b) => scoreBlock(b, "Q11", [])), voiEdges, voi, c);
+    expect(seq[0]).toBe("PRG_01");
+  });
+});
+
+describe("trial links (blocks mix like nodes)", () => {
+  it("a trial link makes a block reachable", () => {
+    const trial: Edge[] = [...edges, { from_block_id: "CLR_03", to_block_id: "REC_02", trial: true }];
+    expect(reachable(trial, ["CLR_03"], "REC_02")).toBe(true);
+    expect(reachable(edges, ["CLR_03"], "REC_02")).toBe(false);
+  });
+  it("a recommended plan uses at most one trial link", () => {
+    expect(MAX_TRIAL_LINKS).toBe(1);
+    const lib = [
+      mk("A", "Q04", 10),
+      mk("B", "Q05", 10),
+      mk("C", "Q06", 10),
+      mk("D", "Q07", 10),
+    ];
+    const trialEdges: Edge[] = [
+      { from_block_id: "A", to_block_id: "B", trial: true },
+      { from_block_id: "B", to_block_id: "C", trial: true },
+      { from_block_id: "B", to_block_id: "D", trial: true },
+    ];
+    const c = { focusItem: "Q04", respondents: 11, headcount: 11, suppressed: false };
+    const el = eligibleBlocks(lib, trialEdges, c);
+    const seq = buildSequence(el.map((b) => scoreBlock(b, "Q04", [])), trialEdges, lib, c);
+    expect(seq).toEqual(["A", "B"]); // C and D would need a second trial link
+    expect(trialLinksIn(seq, trialEdges)).toEqual([{ from: "A", to: "B" }]);
+  });
+  it("a block already in another open plan of the team can still be recommended", () => {
+    // Eligibility is team-context only; open-plan membership never excludes a block.
+    const el = eligibleBlocks(blocks, edges, ctx).map((b) => b.block_id);
+    expect(el).toContain("REC_02");
+  });
+  it("history sentence with no comparable result never prints a fake average", () => {
+    const s = historySentence("REC_02", "Q04", { times_in_plans: 3, completed: 1, partial: 1, not_done: 1, outcomes: 0, avg_change: null });
+    expect(s).toBe("History: REC_02 was in 3 past Q04 plans, completed 33% of the time; no comparable Q04 result yet.");
+    expect(s).not.toContain("average");
   });
 });
 

@@ -23,7 +23,7 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
   const { isPulseOpen, pulseWindow } = await import("./lifecycle.rules");
   await db.rpc("start_due_plans");
   await closeDuePulses(me.team);
-  const { data: plans, error } = await db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,follow_up_date,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).eq("is_simulated", false).in("status", OPEN).order("created_at");
+  const { data: plans, error } = await db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,follow_up_date,is_simulated,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).in("status", OPEN).order("created_at");
   if (error) throw new Error(error.message);
   const { data: allPlans } = await db.from("plans").select("plan_id,created_at,is_simulated").eq("team_id", me.team);
   const { planNumber } = await import("./utils");
@@ -109,7 +109,7 @@ export const getTeamPlanProgress = createServerFn({ method: "POST" }).middleware
   await closeDuePulses(team);
   const [{ data: members }, { data: plans }, { data: accounts }] = await Promise.all([
     db.from("employees").select("employee_id,role,tenure_band,work_mode,employment_type").eq("team_id", team).eq("is_manager", false).is("termination_date", null).order("employee_id"),
-    db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).eq("is_simulated", false).in("status", OPEN),
+    db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).in("status", OPEN),
     db.from("profiles").select("employee_id,full_name").eq("team_id", team).not("employee_id", "is", null),
   ]);
   const ids = (plans ?? []).map(p => p.plan_id);

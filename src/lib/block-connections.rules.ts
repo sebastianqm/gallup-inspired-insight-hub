@@ -18,13 +18,19 @@ export type ConnectionContext = {
   historical_blocks: unknown[];
   connection_history: { id: string; kind: string; from_block_id: string; to_block_id: string; reason: string; created_at: string }[];
   sources: { ref: string; summary: string }[]; history_limit: number;
+  /** Strength of every connection used in plans; evidence reference "link:FROM>TO:FOCUS". */
+  connection_stats?: { from_block_id: string; to_block_id: string; focus_item: string; times_used: number; avg_change: number | null }[];
+  /** Agent-suggested connections not yet in the catalog. */
+  trial_links?: { from_block_id: string; to_block_id: string; reason: string }[];
 };
+/** Evidence reference for a connection-stats row. */
+export const linkRef = (s: { from_block_id: string; to_block_id: string; focus_item: string }) => `link:${s.from_block_id}>${s.to_block_id}:${s.focus_item}`;
 
 /** AI proposes relationships only; existing engine ordering/eligibility still governs plans. */
 export function validateConnections(output: unknown, ctx: ConnectionContext, now = Date.now()): ConnectionOutput {
   const parsed = connectionOutput.parse(output);
   const active = new Set(ctx.blocks.filter(b => availableBlock(b, now) && !b.block_id.startsWith('FUP_')).map(b => b.block_id));
-  const refs = new Set([...ctx.history.map(h => h.ref), ...ctx.sources.map(s => s.ref), ...ctx.connection_history.map(h => `connection:${h.id}`)]);
+  const refs = new Set([...ctx.history.map(h => h.ref), ...ctx.sources.map(s => s.ref), ...ctx.connection_history.map(h => `connection:${h.id}`), ...(ctx.connection_stats ?? []).map(linkRef)]);
   const existing = new Set(ctx.edges.map(e => `${e.from_block_id}>${e.to_block_id}`));
   const previous = new Set(ctx.connection_history.filter(h => h.kind === 'suggested').map(h => `${h.from_block_id}>${h.to_block_id}`));
   const seen = new Set<string>();
@@ -33,7 +39,7 @@ export function validateConnections(output: unknown, ctx: ConnectionContext, now
     if (!active.has(s.from) || !active.has(s.to) || s.from === s.to) throw new Error('Connections require two distinct active blocks');
     if (existing.has(key) || previous.has(key) || seen.has(key)) throw new Error('Connection already exists or was suggested');
     if (s.evidence_refs.some(r => !refs.has(r))) throw new Error('Unknown historical evidence reference');
-    if (!s.evidence_refs.some(r => ctx.history.some(h => h.ref === r) || ctx.sources.some(h => h.ref === r))) throw new Error('A suggestion needs outcome or approved-source evidence');
+    if (!s.evidence_refs.some(r => ctx.history.some(h => h.ref === r) || ctx.sources.some(h => h.ref === r) || (ctx.connection_stats ?? []).some(c => linkRef(c) === r))) throw new Error('A suggestion needs outcome or approved-source evidence');
     if (/\b(caused|causes|guarantees|guaranteed|led to|resulted in)\b/i.test(`${s.reason} ${s.limitation}`)) throw new Error('Causal claims are not allowed');
     seen.add(key);
   }
@@ -43,6 +49,7 @@ export function validateConnections(output: unknown, ctx: ConnectionContext, now
 export function completionNeedsLearning(oldStatus: string | null, newStatus: string) {
   return newStatus === 'completed' && oldStatus !== 'completed';
 }
-export function reportableLearningOutcome(o: { comparable_flag: boolean; n_baseline: number | null; n_followup: number | null; delta: number | null; window_days: number }) {
-  return o.comparable_flag && (o.n_baseline ?? 0) >= 5 && (o.n_followup ?? 0) >= 5 && o.delta !== null && o.window_days === 84;
+/** A Follow-up result counts when it is comparable with n >= 5 on both sides and either has a plan_followups row or a legacy 84-day window. */
+export function reportableLearningOutcome(o: { comparable_flag: boolean; n_baseline: number | null; n_followup: number | null; delta: number | null; window_days: number; has_followup_row?: boolean }) {
+  return o.comparable_flag && (o.n_baseline ?? 0) >= 5 && (o.n_followup ?? 0) >= 5 && o.delta !== null && (o.window_days === 84 || o.has_followup_row === true);
 }
