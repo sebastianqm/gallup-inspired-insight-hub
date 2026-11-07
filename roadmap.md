@@ -1,5 +1,12 @@
 # Roadmap
 
+## Prompt 3B corrections (no application data changes)
+- [ ] Apply supplied recommendation rejection guard; test rejection versus deletion and read-only history.
+- [ ] Align checks 12/14 with engine reachability and Follow-up closure scope.
+- [ ] Present HR escalation answers plainly; keep simulated escalations read-only.
+- [ ] Filter employee history on the server and paginate new-screen reads/progress.
+- [ ] Run tests and engine checks; report details 12–14 and T01 Completed/Deleted counts.
+
 ## Action plan history (prompts 1-3)
 - [x] Prompt 1: migration 0048_action_plan_history.sql applied verbatim (simulation markers, 5 history tables, block_learning_stats view, guarded functions)
 - [x] Prompt 2: engine v1.0 rules (starter vs continuation eligibility, 1-3/5-exception size, evidence tie-break, learned score from block_learning_stats, history sentence), plan_recommendations writes, followup_sent event_code fix, plan closes only on Follow-up answers, team pulse (plan_pulse_answers, 7-day window, outcomes row), is_simulated stability filters (planNumber, signalQ, financial). Verified: 231 tests, typecheck/build OK, engine suite 18/18 in System Checks

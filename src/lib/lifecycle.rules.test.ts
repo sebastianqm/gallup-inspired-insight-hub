@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ACTIVE_BLOCK_LIMIT, canManageLimit, canEditPlan, canDeletePlan, hasRunningArea, proposalDecision, teamScenario } from "./lifecycle.rules";
+import { DEFAULT_ACTIVE_BLOCK_LIMIT, canManageLimit, canEditPlan, canDeletePlan, canRejectRecommendation, hasRunningArea, proposalDecision, teamScenario } from "./lifecycle.rules";
 describe("Library and plan lifecycle", () => {
+  it("a new recommendation can be rejected but not deleted", () => { const p={status:"proposed",is_draft:false}; expect(canRejectRecommendation(p)).toBe(true); expect(canDeletePlan(p)).toBe(false); });
+  it("drafts remain deletable rather than rejectable", () => { const p={status:"proposed",is_draft:true}; expect(canDeletePlan(p)).toBe(true); expect(canRejectRecommendation(p)).toBe(false); });
+  it("removed plans remain read-only", () => { const p={status:"removed"}; expect(canRejectRecommendation(p)).toBe(false); expect(canDeletePlan(p)).toBe(false); expect(canEditPlan(p)).toBe(false); });
   it("defaults to 20 active blocks", () => expect(DEFAULT_ACTIVE_BLOCK_LIMIT).toBe(20));
   it("only HR and Dev control capacity", () => { expect(canManageLimit("hr")).toBe(true); expect(canManageLimit("developer")).toBe(true); expect(canManageLimit("manager")).toBe(false); });
   it("only drafts and new plans are editable", () => { expect(canEditPlan({status:"proposed"})).toBe(true); for (const status of ["accepted","in_progress","completed","removed"]) expect(canEditPlan({status})).toBe(false); });

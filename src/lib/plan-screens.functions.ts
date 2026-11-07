@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { HR_ACTIONS, canReviewPlan, validateEscalation, visibleFollowup } from "./plan-screens.rules";
 import type { AuthContext } from "./access.server";
+import { canRejectRecommendation } from "./lifecycle.rules";
 
 async function manager(ctx: AuthContext, module: "builder" | "followup") {
   const state = await (await import("./access.server")).requireAccess(ctx, `module:${module}`);
@@ -24,7 +25,7 @@ export const getPlanLinks = createServerFn({method:"POST"}).middleware([requireS
 export const rejectRecommendation = createServerFn({method:"POST"}).middleware([requireSupabaseAuth])
   .inputValidator(z.object({planId:z.string()})).handler(async ({context,data}) => {
     const p = await owned(context,data.planId,"builder");
-    if (p.status !== "proposed" || p.is_simulated) throw new Error("Only a new recommendation can be rejected.");
+    if (!canRejectRecommendation(p)) throw new Error("Only a new recommendation can be rejected.");
     const { db } = await import("./huddle.server");
     const r = await db.from("plans").update({status:"removed",decision:"rejected",decided_by:"Manager"}).eq("plan_id",p.plan_id).eq("status","proposed").select("plan_id").single();
     if (r.error) throw new Error(r.error.message);
