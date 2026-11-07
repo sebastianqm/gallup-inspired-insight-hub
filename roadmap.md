@@ -1,11 +1,12 @@
 # Roadmap
 
 ## Prompt 3B corrections (no application data changes)
-- [ ] Apply supplied recommendation rejection guard; test rejection versus deletion and read-only history.
-- [ ] Align checks 12/14 with engine reachability and Follow-up closure scope.
-- [ ] Present HR escalation answers plainly; keep simulated escalations read-only.
-- [ ] Filter employee history on the server and paginate new-screen reads/progress.
-- [ ] Run tests and engine checks; report details 12–14 and T01 Completed/Deleted counts.
+- [x] Supplied migration 0051 applied verbatim and read back; tested rejection versus deletion and read-only history.
+- [x] Simulated-history check uses engine starter/reachability rules; closure scope excludes pre-Follow-up history without changing it.
+- [x] HR escalation plain-word DTOs show item, outcome, reason/date and waiting state; simulated inbox controls hidden.
+- [x] Employee history filtered server-side; ordered pagination covers HR, employee, manager progress/history and Builder plans.
+- [x] 260 tests and 23/23 live engine checks passed; Manager T01 Completed=2, Deleted=1 verified in browser.
+- [ ] Verify supplied 77-plan simulation batch and simulated HR inbox in real UI — batch is absent (0 simulated plans, 6 activity rows); no data loaded or changed. HR/employee live writes intentionally not exercised under no-data-change constraint.
 
 ## Action plan history (prompts 1-3)
 - [x] Prompt 1: migration 0048_action_plan_history.sql applied verbatim (simulation markers, 5 history tables, block_learning_stats view, guarded functions)

@@ -523,14 +523,15 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   });
   await safe("Simulated history follows library rules", async () => {
     const cat=await s.loadCatalog();
-    const {data:plans,error}=await s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true);
-    if(error) throw new Error(error.message);
+    const { readAllRows } = await import("./pagination");
+    const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true).order("plan_id").range(from,to));
     const {simulatedSequenceValid}=await import("./plan-screens.rules");
     const invalid=(plans??[]).filter(p=>!simulatedSequenceValid(p,cat.blocks,cat.edges));
     add("Simulated history follows library rules",invalid.length===0,`${plans?.length??0} simulated plans checked; ${invalid.length} invalid. ${invalid.map(p=>p.plan_id).join(", ")}${!plans?.length ? " No simulated plans installed — structural data acceptance unverified." : ""}`);
   });
   await safe("Simulated history has no side effects and counts in learning", async () => {
-    const {data:plans}=await s.db.from("plans").select("plan_id").eq("is_simulated",true);
+    const { readAllRows } = await import("./pagination");
+    const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id").eq("is_simulated",true).order("plan_id").range(from,to));
     const ids=(plans??[]).map(p=>p.plan_id);
     const [jobs,notifications,stats,portfolio]=await Promise.all([
       s.db.from("block_learning_jobs").select("id").in("plan_id",ids.length?ids:[""]),
