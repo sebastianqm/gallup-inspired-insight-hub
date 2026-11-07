@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Circle, Clock } from "lucide-react";
+import { CheckCircle2, Circle, Clock, MessageCircle, Send } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { getMyThread, postMyMessage } from "@/lib/followup-actions.functions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
