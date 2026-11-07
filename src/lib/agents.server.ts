@@ -63,7 +63,7 @@ const ROUTE_TOOL = {
   },
 };
 
-type RouterProvider = "anthropic" | "lovable_gateway" | "openai" | "google" | "rule";
+type RouterProvider = "anthropic" | "lovable_gateway" | "openai" | "google" | "azure" | "rule";
 class RouterTerminalError extends Error {}
 
 async function claudeRoute(userText: string, gatewayOnly = false, usageContext?: UsageContext): Promise<{ input: unknown; model: string; provider: RouterProvider }> {
