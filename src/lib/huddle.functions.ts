@@ -128,8 +128,10 @@ export const getEligible = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:builder");
     if (await managerTeam(context) !== data.teamId) throw new Error("You can only plan for your own team.");
     const s = await srv();
+    const { canStartBlock } = await import("./engine");
     const r = await s.recommendCore(data.teamId, "Manager", data.focusItem);
-    return r.eligible.map((b) => b.block_id);
+    // All active blocks the team may use; canStart marks the ones that may open a plan.
+    return r.eligible.map((b) => ({ block_id: b.block_id, canStart: canStartBlock(b, r.ctx) }));
   });
 
 /** analyze -> eligible -> recommend -> validators. Saves the plan only if every validator passes. */
@@ -181,6 +183,31 @@ export const recommendPlan = createServerFn({ method: "POST" })
           return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", ...sc };
         }),
       );
+      // Record what the agent recommended: survey period, sequence, explanation and the full ranked list.
+      const { compareScored } = await import("./engine");
+      const byId = new Map(r.catalog.blocks.map((b) => [b.block_id, b]));
+      const ranked = [...r.scored].sort(compareScored(byId, (r.ctx.lowestItems ?? []).some((i) => i === "Q01" || i === "Q02")));
+      await s.db.from("plans").update({
+        source_wave_id: a.currentWave,
+        recommended_sequence: r.seq.join(" > "),
+        recommendation_explanation: r.rationale,
+      }).eq("plan_id", plan.plan_id);
+      if (ranked.length) {
+        const { error: recError } = await s.db.from("plan_recommendations").insert(
+          ranked.map((sc, i) => ({
+            plan_id: plan.plan_id,
+            rank: i + 1,
+            block_id: sc.block_id,
+            score_relevance: sc.score_relevance,
+            score_evidence: sc.score_evidence,
+            score_effort: sc.score_effort,
+            score_learned: sc.score_learned,
+            score_final: sc.score_final,
+            in_final_plan: r.seq.includes(sc.block_id),
+          })),
+        );
+        if (recError) throw new Error(recError.message);
+      }
     }
     const { data: tr } = await s.db
       .from("traces")
