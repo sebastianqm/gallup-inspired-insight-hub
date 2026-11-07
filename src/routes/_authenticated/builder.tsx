@@ -79,7 +79,8 @@ function Builder() {
   const allPlans = plans.data ?? [];
   const openPlans = allPlans.filter(p => planTab === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === planTab);
   const plan = allPlans.find(p => p.plan_id === planParam) ?? openPlans[0];
-  const editable = !!plan && canEditPlan(plan);
+  const historical = !!plan && (plan.is_simulated || plan.plan_blocks.some(b=>b.block_id.startsWith("FUP_")));
+  const editable = !!plan && !historical && canEditPlan(plan);
   const removePlan = useMutation({ mutationFn: () => { if (!plan) throw new Error("Select a plan"); return deletePlan({ data: { planId: plan.plan_id } }); }, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["plans", teamId] }); setPlanTab("removed"); void navTo({ to: "/builder", search: {} }); toast.success("Plan deleted · history retained"); }, onError: e => toast.error(e.message) });
   const focus = plan?.focus_item ?? undefined;
   const eligible = useQuery({ queryKey: ["eligible", teamId, focus ?? ""], queryFn: () => getEligible({ data: { teamId, ...(focus ? { focusItem: focus } : {}) } }) });
@@ -204,7 +205,7 @@ function Builder() {
               <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
               <Button help={!editable ? "Only drafts and new plans can be edited." : !hardOk ? "Resolve the required plan checks before saving." : "Save your adjustments without accepting the plan."} variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
               {plan.status === "proposed" && !plan.is_simulated && <Button variant="outline" size="sm" disabled={reject.isPending} onClick={() => {if(window.confirm("Reject this recommendation?")) reject.mutate(plan.plan_id);}}>Reject recommendation</Button>}
-              {canDeletePlan(plan) && <Button help="Remove this plan from active work while retaining its history." variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
+              {canDeletePlan(plan) && !historical && <Button help="Remove this plan from active work while retaining its history." variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
               <Button help={!editable ? "Only drafts and new plans can be accepted here." : !hardOk ? "Resolve the required plan checks before accepting." : "Accept this sequence. Further block edits will be locked."} size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
             </div>
           )

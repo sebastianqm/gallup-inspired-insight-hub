@@ -27,8 +27,8 @@ async function assertPlanOwner(ctx: AuthCtx, planId: string) {
 
 async function assertEditable(planId: string) {
   const s = await srv();
-  const { data: p } = await s.db.from("plans").select("status").eq("plan_id", planId).single();
-  if (!p || !canEditPlan(p)) throw new Error("Only drafts and new plans can be edited.");
+  const { data: p } = await s.db.from("plans").select("status,is_simulated,plan_blocks(block_id)").eq("plan_id", planId).single();
+  if (!p || p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_")) || !canEditPlan(p)) throw new Error("Only drafts and new plans can be edited.");
 }
 export const deletePlan = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string() }))
@@ -37,7 +37,7 @@ export const deletePlan = createServerFn({ method: "POST" }).middleware([require
     const team = await assertPlanOwner(context, data.planId);
     const s = await srv();
     const { data: p } = await s.db.from("plans").select("*").eq("plan_id", data.planId).single();
-    if (!p || !canDeletePlan(p)) throw new Error("Only drafts, accepted and in-progress plans can be deleted.");
+    if (!p || p.is_simulated || !canDeletePlan(p)) throw new Error("Only drafts, accepted and in-progress plans can be deleted.");
     const { error } = await s.db.from("plans").update({ status: "removed" }).eq("plan_id", data.planId).eq("status", p.status);
     if (error) throw new Error(error.message);
     await s.db.from("events").insert({ plan_id: data.planId, event_type: "removed", actor_role: "Manager" });
@@ -312,10 +312,11 @@ export const logEvent = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
-    const { data: plan } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
-    if (!plan || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
+    const { data: plan } = await s.db.from("plans").select("status,is_simulated").eq("plan_id", data.planId).single();
+    if (!plan || plan.is_simulated || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
     const { data: blocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", data.planId);
     const live = (blocks ?? []).filter(b => b.decision !== "removed").map(b => b.replaced_by_block_id ?? b.block_id);
+    if(live.some(id=>id.startsWith("FUP_"))) throw new Error("Historical plans containing Follow-up blocks are read-only.");
     // FOLLOWUP is the fixed system Follow-up step: it is never a plan block and never counts toward completion.
     const isFollowUpStep = data.blockId === "FOLLOWUP" && data.type === "followup_sent";
     if (!isFollowUpStep && !live.includes(data.blockId)) throw new Error("This block is not in that plan.");
@@ -354,8 +355,8 @@ export const answerFollowup = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
-    const { data: plan } = await s.db.from("plans").select("status, team_id").eq("plan_id", data.planId).single();
-    if (!plan || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
+    const { data: plan } = await s.db.from("plans").select("status, team_id,is_simulated").eq("plan_id", data.planId).single();
+    if (!plan || plan.is_simulated || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
     const { data: fu } = await s.db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
     if (!fu) throw new Error("The follow-up pulse is still open. It closes 7 days after the Follow-up date.");
     const { data: teamRow } = await s.db.from("teams").select("manager_id").eq("team_id", plan.team_id).single();
