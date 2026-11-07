@@ -57,6 +57,7 @@ const DEV_NAV = [
   { to: "/agents", label: "AI Agents Management", icon: Bot },
   { to: "/customize", label: "App Customization", icon: Palette },
   { to: "/preview", label: "User Preview", icon: Eye },
+  { to: "/org", label: "Organization", icon: Building2 },
 ] as const;
 const EMP_NAV = [
   { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },

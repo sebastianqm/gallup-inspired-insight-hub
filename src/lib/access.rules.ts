@@ -15,6 +15,7 @@ export const MODULES = [
   { id: "financial", label: "Financial impact", path: "/financial", devOnly: false },
   { id: "hrplans", label: "Team plans", path: "/hr-plans", devOnly: false },
   { id: "myplan", label: "My team plan", path: "/my-plan", devOnly: false },
+  { id: "org", label: "Organization", path: "/org", devOnly: false },
 ] as const;
 export const AGENTS = ["orchestrator", "data", "evidence", "coach"] as const;
 export type AgentId = typeof AGENTS[number];
@@ -32,6 +33,8 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
     // The block library is managed only by HR and developers; overrides cannot open it to managers.
     if (id === "library") return role === "hr" || role === "developer";
     if (id === "financial") return (role === "hr" || role === "developer") && (overrides[resource] ?? true);
+    // Organization chart: managers see the company and their own team's structure; developers see every team.
+    if (id === "org") return (role === "manager" || role === "developer") && (overrides[resource] ?? true);
     if (id === "hrplans") return (role === "hr" || role === "developer") && (overrides[resource] ?? true);
     if (role === "developer") return ["tests", "audit"].includes(id ?? "") ? overrides[resource] ?? true : false;
     if (role === "hr") return overrides[resource] ?? false;
@@ -43,7 +46,6 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
 export function moduleFromPath(path: string) {
   if (path.startsWith("/blocks/")) return "builder";
   if (path === "/network") return "journey";
-  if (path === "/org") return "home";
   return MODULES.find(m => m.path === path)?.id;
 }
 export function sumKnownCosts(rows: { cost: number | null; currency: string | null }[]) {

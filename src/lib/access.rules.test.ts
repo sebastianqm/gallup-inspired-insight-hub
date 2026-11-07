@@ -43,3 +43,12 @@ describe("Developer management rules", () => {
     expect(hasAccess("developer", "module:financial", { "module:library": false })).toBe(true);
   });
 });
+describe("Organization module", () => {
+  it("is open to managers and developers, not HR or employees", () => {
+    expect(hasAccess("manager", "module:org")).toBe(true);
+    expect(hasAccess("developer", "module:org")).toBe(true);
+    expect(hasAccess("hr", "module:org")).toBe(false);
+    expect(hasAccess("employee", "module:org")).toBe(false);
+    expect(moduleFromPath("/org")).toBe("org");
+  });
+});
