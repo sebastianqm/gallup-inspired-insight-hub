@@ -213,6 +213,16 @@ export function isEdge(edges: Edge[], a: string, b: string) {
   return edges.some((e) => e.from_block_id === a && e.to_block_id === b);
 }
 
+/** Trial connections a sequence relies on: steps reachable only through agent-suggested (non-catalog) links. */
+export function trialLinksIn(seq: string[], edges: Edge[]): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  for (let i = 1; i < seq.length; i++) {
+    const direct = edges.filter((e) => seq.slice(0, i).includes(e.from_block_id) && e.to_block_id === seq[i]);
+    if (direct.length && direct.every((e) => e.trial === true)) out.push({ from: direct[0]!.from_block_id, to: seq[i]! });
+  }
+  return out;
+}
+
 /** Active, eligible blocks that keep the sequence valid on the graph at this position. Position 0 must be a plan starter. */
 export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[], ctx?: TeamContext): Block[] {
   const earlier = seq.slice(0, position);
