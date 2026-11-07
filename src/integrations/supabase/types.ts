@@ -2670,6 +2670,22 @@ export type Database = {
         }
         Relationships: []
       }
+      block_connection_stats: {
+        Row: {
+          avg_change: number | null
+          both_completed: number | null
+          catalog_link: boolean | null
+          focus_item: string | null
+          from_block_id: string | null
+          improved: number | null
+          outcomes: number | null
+          simulated_plans: number | null
+          times_used: number | null
+          to_block_id: string | null
+          worse: number | null
+        }
+        Relationships: []
+      }
       block_learning_stats: {
         Row: {
           avg_change: number | null
@@ -2686,6 +2702,15 @@ export type Database = {
           times_in_plans: number | null
           times_recommended: number | null
           worse: number | null
+        }
+        Relationships: []
+      }
+      block_trial_links: {
+        Row: {
+          from_block_id: string | null
+          reason: string | null
+          suggested_at: string | null
+          to_block_id: string | null
         }
         Relationships: []
       }
@@ -2843,6 +2868,10 @@ export type Database = {
       }
       can_use_resource: { Args: { p_resource: string }; Returns: boolean }
       claim_block_learning: { Args: { p_plan?: string }; Returns: Json }
+      counts_as_followup: {
+        Args: { p_plan: string; p_window: number }
+        Returns: boolean
+      }
       financial_privilege_audit: { Args: never; Returns: Json }
       finish_block_learning: {
         Args: {
