@@ -30,6 +30,7 @@ const navHelp: Record<string, string> = {
   "/my-plan": "See your team's action plan and mark the activities you have done.",
   "/library": "Manage blocks, pending reviews, capacity and permanent change history.",
   "/financial": "Review estimated financial impact, team inputs, block costs and coefficient history.",
+  "/hr-plans": "Review team plans, connections, follow-up outcomes and escalations.",
   "/customize": "Edit app texts, colors and images; save drafts, preview, publish and restore versions.",
   "/preview": "See the app as a Manager, Employee or Admin using synthetic demo data. Read-only.",
   "/agents": "Manage versioned agent prompts, provider settings, your test history and portable packages.",
@@ -52,6 +53,7 @@ const DEV_NAV = [
   { to: "/network", label: "Block Network", icon: Share2 },
   { to: "/library", label: "Block library", icon: Boxes },
   { to: "/financial", label: "Financial impact", icon: DollarSign },
+  { to: "/hr-plans", label: "Team plans", icon: ClipboardCheck },
   { to: "/agents", label: "AI Agents Management", icon: Bot },
   { to: "/customize", label: "App Customization", icon: Palette },
   { to: "/preview", label: "User Preview", icon: Eye },
@@ -60,6 +62,7 @@ const EMP_NAV = [
   { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },
 ] as const;
 const HR_NAV = [
+  { to: "/hr-plans", label: "Team plans", icon: ClipboardCheck },
   { to: "/library", label: "Block library", icon: Boxes },
   { to: "/financial", label: "Financial impact", icon: DollarSign },
 ] as const;
