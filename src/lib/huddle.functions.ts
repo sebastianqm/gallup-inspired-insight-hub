@@ -366,6 +366,7 @@ export const getBlockEffects = createServerFn({ method: "POST" }).middleware([re
   if (error) throw new Error(error.message);
   const byId = new Map<string, { cycles: number; weighted: number }>();
   for (const r of data ?? []) {
+    if (!r.block_id) continue;
     const cur = byId.get(r.block_id) ?? { cycles: 0, weighted: 0 };
     const n = Number(r.outcomes ?? 0);
     cur.cycles += n;

@@ -402,7 +402,7 @@ export async function getManagerImpact(ctx: AuthContext) {
       db.from("blocks").select("block_id, name").in("block_id", [...new Set(pf.flatMap((p) => p.blocks.map((b) => b.blockId)))]),
     ]);
     const { planNumber } = await import("./utils");
-    plans = pf.map((p) => ({ ...p, number: planNumber(tp ?? [], p.planId), focus: tp?.find((x) => x.plan_id === p.planId)?.focus_item ?? null, blocks: p.blocks.map((b) => ({ ...b, name: (bk ?? []).find((x: any) => x.block_id === b.blockId)?.name ?? null })) })).sort((a, b) => a.number - b.number);
+    plans = pf.map((p) => ({ ...p, number: planNumber(tp ?? [], p.planId) ?? 0, focus: tp?.find((x) => x.plan_id === p.planId)?.focus_item ?? null, blocks: p.blocks.map((b) => ({ ...b, name: (bk ?? []).find((x: any) => x.block_id === b.blockId)?.name ?? null })) })).sort((a, b) => a.number - b.number);
   }
   return { impact: toManagerImpact((viewRow as any) ?? null, attribution), assumptions: asm.data as unknown as ManagerAssumptions, timeInvested, plans };
 }

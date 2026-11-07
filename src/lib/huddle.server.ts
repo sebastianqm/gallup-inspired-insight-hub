@@ -97,7 +97,7 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
     : await db.from("block_learning_stats").select("*").eq("focus_item", a.focusItem);
   const activeIds = new Set(cat.blocks.filter((b) => b.status === "active").map((b) => b.block_id));
   const histById = new Map(
-    (histRows ?? []).filter((h) => activeIds.has(h.block_id)).map((h) => [h.block_id, h as unknown as BlockHistoryStat]),
+    (histRows ?? []).filter((h) => h.block_id && activeIds.has(h.block_id)).map((h) => [h.block_id!, h as unknown as BlockHistoryStat]),
   );
   const scored = eligible.map((b) => {
     const h = histById.get(b.block_id);

@@ -123,7 +123,7 @@ type FollowUpPlan = {
   focus_item: string | null;
   follow_up_date: string | null;
   events: { event_type: string; event_code: string | null }[];
-  plan_followups: { did_what_we_said: string | null; made_difference: string | null; pulse_score: number | null; n_pulse: number | null; comparable: boolean }[];
+  plan_followups: { did_what_we_said: string | null; made_difference: string | null; pulse_score: number | null; n_pulse: number | null; comparable: boolean } | null;
 };
 
 /** Fixed Follow-up system step: pulse status, the two closing questions and the final answers. */
@@ -137,7 +137,7 @@ function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
   const [did, setDid] = useState<"yes" | "partly" | "no" | null>(null);
   const [diff, setDiff] = useState<"yes" | "unsure" | "no" | null>(null);
   const sent = p.events.some((e) => e.event_code === "FOLLOWUP" && e.event_type === "followup_sent");
-  const fu = p.plan_followups[0];
+  const fu = p.plan_followups;
   const today = new Date().toISOString().slice(0, 10);
   const open = p.follow_up_date ? isPulseOpen(p.follow_up_date, today) : false;
   const closes = p.follow_up_date ? pulseWindow(p.follow_up_date).closes : null;
