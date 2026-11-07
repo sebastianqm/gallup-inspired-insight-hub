@@ -136,6 +136,7 @@ export async function runFinancialImpact(
     .from("outcomes")
     .select("outcome_id", { count: "exact", head: true })
     .eq("comparable_flag", true)
+    .eq("is_simulated", false)
     .eq("window_days", 84)
     .gte("n_baseline", 5)
     .gte("n_followup", 5)
@@ -184,7 +185,7 @@ export async function runFinancialImpact(
   // Plans in the window with their live blocks
   const { data: planRows, error: pErr } = await db
     .from("plans")
-    .select("plan_id, status, created_at, focus_item")
+    .select("plan_id, status, created_at, focus_item, is_simulated")
     .eq("team_id", teamId)
     .in("status", ["accepted", "in_progress", "completed"]);
   if (pErr) throw new Error(`plans: ${pErr.message}`);

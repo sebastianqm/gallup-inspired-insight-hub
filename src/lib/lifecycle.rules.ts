@@ -37,6 +37,20 @@ export function followUpDate(
   return d.toISOString().slice(0, 10);
 }
 export const FOLLOW_UP_QUESTIONS = ["Did we do what we said?", "Did it make a difference?"] as const;
+export const PULSE_WINDOW_DAYS = 7;
+/** The team pulse opens on the Follow-up date and stays open for 7 days. */
+export function pulseWindow(followUp: string) {
+  const open = new Date(`${followUp}T00:00:00Z`);
+  const close = new Date(open);
+  close.setDate(close.getDate() + PULSE_WINDOW_DAYS);
+  return { opens: followUp, closes: close.toISOString().slice(0, 10) };
+}
+export function isPulseOpen(followUp: string, today: string) {
+  return today >= followUp && today <= pulseWindow(followUp).closes;
+}
+export function isPulseClosed(followUp: string, today: string) {
+  return today > pulseWindow(followUp).closes;
+}
 /** An accepted plan starts for the whole team after 24h, or earlier as soon as any team member views it. */
 export function shouldStartPlan(plan: { status: string; accepted_at: string | null }, now: Date, memberViewed: boolean) {
   if (plan.status !== "accepted") return false;

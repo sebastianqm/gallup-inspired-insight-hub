@@ -302,6 +302,7 @@ export interface WindowPlanRow {
   status: string;
   created_at: string;
   focus_item: string | null;
+  is_simulated?: boolean | null;
 }
 
 export interface WindowBlockRow {
@@ -329,6 +330,7 @@ export function plansInWindow(plans: WindowPlanRow[], blocks: WindowBlockRow[], 
   const out: AttributionPlan[] = [];
   for (const p of plans) {
     if (!(PLAN_WINDOW_STATUSES as readonly string[]).includes(p.status)) continue;
+    if (p.is_simulated) continue; // simulated history never counts toward financial impact
     const d = p.created_at.slice(0, 10);
     if (d < baseDate || d > followDate) continue;
     const live = (byPlan.get(p.plan_id) ?? [])
