@@ -226,7 +226,7 @@ export function runValidators(input: {
   res.push({ name: "access", pass: role === "Manager", detail: `role ${role}` });
   res.push({ name: "eligibility", pass: seq.every((s) => elig.has(s)) });
   res.push({ name: "graph", pass: seq.every((s, i) => i === 0 || reachable(edges, seq.slice(0, i), s)), detail: "every later step is reachable from an earlier one" });
-  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx, { sizeException: input.sizeException }).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
+  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx, { sizeException: input.sizeException ?? false }).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
   const cited = seq.flatMap((s) => blocks.find((b) => b.block_id === s)?.evidence_source_ids ?? []);
   res.push({ name: "evidence", pass: cited.every((c) => sourceIds.includes(c)), detail: cited.join(", ") || "no citations" });
   res.push({ name: "claim", pass: !CAUSAL.test(rationale), detail: "no causal wording" });
