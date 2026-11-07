@@ -1,6 +1,10 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ChevronRight, Circle, Clock, Eye, EyeOff, Search, Sparkles, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, CheckCircle2, ChevronRight, Circle, Clock, Eye, EyeOff, MessageCircle, Search, Send, Sparkles, Users } from "lucide-react";
+import { toast } from "sonner";
+import { getMemberThread, postManagerMessage, sendReminder } from "@/lib/followup-actions.functions";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { getTeamPlanProgress, type MemberRow } from "@/lib/team.functions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -46,7 +50,7 @@ function Ring({ value, size = 44, stroke = 5, children }: { value: number; size?
   );
 }
 
-export function TeamProgress({ planId }: { planId: string }) {
+export function TeamProgress({ planId, readOnly = false }: { planId: string; readOnly?: boolean }) {
   const { data, isLoading } = useQuery(teamProgressQ);
   const [filter, setFilter] = useState<Stage | "all">("all");
   const [term, setTerm] = useState("");
@@ -57,6 +61,11 @@ export function TeamProgress({ planId }: { planId: string }) {
     p?.rows.forEach(r => { c[stageOf(r)]++; });
     return c;
   }, [p]);
+  const remind = useMutation({
+    mutationFn: (ids: string[]) => sendReminder({ data: { planId, employeeIds: ids } }),
+    onSuccess: (r) => toast.success(`Reminder sent to ${r.sent} member${r.sent === 1 ? "" : "s"}.`),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not send the reminder."),
+  });
   if (isLoading) return <div className="mt-5 h-40 animate-pulse rounded-2xl bg-muted/60" />;
   if (!p) return null;
   const rows = p.rows
@@ -90,6 +99,9 @@ export function TeamProgress({ planId }: { planId: string }) {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <input value={term} onChange={e => setTerm(e.target.value)} placeholder="Find a team member" aria-label="Find a team member" className="h-9 rounded-full border bg-background pl-8 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
         </div>
+        {!readOnly && (() => { const pending = p.rows.filter(r => r.progress < 1).map(r => r.employeeId); return pending.length > 0 && (
+          <Button size="sm" variant="outline" className="ml-auto rounded-full" disabled={remind.isPending} onClick={() => remind.mutate(pending)} help="Sends a friendly reminder (bell notification + a note in their chat) to everyone who hasn't finished."><BellRing /> Remind {pending.length} pending</Button>
+        ); })()}
         {FILTERS.map(f => (
           <button key={f.id} onClick={() => setFilter(f.id)} className={cn("h-9 rounded-full px-3.5 text-xs font-semibold transition", filter === f.id ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70")}>{f.label}</button>
         ))}
@@ -119,14 +131,14 @@ export function TeamProgress({ planId }: { planId: string }) {
 
       <Sheet open={!!open} onOpenChange={o => !o && setOpenId(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-          {open && <MemberDetail r={open} total={p.total} />}
+          {open && <MemberDetail r={open} total={p.total} planId={planId} readOnly={readOnly} onRemind={() => remind.mutate([open.employeeId])} reminding={remind.isPending} />}
         </SheetContent>
       </Sheet>
     </div>
   );
 }
 
-function MemberDetail({ r, total }: { r: MemberRow; total: number }) {
+function MemberDetail({ r, total, planId, readOnly, onRemind, reminding }: { r: MemberRow; total: number; planId: string; readOnly: boolean; onRemind: () => void; reminding: boolean }) {
   const st = stageOf(r);
   const next = r.steps.find(s => !s.doneAt);
   const minutesLeft = r.steps.filter(s => !s.doneAt).reduce((a, s) => a + (s.minutes ?? 0), 0);
@@ -175,6 +187,10 @@ function MemberDetail({ r, total }: { r: MemberRow; total: number }) {
         </p>
       </div>
 
+      {!readOnly && st !== "done" && <Button className="mt-4 w-full" variant="outline" disabled={reminding} onClick={onRemind}><BellRing /> Send a reminder</Button>}
+
+      <Thread planId={planId} employeeId={r.employeeId} name={displayName(r)} readOnly={readOnly} />
+
       <div className="mt-6">
         <Label>About</Label>
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
@@ -184,6 +200,43 @@ function MemberDetail({ r, total }: { r: MemberRow; total: number }) {
         </dl>
       </div>
       <p className="mt-6 text-xs text-muted-foreground">Shows participation only. Individual survey answers are never shown.</p>
+    </div>
+  );
+}
+
+/** Permanent 1:1 conversation between the manager and one member, per plan. */
+function Thread({ planId, employeeId, name, readOnly }: { planId: string; employeeId: string; name: string; readOnly: boolean }) {
+  const qc = useQueryClient();
+  const key = ["member-thread", planId, employeeId];
+  const { data } = useQuery({ queryKey: key, queryFn: () => getMemberThread({ data: { planId, employeeId } }), refetchInterval: 10000 });
+  const [text, setText] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [data?.length]);
+  const post = useMutation({
+    mutationFn: () => postManagerMessage({ data: { planId, employeeId, body: text } }),
+    onSuccess: () => { setText(""); qc.invalidateQueries({ queryKey: key }); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not send the message."),
+  });
+  return (
+    <div className="mt-6">
+      <Label><MessageCircle className="mr-1 inline size-3.5" />Conversation with {name}</Label>
+      <div className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-2xl border bg-muted/30 p-3">
+        {!data?.length && <p className="py-4 text-center text-xs text-muted-foreground">No messages yet. Messages are saved permanently for this plan.</p>}
+        {data?.map(m => (
+          <div key={m.id} className={cn("max-w-[85%] rounded-2xl px-3 py-2 text-sm", m.sender_role === "manager" ? "ml-auto bg-primary text-primary-foreground" : "bg-card border")}>
+            {m.kind === "reminder" && <div className="mb-0.5 text-[10px] font-bold uppercase opacity-80">Reminder</div>}
+            <p className="whitespace-pre-wrap">{m.body}</p>
+            <div className="mt-1 text-[10px] opacity-70">{new Date(m.created_at).toLocaleString()}</div>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      {readOnly ? <p className="mt-2 text-xs text-muted-foreground">This plan is closed — the conversation is kept read-only.</p> : (
+        <form className="mt-2 flex gap-2" onSubmit={e => { e.preventDefault(); if (text.trim()) post.mutate(); }}>
+          <Textarea value={text} onChange={e => setText(e.target.value)} placeholder={`Write to ${name}…`} aria-label={`Message to ${name}`} rows={2} className="min-h-0 flex-1 resize-none" />
+          <Button type="submit" size="icon" disabled={!text.trim() || post.isPending} aria-label="Send message"><Send /></Button>
+        </form>
+      )}
     </div>
   );
 }
