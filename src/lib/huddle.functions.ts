@@ -27,8 +27,8 @@ async function assertPlanOwner(ctx: AuthCtx, planId: string) {
 
 async function assertEditable(planId: string) {
   const s = await srv();
-  const { data: p } = await s.db.from("plans").select("status").eq("plan_id", planId).single();
-  if (!p || !canEditPlan(p)) throw new Error("Only drafts and new plans can be edited.");
+  const { data: p } = await s.db.from("plans").select("status,is_simulated,plan_blocks(block_id)").eq("plan_id", planId).single();
+  if (!p || p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_")) || !canEditPlan(p)) throw new Error("Only drafts and new plans can be edited.");
 }
 export const deletePlan = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string() }))
@@ -37,7 +37,7 @@ export const deletePlan = createServerFn({ method: "POST" }).middleware([require
     const team = await assertPlanOwner(context, data.planId);
     const s = await srv();
     const { data: p } = await s.db.from("plans").select("*").eq("plan_id", data.planId).single();
-    if (!p || !canDeletePlan(p)) throw new Error("Only drafts, accepted and in-progress plans can be deleted.");
+    if (!p || p.is_simulated || !canDeletePlan(p)) throw new Error("Only drafts, accepted and in-progress plans can be deleted.");
     const { error } = await s.db.from("plans").update({ status: "removed" }).eq("plan_id", data.planId).eq("status", p.status);
     if (error) throw new Error(error.message);
     await s.db.from("events").insert({ plan_id: data.planId, event_type: "removed", actor_role: "Manager" });
@@ -231,7 +231,8 @@ export const recommendPlan = createServerFn({ method: "POST" })
       if (r.seq.length) {
         const { error: recError } = await s.db.from("plan_recommendations").insert(
           r.seq.map((id, i) => {
-            const sc = r.scored.find((x) => x.block_id === id)!;
+            const sc = r.scored.find((x) => x.block_id === id);
+            if (!sc) throw new Error("Block score not found.");
             return {
               plan_id: plan.plan_id,
               rank: i + 1,
@@ -311,10 +312,11 @@ export const logEvent = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
-    const { data: plan } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
-    if (!plan || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
+    const { data: plan } = await s.db.from("plans").select("status,is_simulated").eq("plan_id", data.planId).single();
+    if (!plan || plan.is_simulated || !["accepted", "in_progress"].includes(plan.status)) throw new Error("Only accepted and in-progress plans can record activity.");
     const { data: blocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", data.planId);
     const live = (blocks ?? []).filter(b => b.decision !== "removed").map(b => b.replaced_by_block_id ?? b.block_id);
+    if(live.some(id=>id.startsWith("FUP_"))) throw new Error("Historical plans containing Follow-up blocks are read-only.");
     // FOLLOWUP is the fixed system Follow-up step: it is never a plan block and never counts toward completion.
     const isFollowUpStep = data.blockId === "FOLLOWUP" && data.type === "followup_sent";
     if (!isFollowUpStep && !live.includes(data.blockId)) throw new Error("This block is not in that plan.");
@@ -353,8 +355,8 @@ export const answerFollowup = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
     const s = await srv();
-    const { data: plan } = await s.db.from("plans").select("status, team_id").eq("plan_id", data.planId).single();
-    if (!plan || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
+    const { data: plan } = await s.db.from("plans").select("status, team_id,is_simulated").eq("plan_id", data.planId).single();
+    if (!plan || plan.is_simulated || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
     const { data: fu } = await s.db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
     if (!fu) throw new Error("The follow-up pulse is still open. It closes 7 days after the Follow-up date.");
     const { data: teamRow } = await s.db.from("teams").select("manager_id").eq("team_id", plan.team_id).single();
@@ -518,6 +520,36 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     if(checked.error) throw new Error(checked.error.message);
     const results = checked.data as Record<string,boolean>;
     add('Block learning: completion, history and privacy',Object.values(results).every(Boolean),JSON.stringify(results));
+  });
+  await safe("Simulated history follows library rules", async () => {
+    const cat=await s.loadCatalog();
+    const {data:plans,error}=await s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true);
+    if(error) throw new Error(error.message);
+    const {simulatedSequenceValid}=await import("./plan-screens.rules");
+    const invalid=(plans??[]).filter(p=>!simulatedSequenceValid(p,cat.blocks,cat.edges));
+    add("Simulated history follows library rules",invalid.length===0,`${plans?.length??0} simulated plans checked; ${invalid.length} invalid. ${invalid.map(p=>p.plan_id).join(", ")}${!plans?.length ? " No simulated plans installed — structural data acceptance unverified." : ""}`);
+  });
+  await safe("Simulated history has no side effects and counts in learning", async () => {
+    const {data:plans}=await s.db.from("plans").select("plan_id").eq("is_simulated",true);
+    const ids=(plans??[]).map(p=>p.plan_id);
+    const [jobs,notifications,stats,portfolio]=await Promise.all([
+      s.db.from("block_learning_jobs").select("id").in("plan_id",ids.length?ids:[""]),
+      s.db.from("notifications").select("id").in("entity_id",ids.length?ids:[""]),
+      s.db.from("block_learning_stats").select("simulated_plans"),
+      s.db.rpc("block_portfolio_metrics"),
+    ]);
+    for(const r of [jobs,notifications,stats,portfolio]) if(r.error) throw new Error(r.error.message);
+    const metricAudit=await s.db.rpc("history_metrics_audit");
+    if(metricAudit.error) throw new Error(metricAudit.error.message);
+    const audit=metricAudit.data as {portfolio_counts_history:boolean;learning_counts_history:boolean};
+    const pass=!jobs.data?.length&&!notifications.data?.length&&audit.portfolio_counts_history&&audit.learning_counts_history;
+    add("Simulated history has no side effects and counts in learning",pass,`${ids.length} simulated plans; jobs ${jobs.data?.length??0}; notifications ${notifications.data?.length??0}; ${JSON.stringify(audit)}${!ids.length?"; no simulated rows to validate actual historical inclusion":""}`);
+  });
+  await safe("Every closed plan has one Follow-up and one outcome", async () => {
+    const r=await s.db.from("plans").select("plan_id,plan_followups(plan_id),outcomes(outcome_id)").eq("status","completed");
+    if(r.error) throw new Error(r.error.message);
+    const invalid=r.data.filter(p=>!p.plan_followups || p.outcomes.length!==1);
+    add("Every closed plan has one Follow-up and one outcome",invalid.length===0,`${r.data.length} closed plans; ${invalid.length} violations: ${invalid.map(p=>p.plan_id).join(", ")}. Existing history was not changed.`);
   });
   await safe("Signal computed", async () => {
     const a = await s.analyze("T01");

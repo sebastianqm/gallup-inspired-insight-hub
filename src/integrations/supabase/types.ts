@@ -2891,6 +2891,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      history_metrics_audit: { Args: never; Returns: Json }
       is_sim_row: { Args: { r: Json }; Returns: boolean }
       manage_block_maturity: {
         Args: {

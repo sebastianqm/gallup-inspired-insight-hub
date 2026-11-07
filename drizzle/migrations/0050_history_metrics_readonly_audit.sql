@@ -1,0 +1,3 @@
+CREATE OR REPLACE FUNCTION public.history_metrics_audit() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT jsonb_build_object('portfolio_counts_history', position('NOT p.is_simulated' in pg_get_functiondef('public.block_portfolio_metrics()'::regprocedure))=0, 'learning_counts_history', position('NOT p.is_simulated' in pg_get_viewdef('public.block_learning_stats'::regclass,true))=0); $$;
+REVOKE ALL ON FUNCTION public.history_metrics_audit() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.history_metrics_audit() TO service_role;

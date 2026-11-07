@@ -351,6 +351,13 @@
       "when": 1794080233347,
       "tag": "0049_history_counts_trial_links",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794082232004,
+      "tag": "0050_history_metrics_readonly_audit",
+      "breakpoints": true
     }
   ]
 }

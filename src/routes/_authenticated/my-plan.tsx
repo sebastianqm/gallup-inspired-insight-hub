@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { answerPulse, getMyTeamPlan, markMyActivity } from "@/lib/team.functions";
 import { Empty, Meter, PageTitle, Panel, Pill } from "@/components/hu/kit";
@@ -23,6 +25,7 @@ export const Route = createFileRoute("/_authenticated/my-plan")({
 
 function MyPlan() {
   const copy = useCopy();
+  const [past,setPast] = useState(false);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["my-plan"], queryFn: () => getMyTeamPlan() });
   const mark = useMutation({
@@ -41,11 +44,14 @@ function MyPlan() {
       {q.isLoading && <p className="text-sm text-muted-foreground">Loading your plan…</p>}
       {q.error && <Empty>{q.error.message}</Empty>}
       {q.data?.length === 0 && <Empty>Your manager hasn't shared a plan yet.</Empty>}
+      <div className="mb-4 flex gap-2"><Button variant={!past ? "default" : "outline"} onClick={()=>setPast(false)}>Current plans</Button><Button variant={past ? "default" : "outline"} onClick={()=>setPast(true)}>Past plans</Button></div>
       <div className="space-y-5">
-        {q.data?.map(p => (
+        {q.data?.filter(p=>past ? ["completed","removed"].includes(p.status) : !["completed","removed"].includes(p.status)).map(p => (
           <Panel key={p.planId} tint>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-semibold text-primary">Plan #{p.number}{p.focus ? ` · ${p.focus}` : ""}</span>
+              {p.isSimulated && <Pill>Simulated history</Pill>}
+              <span className="text-xs text-muted-foreground">{new Date(p.createdAt).toLocaleDateString()}</span>
               <Pill tone={p.status === "completed" ? "ok" : "navy"}>{p.status.replace("_", " ")}</Pill>
             </div>
             <div className="mt-3 flex items-center gap-3"><div className="flex-1"><Meter value={Math.round(p.progress * 100)} /></div><span className="text-sm font-bold tabular-nums">{Math.round(p.progress * 100)}%</span></div>
@@ -62,30 +68,30 @@ function MyPlan() {
                         {s.due && <span>Due {s.due}</span>}
                       </div>
                     </div>
-                    {p.status !== "completed" && (
-                      <button
+                    {!p.readOnly && ["accepted","in_progress"].includes(p.status) && (
+                      <Button variant="outline" size="sm"
                         aria-label={s.done ? `Reopen ${s.name}` : `Mark ${s.name} done`}
                         disabled={mark.isPending}
                         onClick={() => mark.mutate({ planId: p.planId, blockId: s.blockId, done: !s.done })}
                         className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted"
                       >
                         {s.done ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4" />}{s.done ? "Done" : "Mark done"}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </li>
               ))}
             </ol>
-            {p.pulse?.open && (
+            {!p.isSimulated && p.pulse?.open && (
               <div className="mt-4 rounded-2xl border border-primary/30 bg-mint/30 p-4">
-                <div className="text-sm font-bold">Quick pulse{p.focus ? ` · ${p.focus}` : ""}</div>
+                <div className="text-sm font-bold">{p.pulseQuestion}</div>
                 <p className="mt-1 text-xs text-muted-foreground">One question, 1 (not at all) to 5 (completely). Your answer is anonymous — your manager only sees the team average. Open until {p.pulse.closes}.</p>
                 {p.pulse.answered ? (
                   <Pill tone="ok" className="mt-2">Answered — thank you</Pill>
                 ) : (
                   <div className="mt-2 flex gap-1.5">
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} aria-label={`Pulse score ${n}`} disabled={pulse.isPending} onClick={() => pulse.mutate({ planId: p.planId, score: n })} className="grid size-10 place-items-center rounded-full border bg-background text-sm font-bold transition hover:bg-primary hover:text-primary-foreground">{n}</button>
+                      <Button variant="outline" size="icon" key={n} aria-label={`Pulse score ${n}`} disabled={pulse.isPending} onClick={() => pulse.mutate({ planId: p.planId, score: n })} className="grid size-10 place-items-center rounded-full border bg-background text-sm font-bold transition hover:bg-primary hover:text-primary-foreground">{n}</Button>
                     ))}
                   </div>
                 )}

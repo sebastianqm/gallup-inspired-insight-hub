@@ -21,6 +21,7 @@ import { Route as AuthenticatedCoachRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedCustomizeRouteImport } from './routes/_authenticated/customize'
 import { Route as AuthenticatedFinancialRouteImport } from './routes/_authenticated/financial'
 import { Route as AuthenticatedFollowupRouteImport } from './routes/_authenticated/followup'
+import { Route as AuthenticatedHrPlansRouteImport } from './routes/_authenticated/hr-plans'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
 import { Route as AuthenticatedJourneyRouteImport } from './routes/_authenticated/journey'
 import { Route as AuthenticatedLibraryRouteImport } from './routes/_authenticated/library'
@@ -91,6 +92,11 @@ const AuthenticatedFinancialRoute = AuthenticatedFinancialRouteImport.update({
 const AuthenticatedFollowupRoute = AuthenticatedFollowupRouteImport.update({
   id: '/followup',
   path: '/followup',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedHrPlansRoute = AuthenticatedHrPlansRouteImport.update({
+  id: '/hr-plans',
+  path: '/hr-plans',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/customize': typeof AuthenticatedCustomizeRoute
   '/financial': typeof AuthenticatedFinancialRoute
   '/followup': typeof AuthenticatedFollowupRoute
+  '/hr-plans': typeof AuthenticatedHrPlansRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/journey': typeof AuthenticatedJourneyRoute
   '/library': typeof AuthenticatedLibraryRoute
@@ -192,6 +199,7 @@ export interface FileRoutesByTo {
   '/customize': typeof AuthenticatedCustomizeRoute
   '/financial': typeof AuthenticatedFinancialRoute
   '/followup': typeof AuthenticatedFollowupRoute
+  '/hr-plans': typeof AuthenticatedHrPlansRoute
   '/insights': typeof AuthenticatedInsightsRoute
   '/journey': typeof AuthenticatedJourneyRoute
   '/library': typeof AuthenticatedLibraryRoute
@@ -219,6 +227,7 @@ export interface FileRoutesById {
   '/_authenticated/customize': typeof AuthenticatedCustomizeRoute
   '/_authenticated/financial': typeof AuthenticatedFinancialRoute
   '/_authenticated/followup': typeof AuthenticatedFollowupRoute
+  '/_authenticated/hr-plans': typeof AuthenticatedHrPlansRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
   '/_authenticated/journey': typeof AuthenticatedJourneyRoute
   '/_authenticated/library': typeof AuthenticatedLibraryRoute
@@ -247,6 +256,7 @@ export interface FileRouteTypes {
     | '/customize'
     | '/financial'
     | '/followup'
+    | '/hr-plans'
     | '/insights'
     | '/journey'
     | '/library'
@@ -271,6 +281,7 @@ export interface FileRouteTypes {
     | '/customize'
     | '/financial'
     | '/followup'
+    | '/hr-plans'
     | '/insights'
     | '/journey'
     | '/library'
@@ -297,6 +308,7 @@ export interface FileRouteTypes {
     | '/_authenticated/customize'
     | '/_authenticated/financial'
     | '/_authenticated/followup'
+    | '/_authenticated/hr-plans'
     | '/_authenticated/insights'
     | '/_authenticated/journey'
     | '/_authenticated/library'
@@ -407,6 +419,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFollowupRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/hr-plans': {
+      id: '/_authenticated/hr-plans'
+      path: '/hr-plans'
+      fullPath: '/hr-plans'
+      preLoaderRoute: typeof AuthenticatedHrPlansRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/insights': {
       id: '/_authenticated/insights'
       path: '/insights'
@@ -503,6 +522,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCustomizeRoute: typeof AuthenticatedCustomizeRoute
   AuthenticatedFinancialRoute: typeof AuthenticatedFinancialRoute
   AuthenticatedFollowupRoute: typeof AuthenticatedFollowupRoute
+  AuthenticatedHrPlansRoute: typeof AuthenticatedHrPlansRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
   AuthenticatedJourneyRoute: typeof AuthenticatedJourneyRoute
   AuthenticatedLibraryRoute: typeof AuthenticatedLibraryRoute
@@ -524,6 +544,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCustomizeRoute: AuthenticatedCustomizeRoute,
   AuthenticatedFinancialRoute: AuthenticatedFinancialRoute,
   AuthenticatedFollowupRoute: AuthenticatedFollowupRoute,
+  AuthenticatedHrPlansRoute: AuthenticatedHrPlansRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
   AuthenticatedJourneyRoute: AuthenticatedJourneyRoute,
   AuthenticatedLibraryRoute: AuthenticatedLibraryRoute,

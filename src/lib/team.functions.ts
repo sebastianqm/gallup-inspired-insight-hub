@@ -5,7 +5,7 @@ import { memberProgress, shouldStartPlan } from "./lifecycle.rules";
 
 export type MemberRow = { employeeId: string; name: string | null; role: string; viewedAt: string | null; completed: number; progress: number; tenure: string; workMode: string | null; employment: string | null; steps: { blockId: string; name: string; minutes: number | null; doneAt: string | null }[] };
 type Ctx = { supabase: import("@supabase/supabase-js").SupabaseClient<import("@/integrations/supabase/types").Database>; userId: string };
-const OPEN = ["accepted", "in_progress", "completed"];
+const OPEN = ["accepted", "in_progress", "completed", "removed"];
 const live = (p: { plan_blocks: { block_id: string; replaced_by_block_id: string | null; decision: string; position: number }[] }) =>
   [...p.plan_blocks].filter(b => b.decision !== "removed").sort((a, b) => a.position - b.position).map(b => b.replaced_by_block_id ?? b.block_id);
 
@@ -30,7 +30,7 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
   for (const p of plans ?? []) {
-    if (p.status === "completed") continue;
+    if (p.status === "completed" || p.status === "removed" || p.is_simulated || live(p).some(id=>id.startsWith("FUP_"))) continue;
     await db.from("plan_member_activity").upsert({ plan_id: p.plan_id, employee_id: me.employeeId, user_id: context.userId, kind: "viewed", block_id: "" }, { onConflict: "plan_id,employee_id,kind,block_id", ignoreDuplicates: true });
     if (shouldStartPlan(p, now, true)) {
       await db.from("plans").update({ status: "in_progress" }).eq("plan_id", p.plan_id).eq("status", "accepted");
@@ -45,6 +45,7 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
     // Only whether THIS member answered — individual scores never leave the server.
     db.from("plan_pulse_answers").select("plan_id").eq("employee_id", me.employeeId).in("plan_id", ids.length ? ids : [""]),
   ]);
+  const {data:items} = await db.from("q12_items").select("item_id,short_label");
   const answeredPulse = new Set((myPulses ?? []).map(x => x.plan_id));
   return (plans ?? []).map((p) => {
     const seq = live(p);
@@ -53,7 +54,7 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
       ? { opens: p.follow_up_date, closes: pulseWindow(p.follow_up_date).closes, open: isPulseOpen(p.follow_up_date, today), answered: answeredPulse.has(p.plan_id) }
       : null;
     return {
-      planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id) ?? 0, status: p.status, focus: p.focus_item,
+      pulseQuestion: items?.find(i=>i.item_id===p.focus_item)?.short_label ?? p.focus_item, readOnly: p.is_simulated || ["completed","removed"].includes(p.status) || live(p).some(id=>id.startsWith("FUP_")), isSimulated: p.is_simulated, createdAt: p.created_at, planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id) ?? 0, status: p.status, focus: p.focus_item,
       progress: memberProgress(done, seq),
       pulse,
       steps: seq.map(id => { const b = blocks?.find(x => x.block_id === id); const pb = p.plan_blocks.find(x => (x.replaced_by_block_id ?? x.block_id) === id); return { blockId: id, name: b?.name ?? id, objective: b?.objective ?? null, instructions: b?.instructions ?? null, minutes: b?.duration_minutes ?? null, due: pb?.due_date ?? null, done: done.includes(id) }; }),
@@ -71,8 +72,8 @@ export const answerPulse = createServerFn({ method: "POST" }).middleware([requir
     const { data: p } = await db.from("plans").select("team_id,status,follow_up_date,is_simulated").eq("plan_id", data.planId).single();
     if (!p || p.team_id !== me.team) throw new Error("That plan is not for your team.");
     const today = new Date().toISOString().slice(0, 10);
-    if (p.status !== "in_progress" || !p.follow_up_date || !isPulseOpen(p.follow_up_date, today)) throw new Error("This pulse is not open.");
-    const r = await db.from("plan_pulse_answers").upsert({ plan_id: data.planId, employee_id: me.employeeId, score: data.score }, { onConflict: "plan_id,employee_id" });
+    if (p.is_simulated || p.status !== "in_progress" || !p.follow_up_date || !isPulseOpen(p.follow_up_date, today)) throw new Error("This pulse is not open.");
+    const r = await db.from("plan_pulse_answers").insert({ plan_id: data.planId, employee_id: me.employeeId, score: data.score });
     if (r.error) throw new Error(r.error.message);
     return { ok: true };
   });
@@ -82,9 +83,10 @@ export const markMyActivity = createServerFn({ method: "POST" }).middleware([req
   .handler(async ({ context, data }) => {
     const me = await employeeSelf(context);
     const { db } = await import("./huddle.server");
-    const { data: p } = await db.from("plans").select("team_id,status,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("plan_id", data.planId).single();
+    const { data: p } = await db.from("plans").select("team_id,status,is_simulated,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("plan_id", data.planId).single();
     if (!p || p.team_id !== me.team) throw new Error("That plan is not for your team.");
-    if (p.status !== "in_progress" && p.status !== "accepted") throw new Error("Only active plans can record activity.");
+    if (p.is_simulated || (p.status !== "in_progress" && p.status !== "accepted")) throw new Error("Only active plans can record activity.");
+    if (live(p).some(id=>id.startsWith("FUP_"))) throw new Error("Historical plans are read-only.");
     if (!live(p).includes(data.blockId)) throw new Error("This activity is not in that plan.");
     if (p.status === "accepted") await db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId).eq("status", "accepted");
     const key = { plan_id: data.planId, employee_id: me.employeeId, kind: "completed", block_id: data.blockId };

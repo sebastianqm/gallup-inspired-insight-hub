@@ -3,7 +3,8 @@
 ## Action plan history (prompts 1-3)
 - [x] Prompt 1: migration 0048_action_plan_history.sql applied verbatim (simulation markers, 5 history tables, block_learning_stats view, guarded functions)
 - [x] Prompt 2: engine v1.0 rules (starter vs continuation eligibility, 1-3/5-exception size, evidence tie-break, learned score from block_learning_stats, history sentence), plan_recommendations writes, followup_sent event_code fix, plan closes only on Follow-up answers, team pulse (plan_pulse_answers, 7-day window, outcomes row), is_simulated stability filters (planNumber, signalQ, financial). Verified: 231 tests, typecheck/build OK, engine suite 18/18 in System Checks
-- [ ] Prompt 3: not yet received
+- [x] Prompt 3 screens/actions: manager decisions, 5-block exception, trial links, history/outcomes, units, RES_03 escalation, employee read-only history/pulse, HR/Dev Team plans with actions/connections/inbox, three named System Checks; no historical rows changed. 247 tests passed, build OK; Manager history desktop/mobile verified, HR access denied for Manager.
+- [ ] Prompt 3 data acceptance: 10 existing completed plans have no plan_followups and 0 or 2 outcomes (must not change data); no simulated plans installed so actual simulation acceptance unverified. HR/Dev and employee live action acceptance requires an authorized role session; no writes performed against plans for verification.
 
 ## Block connection learning
 - [x] Queue every plan completion and reportable historical outcome update durably without duplicate completion calls; both app completion actions invoke the processor.
@@ -118,4 +119,4 @@
 - [x] Part C: blocks mix like nodes (reachable chain, trial links in loadCatalog, max 1 trial per plan, agent context)
 - [x] Part D: starter rule fix, plan_recommendations only recommended blocks, closeDuePulses fixes, units_planned map, historySentence fix
 - [x] New engine tests; 240 tests pass, typecheck+build OK, System Checks engine suite 20/20
-- [ ] Prompt 3 pending (not yet received)
+- [x] Prompt 3 screens/actions implemented; acceptance limitations recorded above
