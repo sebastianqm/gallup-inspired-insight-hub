@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useBlocker } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -17,10 +17,10 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, ArrowDown, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, GripVertical, Plus, RotateCcw, Save, Sparkles, Trash2, User } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, GripVertical, Home, MessageCircleHeart, Plus, RotateCcw, Save, Sparkles, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
-import { deletePlan, getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
+import { analyzeTeam, deletePlan, getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
 import { getPlanLinks, rejectRecommendation, recordNoPlan } from "@/lib/plan-screens.functions";
 import { proposeBlock } from "@/lib/blocks.functions";
 import { blocksQ, itemsQ, plansQ } from "@/lib/queries";
@@ -32,16 +32,21 @@ import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
 import { ProposalReviewDialog } from "@/components/hu/ProposalReviewDialog";
 import { canEditPlan, canDeletePlan, canRejectRecommendation, planStage, followUpDate, FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
+import { WIZARD_STEPS, entryStep, adjustBlocker, scheduleBlocker, canJumpTo } from "@/lib/plan-wizard.rules";
 import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
-  validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { plan?: string; step?: number; area?: string } => ({
+    ...(typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
+    ...(typeof s["step"] === "number" ? { step: s["step"] } : {}),
+    ...(typeof s["area"] === "string" ? { area: s["area"] } : {}),
+  }),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { title: "Action Plan Builder — HuddleUp" },
-      { name: "description", content: "Drag approved action blocks into a plan, reorder them, and schedule each step." },
+      { name: "description", content: "A guided five-step flow: focus area, recommendation, adjust, schedule, review and accept." },
       { property: "og:title", content: "Action Plan Builder — HuddleUp" },
       { property: "og:description", content: "Build and adjust your team's action plan from approved blocks." },
     ],
@@ -67,23 +72,36 @@ function Builder() {
   const plans = useQuery(plansQ(teamId));
   const { data: blocks } = useQuery(blocksQ);
   const { data: edges = [] } = useQuery({ queryKey: ["plan-links"], queryFn: () => getPlanLinks() });
-  const { plan: planParam } = Route.useSearch();
+  const { plan: planParam, step: stepParam, area: areaParam } = Route.useSearch();
   const navTo = useNavigate();
   const [planTab, setPlanTab] = useState("unfinished");
   const [periodNote, setPeriodNote] = useState<string | null>(null);
   const [exception, setException] = useState(false);
   const [exceptionReason, setExceptionReason] = useState("");
+  const [acceptedPlanId, setAcceptedPlanId] = useState<string | null>(null);
   const reject = useMutation({mutationFn: (planId: string) => rejectRecommendation({data:{planId}}), onSuccess: () => { void qc.invalidateQueries({queryKey:["plans",teamId]}); setPlanTab("removed"); void navTo({to:"/builder",search:{}}); toast.success("Recommendation rejected — history retained"); }, onError: e => toast.error(e.message)});
   const noPlan = useMutation({mutationFn: () => recordNoPlan({data:{note:periodNote ?? ""}}), onSuccess: () => {setPeriodNote(null); toast.success("Period review saved: no plan");}, onError:e=>toast.error(e.message)});
   const { data: items = [] } = useQuery(itemsQ);
   const allPlans = plans.data ?? [];
   const openPlans = allPlans.filter(p => planTab === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === planTab);
-  const plan = allPlans.find(p => p.plan_id === planParam) ?? openPlans[0];
+  // Step 1 (focus area) opens without a selected plan, even when other plans exist.
+  const plan = allPlans.find(p => p.plan_id === planParam) ?? (stepParam === 1 ? undefined : openPlans[0]);
   const historical = !!plan && (plan.is_simulated || plan.plan_blocks.some(b=>b.block_id.startsWith("FUP_")));
   const editable = !!plan && !historical && canEditPlan(plan);
+  const wizard = editable || (!plan && (planTab === "unfinished" || planTab === "new"));
+  const entry = entryStep(plan ?? null) ?? 1;
+  const step = !wizard ? 0 : !plan ? 1 : Math.min(5, Math.max(1, stepParam ?? entry));
+  const [maxReached, setMaxReached] = useState(step);
+  useEffect(() => { setMaxReached((m) => Math.max(m, step)); }, [step]);
+  useEffect(() => { setMaxReached(entryStep(plan ?? null) ?? 1); setAcceptedPlanId(null); }, [plan?.plan_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const removePlan = useMutation({ mutationFn: () => { if (!plan) throw new Error("Select a plan"); return deletePlan({ data: { planId: plan.plan_id } }); }, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["plans", teamId] }); setPlanTab("removed"); void navTo({ to: "/builder", search: {} }); toast.success("Plan deleted · history retained"); }, onError: e => toast.error(e.message) });
   const focus = plan?.focus_item ?? undefined;
   const eligible = useQuery({ queryKey: ["eligible", teamId, focus ?? ""], queryFn: () => getEligible({ data: { teamId, ...(focus ? { focusItem: focus } : {}) } }) });
+
+  // Step 1: focus area analysis (team score, company score, gap, suggested area).
+  const [area, setArea] = useState<string | null>(areaParam ?? null);
+  const analysis = useQuery({ queryKey: ["analyze", teamId, area ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(area ? { focusItem: area } : {}) } }), placeholderData: (p) => p, enabled: wizard });
+  const sig = analysis.data && !analysis.data.refused ? analysis.data : null;
 
   const saved: Step[] = useMemo(
     () =>
@@ -142,6 +160,7 @@ function Builder() {
   const followUpPreview = steps.length ? ((plan as { follow_up_date?: string | null } | undefined)?.follow_up_date ?? followUpDate(steps, (blocks ?? []).filter((b) => seq.includes(b.block_id)) as never)) : null;
   const library = (blocks ?? []).filter((b) => eligIds.includes(b.block_id)) as BlockRow[];
   const totalMin = steps.reduce((a, s) => a + (byId(s.block_id)?.duration_minutes ?? 0), 0);
+  const itemLabel = (id?: string | null) => items.find((i) => i.item_id === id)?.short_label ?? id ?? "";
 
   function addBlock(id: string, at = steps.length) {
     if (!editable) return;
@@ -177,36 +196,166 @@ function Builder() {
       { if (!plan || !editable) throw new Error("Only drafts and new plans can be edited."); return savePlan({ data: { planId: plan.plan_id, accept, sizeException: exception, sizeExceptionReason: exceptionReason, steps: steps.map((s) => ({ block_id: s.block_id, due_date: s.due_date || null, owner: s.owner || null, note: s.note || null })) } }); },
     onSuccess: (_r, accept) => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
+      setDirty(false);
+      if (accept && plan) setAcceptedPlanId(plan.plan_id);
       toast.success(accept ? "Action plan accepted. Your team can start." : "Draft saved.");
     },
     onError: (e) => toast.error(e.message),
   });
   const recommend = useMutation({
-    mutationFn: () => recommendPlan({ data: { teamId } }),
+    mutationFn: () => recommendPlan({ data: { teamId, ...(area ? { focusItem: area } : {}) } }),
     onSuccess: (r) => {
       if (!r.ok) { toast.error(r.refused ? "Not enough responses to recommend a plan." : "The recommendation did not pass its checks."); return; }
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
       toast.success("Recommended plan ready. Adjust it as you like.");
+      if (r.planId) void navTo({ to: "/builder", search: { plan: r.planId, step: 2 } });
     },
     onError: (e) => toast.error(e.message),
   });
 
+  // Step navigation keeps the place in the URL so refresh and the browser back button work.
+  const goStep = (n: number) => navTo({ to: "/builder", search: { ...(plan ? { plan: plan.plan_id } : {}), ...(area ? { area } : {}), step: n } });
+
+  // Leaving the flow with unsaved changes asks to save or discard; moving between steps never loses edits.
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => {
+      const p = (l: unknown) => (l as { location?: { pathname?: string } }).location?.pathname;
+      return dirty && editable && p(current) !== p(next);
+    },
+    withResolver: true,
+  });
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => { if (dirty && editable) e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty, editable]);
+
+  const continueFocus = () => {
+    const focusItem = area ?? sig?.focusItem;
+    const existing = allPlans.find((p) => p.focus_item === focusItem && p.status === "proposed");
+    if (existing) { void navTo({ to: "/builder", search: { plan: existing.plan_id, step: entryStep(existing) ?? 2 } }); return; }
+    recommend.mutate();
+  };
+
+  const step3Blocker = adjustBlocker(checks, exception && steps.length === 5, exceptionReason);
+  const step4Blocker = scheduleBlocker(steps);
   const draggingBlock = dragging ? byId(dragging.startsWith("lib:") ? dragging.slice(4) : steps.find((s) => s.uid === dragging)?.block_id ?? "") : undefined;
+
+  // Built lazily: it dereferences the selected plan, which does not exist on step 1.
+  const renderEditorCanvas = () => (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+      <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
+        {/* Library */}
+        <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved blocks for your team</div>
+          {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
+          {library.map((b) => (
+            <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={seq.some(id => isEdge(edges, id, b.block_id)) && !seq.includes(b.block_id)} trial={seq.some(id => edges.some(e=>e.from_block_id===id && e.to_block_id===b.block_id && e.trial))} onAdd={() => addBlock(b.block_id)} />
+          ))}
+          {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
+          <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
+          {propose ? (
+            <form className="space-y-2 rounded-xl border bg-card p-3" onSubmit={(e) => { e.preventDefault(); proposeMut.mutate(); }}>
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propose a new block</div>
+              <label className="text-xs font-semibold">Q12 area<select required aria-label="Proposal area" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" value={propose.area} onChange={e => setPropose({ ...propose, area: e.target.value })}><option value="">Select an area</option>{items.map(i => <option key={i.item_id} value={i.item_id}>{i.item_id} · {i.short_label}</option>)}</select></label>
+              <Input required aria-label="Block name" placeholder="Name, e.g. Peer recognition circle" value={propose.name} onChange={(e) => setPropose({ ...propose, name: e.target.value })} />
+              <Textarea required aria-label="Why it helps" rows={2} placeholder="Why would this help your team?" value={propose.objective} onChange={(e) => setPropose({ ...propose, objective: e.target.value })} />
+              <Textarea required minLength={10} aria-label="How it works" rows={2} placeholder="How would you run it?" value={propose.instructions} onChange={(e) => setPropose({ ...propose, instructions: e.target.value })} />
+              <Input aria-label="Duration in minutes" type="number" min={5} max={240} placeholder="Minutes" value={propose.duration} onChange={(e) => setPropose({ ...propose, duration: e.target.value })} />
+              <div className="flex gap-2">
+                <Button size="sm" type="submit" disabled={proposeMut.isPending}>{proposeMut.isPending ? "AI reviewing similarity…" : "Submit for review"}</Button>
+                <Button size="sm" variant="ghost" type="button" onClick={() => setPropose(null)}>Cancel</Button>
+              </div>
+              <p className="text-xs text-muted-foreground">Unique proposals are automatically approved within the active-block limit. Similar proposals wait for HR / Dev.</p>
+            </form>
+          ) : (
+            <Button help="Suggest a block for a Q12 area. AI checks for similar active and historical blocks before rule-based approval." variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
+          )}
+          {(proposeMut.isPending || proposeMut.data || proposeMut.error) && <Button variant="outline" size="sm" className="w-full" onClick={() => setReviewOpen(true)}><Sparkles />{proposeMut.isPending ? "View AI review" : "View review decision"}</Button>}
+        </aside>
+
+        {/* Plan canvas */}
+        <div>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan!.plan_id) ?? plan!.plan_id}</span>
+            <Pill tone="navy">{planStage(plan!).replace("_", " ")}</Pill>
+            {dirty && <Pill tone="warn">unsaved changes</Pill>}
+            <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{maxBlocks} blocks</span>
+          </div>
+
+          {editable && <div className="mb-4 space-y-2"><Button variant="outline" size="sm" onClick={()=>{setException(!exception);setDirty(true);}}> {exception ? "Cancel 5-block exception" : "Request 5-block exception"}</Button>{exception && <Textarea required aria-label="5-block exception reason" placeholder="Required reason for a 5-block plan" value={exceptionReason} onChange={e=>{setExceptionReason(e.target.value);setDirty(true);}} />}</div>}
+          <PlanDrop empty={steps.length === 0}>
+            <SortableContext items={steps.map((s) => s.uid)} strategy={verticalListSortingStrategy}>
+              {steps.map((s, i) => {
+                const b = byId(s.block_id);
+                const next = steps[i + 1];
+                const linked = next ? seq.slice(0,i+1).some(id=>isEdge(edges,id,next.block_id)) : true;
+                return (
+                  <Fragment key={s.uid}>
+                    <StepCard
+                      readOnly={!editable}
+                      step={s}
+                      index={i}
+                      b={b}
+                      eligible={eligIds.includes(s.block_id)}
+                      open={open === s.uid}
+                      onToggle={() => setOpen(open === s.uid ? null : s.uid)}
+                      onChange={(p) => update(steps.map((x) => (x.uid === s.uid ? { ...x, ...p } : x)))}
+                      onRemove={() => update(steps.filter((x) => x.uid !== s.uid))}
+                      onUp={i > 0 ? () => move(i, -1) : undefined}
+                      onDown={i < steps.length - 1 ? () => move(i, 1) : undefined}
+                    />
+                    {next && (
+                      <div className={cn("flex items-center justify-center gap-2 py-1.5 text-xs", linked ? "text-primary" : "text-destructive")}>
+                        <ArrowDown className="size-4" />
+                        {linked ? "Linked on the Action Graph" : "These two steps are not linked — reorder or swap a block"}
+                      </div>
+                    )}
+                  </Fragment>
+                );
+              })}
+             </SortableContext>
+          </PlanDrop>
+
+          {steps.length > 0 && (
+            <div className="mt-3 rounded-xl border border-dashed bg-muted/40 p-4" aria-label="Fixed follow-up step">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{steps.length + 1}</span>
+                <span className="font-bold">Follow-up pulse</span>
+                <Pill tone="navy" help="Follow-up is a fixed system step, not a block. It cannot be removed, replaced, reordered or costed.">System step · locked</Pill>
+                {followUpPreview && <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {followUpPreview}</span>}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">After the measurement window, the focus item is re-asked in a pulse and you answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”. This produces the plan's outcome.</p>
+            </div>
+          )}
+
+          <Panel className="mt-5">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan checks</div>
+            <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+              {checks.map((c) => (
+                <li key={c.name} className="flex items-start gap-2">
+                  {c.pass ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", c.hard ? "text-destructive" : "text-warning")} />}
+                  <span>{c.detail}{!c.pass && !c.hard && <span className="text-muted-foreground"> (recommended)</span>}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      </div>
+      <DragOverlay>{draggingBlock ? <div className="rounded-xl border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
+    </DndContext>
+  );
 
   return (
     <div>
       <PageTitle
         title={copy("builder.title")}
-        sub="Drag approved blocks into your plan, reorder them, and schedule each step. HuddleUp checks every change against the Action Graph."
+        sub="A guided flow: pick a focus area, review the recommendation, adjust, schedule and accept. HuddleUp checks every change against the Action Graph."
         right={
-          plan && (
+          plan && !wizard && (
             <div className="flex flex-wrap gap-2">
               <Button help="Explain this plan using approved evidence; this makes an AI call." variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
-              <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
-              <Button help={!editable ? "Only drafts and new plans can be edited." : !hardOk ? "Resolve the required plan checks before saving." : "Save your adjustments without accepting the plan."} variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
-              {canRejectRecommendation(plan) && <Button variant="outline" size="sm" disabled={reject.isPending} onClick={() => {if(window.confirm("Reject this recommendation?")) reject.mutate(plan.plan_id);}}>Reject recommendation</Button>}
               {canDeletePlan(plan) && !historical && <Button help="Remove this plan from active work while retaining its history." variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
-              <Button help={!editable ? "Only drafts and new plans can be accepted here." : !hardOk ? "Resolve the required plan checks before accepting." : "Accept this sequence. Further block edits will be locked."} size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
             </div>
           )
         }
@@ -262,126 +411,281 @@ function Builder() {
           </div>
         )}
       </section>
+
       {plans.isLoading ? (
         <div className="h-40 animate-pulse rounded-xl bg-muted" />
-      ) : !plan ? planTab !== "unfinished" && planTab !== "new" ? <Empty>No plans in this group.</Empty> : (
+      ) : acceptedPlanId && plan && acceptedPlanId === plan.plan_id ? (
         <Panel tint className="text-center">
-          <Sparkles className="mx-auto size-8 text-primary" />
-          <h2 className="mt-2 text-lg font-bold">Start your action plan</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">HuddleUp suggests a starting sequence from your team's focus area. You can then drag, reorder and schedule every step.</p>
-          <Button className="mt-4" onClick={() => recommend.mutate()} disabled={recommend.isPending}><Sparkles /> Get recommended plan</Button>
+          <CheckCircle2 className="mx-auto size-10 text-success" />
+          <h2 className="mt-2 font-display text-xl font-bold">Plan #{planNumber(plans.data, plan.plan_id) ?? plan.plan_id} accepted</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Your team sees the plan in My team plan within 24 hours — or as soon as the first member opens it. The Follow-up pulse is scheduled for {followUpPreview}.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Link to="/coach" search={{ plan: plan.plan_id }}><Button><MessageCircleHeart /> Next: prepare the conversation</Button></Link>
+            <Link to="/"><Button variant="outline"><Home /> Back to Home</Button></Link>
+          </div>
         </Panel>
-      ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
-          <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
-            {/* Library */}
-            <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved blocks for your team</div>
-              {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
-              {library.map((b) => (
-                <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={seq.some(id => isEdge(edges, id, b.block_id)) && !seq.includes(b.block_id)} trial={seq.some(id => edges.some(e=>e.from_block_id===id && e.to_block_id===b.block_id && e.trial))} onAdd={() => addBlock(b.block_id)} />
-              ))}
-              {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
-              <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
-              {propose ? (
-                <form className="space-y-2 rounded-xl border bg-card p-3" onSubmit={(e) => { e.preventDefault(); proposeMut.mutate(); }}>
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propose a new block</div>
-                  <label className="text-xs font-semibold">Q12 area<select required aria-label="Proposal area" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" value={propose.area} onChange={e => setPropose({ ...propose, area: e.target.value })}><option value="">Select an area</option>{items.map(i => <option key={i.item_id} value={i.item_id}>{i.item_id} · {i.short_label}</option>)}</select></label>
-                  <Input required aria-label="Block name" placeholder="Name, e.g. Peer recognition circle" value={propose.name} onChange={(e) => setPropose({ ...propose, name: e.target.value })} />
-                  <Textarea required aria-label="Why it helps" rows={2} placeholder="Why would this help your team?" value={propose.objective} onChange={(e) => setPropose({ ...propose, objective: e.target.value })} />
-                  <Textarea required minLength={10} aria-label="How it works" rows={2} placeholder="How would you run it?" value={propose.instructions} onChange={(e) => setPropose({ ...propose, instructions: e.target.value })} />
-                  <Input aria-label="Duration in minutes" type="number" min={5} max={240} placeholder="Minutes" value={propose.duration} onChange={(e) => setPropose({ ...propose, duration: e.target.value })} />
-                  <div className="flex gap-2">
-                    <Button size="sm" type="submit" disabled={proposeMut.isPending}>{proposeMut.isPending ? "AI reviewing similarity…" : "Submit for review"}</Button>
-                    <Button size="sm" variant="ghost" type="button" onClick={() => setPropose(null)}>Cancel</Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">Unique proposals are automatically approved within the active-block limit. Similar proposals wait for HR / Dev.</p>
-                </form>
-              ) : (
-                <Button help="Suggest a block for a Q12 area. AI checks for similar active and historical blocks before rule-based approval." variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
-              )}
-              {(proposeMut.isPending || proposeMut.data || proposeMut.error) && <Button variant="outline" size="sm" className="w-full" onClick={() => setReviewOpen(true)}><Sparkles />{proposeMut.isPending ? "View AI review" : "View review decision"}</Button>}
-            </aside>
+      ) : wizard ? (
+        <div className="space-y-6">
+          {/* Step bar: finished steps can be clicked; later steps cannot be skipped. */}
+          <ol className="flex flex-wrap items-center gap-1 rounded-2xl border bg-card p-2" aria-label="Plan creation steps">
+            {WIZARD_STEPS.map((s, i) => {
+              const current = s.n === step;
+              const done = s.n < step;
+              const jumpable = canJumpTo(s.n, maxReached) && (!!plan || s.n === 1);
+              return (
+                <li key={s.id} className="flex items-center gap-1">
+                  {i > 0 && <span className="mx-1 h-px w-4 bg-border" aria-hidden />}
+                  <button
+                    onClick={() => jumpable && goStep(s.n)}
+                    disabled={!jumpable}
+                    aria-current={current ? "step" : undefined}
+                    className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition", current ? "bg-primary text-primary-foreground" : done ? "text-primary hover:bg-secondary" : "text-muted-foreground", !jumpable && "cursor-not-allowed opacity-50")}
+                  >
+                    <span className={cn("grid size-5 place-items-center rounded-full text-[10px] font-bold", current ? "bg-primary-foreground/20" : done ? "bg-primary/15" : "bg-muted")}>{done ? <Check className="size-3" /> : s.n}</span>
+                    {s.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
 
-            {/* Plan canvas */}
-            <div>
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id) ?? plan.plan_id}</span>
-                <Pill tone="navy">{planStage(plan).replace("_", " ")}</Pill>
-                {dirty && <Pill tone="warn">unsaved changes</Pill>}
-                <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{maxBlocks} blocks</span>
+          {step === 1 && (
+            <Panel className="space-y-5">
+              <div>
+                <h2 className="font-display text-lg font-bold">1 · Focus area</h2>
+                <p className="text-sm text-muted-foreground">Choose the Q12 area this plan will work on. The suggested area is your team's lowest score.</p>
               </div>
-
-              {plan.recommendation_explanation && <div className="mb-4 border-l-2 border-primary pl-4 text-sm leading-relaxed">{plan.recommendation_explanation}</div>}
-              {editable && <div className="mb-4 space-y-2"><Button variant="outline" size="sm" onClick={()=>{setException(!exception);setDirty(true);}}> {exception ? "Cancel 5-block exception" : "Request 5-block exception"}</Button>{exception && <Textarea required aria-label="5-block exception reason" placeholder="Required reason for a 5-block plan" value={exceptionReason} onChange={e=>{setExceptionReason(e.target.value);setDirty(true);}} />}</div>}
-              <PlanDrop empty={steps.length === 0}>
-                <SortableContext items={steps.map((s) => s.uid)} strategy={verticalListSortingStrategy}>
-                  {steps.map((s, i) => {
-                    const b = byId(s.block_id);
-                    const next = steps[i + 1];
-                    const linked = next ? seq.slice(0,i+1).some(id=>isEdge(edges,id,next.block_id)) : true;
-                    return (
-                      <Fragment key={s.uid}>
-                        <StepCard
-                          readOnly={!editable}
-                          step={s}
-                          index={i}
-                          b={b}
-                          eligible={eligIds.includes(s.block_id)}
-                          open={open === s.uid}
-                          onToggle={() => setOpen(open === s.uid ? null : s.uid)}
-                          onChange={(p) => update(steps.map((x) => (x.uid === s.uid ? { ...x, ...p } : x)))}
-                          onRemove={() => update(steps.filter((x) => x.uid !== s.uid))}
-                          onUp={i > 0 ? () => move(i, -1) : undefined}
-                          onDown={i < steps.length - 1 ? () => move(i, 1) : undefined}
-                        />
-                        {next && (
-                          <div className={cn("flex items-center justify-center gap-2 py-1.5 text-xs", linked ? "text-primary" : "text-destructive")}>
-                            <ArrowDown className="size-4" />
-                            {linked ? "Linked on the Action Graph" : "These two steps are not linked — reorder or swap a block"}
-                          </div>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                 </SortableContext>
-              </PlanDrop>
-
-              {steps.length > 0 && (
-                <div className="mt-3 rounded-xl border border-dashed bg-muted/40 p-4" aria-label="Fixed follow-up step">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{steps.length + 1}</span>
-                    <span className="font-bold">Follow-up pulse</span>
-                    <Pill tone="navy" help="Follow-up is a fixed system step, not a block. It cannot be removed, replaced, reordered or costed.">System step · locked</Pill>
-                    {followUpPreview && <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {followUpPreview}</span>}
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">After the measurement window, the focus item is re-asked in a pulse and you answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”. This produces the plan's outcome.</p>
+              {plan ? (
+                <div className="rounded-xl border bg-muted/40 p-4 text-sm">
+                  <div className="font-semibold">{plan.focus_item} · {itemLabel(plan.focus_item)}</div>
+                  <p className="mt-1 text-muted-foreground">To change the area, reject this recommendation or keep it for later.</p>
                 </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Focus area">
+                    {items.map((i) => {
+                      const on = (area ?? sig?.focusItem) === i.item_id;
+                      return (
+                        <button key={i.item_id} role="radio" aria-checked={on} onClick={() => setArea(i.item_id)}
+                          className={cn("rounded-full border px-3 py-1.5 text-xs font-semibold transition", on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary")}>
+                          {i.item_id} · {i.short_label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {analysis.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : sig ? (
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Area</div><div className="mt-1 font-display text-base font-bold leading-tight">{sig.focusItem} · {itemLabel(sig.focusItem)}</div>{sig.focusItem === sig.suggestedItem ? <Pill tone="ok" className="mt-2">Suggested priority</Pill> : <Pill className="mt-2">Your chosen area</Pill>}</div>
+                      <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Your team</div><div className="mt-1 font-display text-2xl font-bold tabular-nums">{sig.current != null ? Number(sig.current).toFixed(2) : "—"}</div></div>
+                      <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Company</div><div className="mt-1 font-display text-2xl font-bold tabular-nums">{sig.companyAvg != null ? Number(sig.companyAvg).toFixed(2) : "—"}</div></div>
+                      <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Gap</div><div className={cn("mt-1 font-display text-2xl font-bold tabular-nums", Number(sig.delta) < 0 ? "text-destructive" : "text-success")}>{sig.delta != null ? `${Number(sig.delta) > 0 ? "+" : ""}${Number(sig.delta).toFixed(2)}` : "—"}</div></div>
+                    </div>
+                  ) : <Empty>Not enough responses to analyze this area yet.</Empty>}
+                </>
               )}
+              <WizardFooter
+                back={null}
+                continueLabel={plan ? "Continue" : recommend.isPending ? "Building recommendation…" : "Continue"}
+                continueDisabled={!plan && (!sig || recommend.isPending)}
+                onContinue={() => { if (plan) goStep(Math.max(2, entry)); else continueFocus(); }}
+              />
+            </Panel>
+          )}
 
+          {step === 2 && plan && (
+            <Panel className="space-y-5">
+              <div>
+                <h2 className="font-display text-lg font-bold">2 · Recommendation</h2>
+                <p className="text-sm text-muted-foreground">The agent's suggested sequence for {plan.focus_item} · {itemLabel(plan.focus_item)}. You can adjust everything in the next step.</p>
+              </div>
+              {plan.recommendation_explanation && <div className="border-l-2 border-primary pl-4 text-sm leading-relaxed">{plan.recommendation_explanation}</div>}
+              <ol className="space-y-2">
+                {steps.map((s, i) => {
+                  const b = byId(s.block_id);
+                  const trial = i > 0 && edges.some((e) => e.from_block_id === seq[i - 1] && e.to_block_id === s.block_id && e.trial);
+                  return (
+                    <li key={s.uid} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-primary">{s.block_id}</span>
+                          {trial && <Pill tone="warn" help="The block agent suggests trying this connection; it is still gathering evidence.">Trial link</Pill>}
+                          {b?.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
+                        </div>
+                        <div className="truncate text-sm font-semibold">{b?.name ?? s.block_id}</div>
+                      </div>
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="size-3" /> {b?.duration_minutes} min</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
+                {canRejectRecommendation(plan) && <Button variant="outline" size="sm" disabled={reject.isPending} onClick={() => { if (window.confirm("Reject this recommendation?")) reject.mutate(plan.plan_id); }}>Reject recommendation</Button>}
+                <Button variant="ghost" size="sm" onClick={() => setPeriodNote("")}>No plan this period</Button>
+              </div>
               {why.data && (
-                <Panel className="mt-5">
+                <Panel>
                   <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Why this plan</div>
                   {why.data.payload.items?.length ? <EvidenceCards items={why.data.payload.items} note={why.data.payload.note} packetSources={why.data.payload.packetSources} scores={why.data.payload.scores} traceId={why.data.traceId} /> : <p className="text-sm">{why.data.answer}</p>}
                 </Panel>
               )}
-              <Panel className="mt-5">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan checks</div>
-                <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
-                  {checks.map((c) => (
-                    <li key={c.name} className="flex items-start gap-2">
-                      {c.pass ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", c.hard ? "text-destructive" : "text-warning")} />}
-                      <span>{c.detail}{!c.pass && !c.hard && <span className="text-muted-foreground"> (recommended)</span>}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Panel>
+              <WizardFooter back={() => goStep(1)} continueLabel="Continue — adjust the plan" onContinue={() => goStep(3)} />
+            </Panel>
+          )}
+
+          {step === 3 && plan && (
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-bold">3 · Adjust</h2>
+                <p className="text-sm text-muted-foreground">Drag, reorder, replace or remove blocks. Every change is checked live against the Action Graph.</p>
+              </div>
+              {renderEditorCanvas()}
+              <WizardFooter
+                back={() => goStep(2)}
+                continueLabel="Continue — schedule"
+                continueDisabled={!hardOk}
+                blocker={step3Blocker ? `Resolve first: ${step3Blocker}` : null}
+                onContinue={() => goStep(4)}
+                middle={<>
+                  <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!dirty}><RotateCcw /> Undo changes</Button>
+                  <Button help="Save your adjustments as a draft without accepting the plan." variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>
+                </>}
+              />
             </div>
-          </div>
-          <DragOverlay>{draggingBlock ? <div className="rounded-xl border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
-        </DndContext>
+          )}
+
+          {step === 4 && plan && (
+            <Panel className="space-y-5">
+              <div>
+                <h2 className="font-display text-lg font-bold">4 · Schedule</h2>
+                <p className="text-sm text-muted-foreground">Give every step a due date, an owner and a note. The Follow-up date is fixed by the measurement window.</p>
+              </div>
+              <div className="space-y-3">
+                {steps.map((s, i) => {
+                  const b = byId(s.block_id);
+                  return (
+                    <div key={s.uid} className="rounded-xl border bg-card p-4">
+                      <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <span className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
+                        <span className="font-mono text-xs font-semibold text-primary">{s.block_id}</span>
+                        <span className="text-sm font-semibold">{b?.name ?? s.block_id}</span>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="text-xs font-semibold text-muted-foreground">Due date
+                          <Input type="date" className={cn("mt-1", !s.due_date && "border-destructive")} value={s.due_date} onChange={(e) => update(steps.map((x) => (x.uid === s.uid ? { ...x, due_date: e.target.value } : x)))} />
+                        </label>
+                        <label className="text-xs font-semibold text-muted-foreground">Owner
+                          <Input className="mt-1" placeholder={b?.actor ?? "Who leads this step"} value={s.owner} maxLength={80} onChange={(e) => update(steps.map((x) => (x.uid === s.uid ? { ...x, owner: e.target.value } : x)))} />
+                        </label>
+                        <label className="text-xs font-semibold text-muted-foreground sm:col-span-2">Notes for this step
+                          <Textarea className="mt-1" rows={2} maxLength={500} placeholder="e.g. Run it in the Monday stand-up" value={s.note} onChange={(e) => update(steps.map((x) => (x.uid === s.uid ? { ...x, note: e.target.value } : x)))} />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="rounded-xl border border-dashed bg-muted/40 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{steps.length + 1}</span>
+                  <span className="font-bold">Follow-up pulse</span>
+                  <Pill tone="navy">System step · locked</Pill>
+                  {followUpPreview && <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {followUpPreview}</span>}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">Measurement window: 6 weeks after the last step (10 weeks with CARE_01). The focus item is re-asked in a team pulse.</p>
+              </div>
+              <WizardFooter
+                back={() => goStep(3)}
+                continueLabel="Continue — review"
+                continueDisabled={!!step4Blocker}
+                blocker={step4Blocker}
+                onContinue={() => goStep(5)}
+                middle={<Button help="Save your schedule as a draft without accepting the plan." variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>}
+              />
+            </Panel>
+          )}
+
+          {step === 5 && plan && (
+            <Panel className="space-y-5">
+              <div>
+                <h2 className="font-display text-lg font-bold">5 · Review and accept</h2>
+                <p className="text-sm text-muted-foreground">One last look before your team sees this plan.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Focus area</div><div className="mt-1 font-display text-base font-bold">{plan.focus_item} · {itemLabel(plan.focus_item)}</div></div>
+                <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Follow-up pulse</div><div className="mt-1 font-display text-base font-bold">{followUpPreview ?? "—"}</div><div className="text-xs text-muted-foreground">Fixed system step · measurement window 6–10 weeks</div></div>
+              </div>
+              <ol className="space-y-2">
+                {steps.map((s, i) => {
+                  const b = byId(s.block_id);
+                  return (
+                    <li key={s.uid} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
+                      <span className="font-mono text-xs font-semibold text-primary">{s.block_id}</span>
+                      <span className="min-w-0 flex-1 font-semibold">{b?.name ?? s.block_id}</span>
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {s.due_date || "no date"}</span>
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground"><User className="size-3" /> {s.owner || b?.actor}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {exception && steps.length === 5 && <p className="rounded-xl bg-sun/40 p-3 text-xs"><span className="font-semibold">5-block exception:</span> {exceptionReason}</p>}
+              <div className="rounded-xl bg-secondary p-4 text-xs leading-relaxed text-secondary-foreground">
+                <span className="font-semibold">What your team will see:</span> each member sees this plan in My team plan with the {steps.length} step{steps.length === 1 ? "" : "s"} in order, and marks the activities they have done. When the Follow-up pulse opens, they answer one question about {plan.focus_item}. Individual answers stay private — you only see team totals.
+              </div>
+              <WizardFooter
+                back={() => goStep(4)}
+                continueLabel={save.isPending ? "Accepting…" : "Accept plan"}
+                continueDisabled={!hardOk || !!step4Blocker || save.isPending}
+                blocker={step3Blocker ?? step4Blocker}
+                onContinue={() => save.mutate(true)}
+                middle={<Button help="Save as a draft and finish later." variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>}
+              />
+            </Panel>
+          )}
+        </div>
+      ) : !plan ? (
+        <Empty>No plans in this group.</Empty>
+      ) : (
+        renderEditorCanvas()
       )}
       <ProposalReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} name={reviewProposal.name} area={reviewProposal.area} pending={proposeMut.isPending} review={proposeMut.isPending ? undefined : proposeMut.data} error={proposeMut.isPending ? null : proposeMut.error} />
+
+      {/* Unsaved-changes guard when leaving the flow */}
+      {blocker.status === "blocked" && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/40 p-4" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">
+          <div className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-[var(--shadow-card)]">
+            <h2 className="font-display text-lg font-bold">You have unsaved changes</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Save this plan as a draft before leaving, or discard your edits.</p>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" onClick={() => blocker.reset()}>Stay</Button>
+              <Button variant="outline" onClick={() => { setDirty(false); blocker.proceed(); }}>Discard changes</Button>
+              <Button disabled={!hardOk || save.isPending} onClick={() => save.mutate(false, { onSuccess: () => blocker.proceed() } as never)}><Save /> Save draft and leave</Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WizardFooter({ back, onContinue, continueLabel, continueDisabled, blocker, middle }: {
+  back: (() => void) | null;
+  onContinue: () => void;
+  continueLabel: string;
+  continueDisabled?: boolean;
+  blocker?: string | null;
+  middle?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+      {back && <Button variant="outline" onClick={back}><ArrowLeft /> Back</Button>}
+      {middle}
+      <div className="ml-auto flex items-center gap-3">
+        {continueDisabled && blocker && <span className="text-xs font-semibold text-destructive">{blocker}</span>}
+        <Button onClick={onContinue} disabled={continueDisabled}>{continueLabel} <ArrowRight /></Button>
+      </div>
     </div>
   );
 }

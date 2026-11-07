@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2, Building2 } from "lucide-react";
-import { moduleFromPath } from "@/lib/access.rules";
+import { moduleFromPath, MODULES, type ManagedRole } from "@/lib/access.rules";
+import { menuForRole, landingPath } from "@/lib/navigation.rules";
 import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
 import { teamsQ } from "@/lib/queries";
@@ -36,43 +37,16 @@ const navHelp: Record<string, string> = {
   "/agents": "Manage versioned agent prompts, provider settings, your test history and portable packages.",
 };
 
-const NAV = [
-  { to: "/", label: "Home", icon: Home },
-  { to: "/org", label: "Organization", icon: Building2 },
-  { to: "/insights", label: "Insight Explorer", icon: BarChart3 },
-  { to: "/builder", label: "Action Plan Builder", icon: Boxes },
-  { to: "/coach", label: "Conversation Coach", icon: MessagesSquare },
-  { to: "/followup", label: "Follow-up", icon: LineChart },
-  { to: "/tests", label: "System Checks", icon: ClipboardCheck },
-] as const;
-const DEV_NAV = [
-  { to: "/tests", label: "System Checks", icon: ClipboardCheck },
-  { to: "/audit", label: "Trace detail", icon: Search },
-  { to: "/admin", label: "User management", icon: Users },
-  { to: "/journey", label: "User journeys", icon: RouteIcon },
-  { to: "/network", label: "Block Network", icon: Share2 },
-  { to: "/library", label: "Block library", icon: Boxes },
-  { to: "/financial", label: "Financial impact", icon: DollarSign },
-  { to: "/hr-plans", label: "Team plans", icon: ClipboardCheck },
-  { to: "/agents", label: "AI Agents Management", icon: Bot },
-  { to: "/customize", label: "App Customization", icon: Palette },
-  { to: "/preview", label: "User Preview", icon: Eye },
-  { to: "/org", label: "Organization", icon: Building2 },
-] as const;
-const EMP_NAV = [
-  { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },
-] as const;
-const HR_NAV = [
-  { to: "/hr-plans", label: "Team plans", icon: ClipboardCheck },
-  { to: "/library", label: "Block library", icon: Boxes },
-  { to: "/financial", label: "Financial impact", icon: DollarSign },
-] as const;
+const MODULE_ICONS: Record<string, typeof Home> = {
+  home: Home, org: Building2, insights: BarChart3, builder: Boxes, coach: MessagesSquare, followup: LineChart,
+  tests: ClipboardCheck, audit: Search, admin: Users, journey: RouteIcon, network: Share2, library: Boxes,
+  financial: DollarSign, hrplans: ClipboardCheck, myplan: ClipboardCheck, agents: Bot, customize: Palette, preview: Eye,
+};
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { teamId, fullName, email, role, sessionId, canAccess } = useApp();
+  const { teamId, fullName, email, role, sessionId, canAccess, accessMap, accessEnabled } = useApp();
   const isDev = role === "Developer";
   const isHr = role === "HR";
-  const isEmp = role === "Employee";
   const { data: teams } = useQuery(teamsQ);
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -85,16 +59,18 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const copy = useCopy();
   const logo = useBrandImage("logo");
-  const { previewing } = useAppConfig();
+  const { previewing, config } = useAppConfig();
   const navKey: Record<string, string> = { "/": "nav.home", "/insights": "nav.insights", "/builder": "nav.builder", "/coach": "nav.coach", "/followup": "nav.followup", "/my-plan": "nav.myplan" };
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const items = (isDev ? DEV_NAV : isHr ? HR_NAV : isEmp ? EMP_NAV : NAV).filter(i => canAccess(`module:${moduleFromPath(i.to)}`));
+  const roleKey = role.toLowerCase() as ManagedRole;
+  const groups = menuForRole(roleKey, config.navigation, accessMap, accessEnabled);
   const module = moduleFromPath(path);
   const devBlocked = !module || !canAccess(`module:${module}`);
+  const landing = landingPath(roleKey, config.navigation, accessMap, accessEnabled);
   useEffect(() => {
-    if (devBlocked && items[0]) void navigate({ to: items[0].to, replace: true });
-  }, [devBlocked, navigate, items[0]?.to]);
+    if (devBlocked) void navigate({ to: landing, replace: true });
+  }, [devBlocked, navigate, landing]);
   useEffect(() => {
     if (!module || devBlocked || sessionId === "ssr") return;
     const visit = { sessionId, module, kind: "module_view" as const };
@@ -120,15 +96,23 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="text-[11px] text-sidebar-foreground/70">{copy("app.subtitle")}</div>
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col md:p-0">
-          {items.map((i) => {
-            const active = i.to === "/" ? path === "/" : path.startsWith(i.to);
-            return (
-              <Hint key={i.to} text={navHelp[i.to] ?? i.label}><Link to={i.to} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
-                <i.icon className="size-4" /> {navKey[i.to] ? copy(navKey[i.to]!) : i.label}
-              </Link></Hint>
-            );
-          })}
+        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col md:gap-4 md:overflow-visible md:p-0">
+          {groups.map((gr) => (
+            <div key={gr.id} className="flex gap-1 md:flex-col">
+              {groups.length > 1 && <div className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50 md:block">{gr.title}</div>}
+              {gr.modules.map((id) => {
+                const mod = MODULES.find((m) => m.id === id)!;
+                const Icon = MODULE_ICONS[id] ?? Home;
+                const active = mod.path === "/" ? path === "/" : path.startsWith(mod.path);
+                const label = isHr && id === "home" ? "Organization overview" : navKey[mod.path] ? copy(navKey[mod.path]!) : mod.label;
+                return (
+                  <Hint key={id} text={navHelp[mod.path] ?? mod.label}><Link to={mod.path} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
+                    <Icon className="size-4" /> {label}
+                  </Link></Hint>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block">
           {copy("app.sidebar_note")}

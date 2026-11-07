@@ -130,3 +130,13 @@
 - [x] Prompt 3 screens/actions implemented; acceptance limitations recorded above
 - [x] Follow-up: send/close pulse now, close checklist (blocks recorded + pulse closed; pending members warn), reminders, permanent manager–member chat
 - [x] Organization module for Dev; manager/Dev click a team to see its roster
+
+## Prompt 4: role menus, guided plan creation, navigation editor
+- [ ] Part A: default grouped menus per role (Manager/Employee/HR/Developer), landing = first item, "More" group for override-accessible modules, HR gets module:home (Organization overview)
+- [ ] Part B: 5-step guided plan creation in Action Plan Builder (Focus area, Recommendation, Adjust, Schedule, Review and accept) with Back/Continue, step in URL, save draft from step 3, accept leads to Coach
+- [ ] Part C: Navigation tab in App Customization (Dev only): per-role groups/modules reorder, move, hide, live preview, reset to default, stored in customization config with validation and version diff
+- [ ] Tests: navigation rules, wizard rules, access changes; run full suite + build; screenshots of plan flow step 2 and step 4 for T01
+- [x] Part A done: grouped default menus per role in Shell via navigation.rules (Manager cycle order, Employee my-plan, HR lands on Organization overview with module:home, Dev five groups); "More" group for override modules; Block Network is its own dev-only module id
+- [x] Part B done: 5-step guided flow in builder.tsx (Focus area, Recommendation, Adjust, Schedule, Review and accept), step in URL, Back keeps edits, save draft from step 3, accept leads to Coach (?plan=), read-only for accepted+ plans; verified live as T01 manager (Plan #15 Q05 created, steps 1-5 screenshotted)
+- [x] Part C done: Navigation tab in App Customization with per-role group/module reorder, move, hide, drag and drop, live sidebar preview, reset to default; stored in config navigation section with structural + publish validation and "Navigation: <Role>" version diffs
+- [x] 291 tests passed, typecheck clean, build OK. Not verified live: Navigation editor drag-drop in browser (Dev session needed), unsaved-changes dialog

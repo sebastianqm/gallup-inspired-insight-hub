@@ -11,6 +11,7 @@ import { ChatPanel } from "@/components/hu/ChatPanel";
 import { PageTitle, Empty } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/coach")({
+  validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -31,8 +32,9 @@ function Coach() {
   const { data: items } = useQuery(itemsQ);
   const plans = useQuery(plansQ(teamId));
   const active = (plans.data ?? []).filter((p) => ["accepted", "in_progress"].includes(planStage(p)));
+  const { plan: planParam } = Route.useSearch();
   const [planId, setPlanId] = useState<string | null>(null);
-  const plan = active.find((p) => p.plan_id === planId) ?? active[0];
+  const plan = active.find((p) => p.plan_id === (planParam ?? planId)) ?? active[0];
   const steps = (plan?.plan_blocks ?? []).filter((x) => x.decision !== "removed").sort((a, b) => a.position - b.position);
   const done = new Set((plan?.events ?? []).filter((e) => e.event_type === "completed").map((e) => e.block_id));
   const inPlan = steps.some((s) => s.block_id === blockId);

@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { RotateCcw, Save, Send, Trash2, Upload, Eye, EyeOff } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Plus, RotateCcw, Save, Send, Trash2, Upload } from "lucide-react";
+import { DndContext, PointerSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { PageTitle, Panel, Pill, Empty } from "@/components/hu/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getCustomization, saveCustomizationDraft, discardCustomizationDraft, publishCustomization, restoreCustomization, uploadBrandImage } from "@/lib/customization.functions";
 import { CONTENT_REGISTRY, THEME_TOKENS, EMPTY_CONFIG, HEX, contrastIssues, contrastRatio, themeValue, diffConfig, publishIssues, MAX_IMAGE_BYTES, IMAGE_TYPES, CONTRAST_PAIRS, type ConfigPayload, type MediaSlot } from "@/lib/customization.rules";
+import { DEFAULT_MENUS, ROLE_LABELS, defaultModules, type RoleNav } from "@/lib/navigation.rules";
+import { MODULES, type ManagedRole } from "@/lib/access.rules";
 import { setPreviewConfig, useAppConfig } from "@/lib/app-config";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/customize")({
   head: () => ({ meta: [
@@ -107,6 +111,7 @@ function Customize() {
           <TabsTrigger value="content">Content</TabsTrigger>
           <TabsTrigger value="theme">Colors & Theme</TabsTrigger>
           <TabsTrigger value="media">Images & Branding</TabsTrigger>
+          <TabsTrigger value="navigation">Navigation</TabsTrigger>
           <TabsTrigger value="preview">Preview</TabsTrigger>
           <TabsTrigger value="history">Version History</TabsTrigger>
         </TabsList>
@@ -192,6 +197,10 @@ function Customize() {
           })}
         </TabsContent>
 
+        <TabsContent value="navigation">
+          <NavEditor draft={draft} update={update} />
+        </TabsContent>
+
         <TabsContent value="preview" className="space-y-3">
           <Panel className="space-y-2">
             <p className="text-sm">Turn on preview to see your draft on every page of the app, in your browser only. Managers and employees keep seeing the live version.</p>
@@ -241,6 +250,171 @@ function Customize() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** Navigation editor: orders and groups what each role can already open. It never grants access. */
+function NavEditor({ draft, update }: { draft: ConfigPayload; update: (fn: (d: ConfigPayload) => ConfigPayload) => void }) {
+  const [role, setRole] = useState<ManagedRole>("manager");
+  const rn: RoleNav = draft.navigation[role] ?? DEFAULT_MENUS[role];
+  const available = defaultModules(role);
+  const listed = new Set([...rn.groups.flatMap((g) => g.modules), ...rn.hidden]);
+  const unlisted = available.filter((id) => !listed.has(id));
+  const label = (id: string) => MODULES.find((m) => m.id === id)?.label ?? id;
+
+  const edit = (fn: (r: RoleNav) => void) =>
+    update((d) => {
+      const cur: RoleNav = structuredClone(d.navigation[role] ?? DEFAULT_MENUS[role]);
+      fn(cur);
+      d.navigation = { ...d.navigation, [role]: cur };
+      return d;
+    });
+
+  const moveGroup = (i: number, dir: -1 | 1) => edit((r) => { const j = i + dir; if (j < 0 || j >= r.groups.length) return; [r.groups[i], r.groups[j]] = [r.groups[j]!, r.groups[i]!]; });
+  const moveModule = (gi: number, mi: number, dir: -1 | 1) => edit((r) => { const mods = r.groups[gi]!.modules; const j = mi + dir; if (j < 0 || j >= mods.length) return; [mods[mi], mods[j]] = [mods[j]!, mods[mi]!]; });
+  const moveToGroup = (gi: number, mi: number, target: number) => edit((r) => { const mod = r.groups[gi]!.modules[mi]!; r.groups[gi]!.modules.splice(mi, 1); r.groups[target]!.modules.push(mod); });
+  const hideModule = (gi: number, mi: number) => edit((r) => { const mod = r.groups[gi]!.modules[mi]!; r.groups[gi]!.modules.splice(mi, 1); r.hidden.push(mod); });
+  const showModule = (id: string) => edit((r) => {
+    r.hidden = r.hidden.filter((h) => h !== id);
+    if (!r.groups[0]) r.groups.push({ id: `group-${Date.now().toString(36)}`, title: "More", modules: [] });
+    r.groups[0]!.modules.push(id);
+  });
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  function onDragEnd(e: DragEndEvent) {
+    const a = String(e.active.id);
+    const o = e.over ? String(e.over.id) : null;
+    if (!o || !a.startsWith("mod:")) return;
+    const [, fromG, modId] = a.split(":");
+    edit((r) => {
+      const fi = r.groups.findIndex((g) => g.id === fromG);
+      if (fi === -1) return;
+      const mi = r.groups[fi]!.modules.indexOf(modId!);
+      if (mi === -1) return;
+      if (o.startsWith("grp:")) {
+        const ti = r.groups.findIndex((g) => g.id === o.slice(4));
+        if (ti === -1 || ti === fi) return;
+        r.groups[fi]!.modules.splice(mi, 1);
+        r.groups[ti]!.modules.push(modId!);
+      } else if (o.startsWith("mod:")) {
+        const [, toG, overId] = o.split(":");
+        const ti = r.groups.findIndex((g) => g.id === toG);
+        if (ti === -1) return;
+        r.groups[fi]!.modules.splice(mi, 1);
+        const at = r.groups[ti]!.modules.indexOf(overId!);
+        r.groups[ti]!.modules.splice(at === -1 ? r.groups[ti]!.modules.length : at, 0, modId!);
+      }
+    });
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+      <div className="space-y-4">
+        <Panel className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold">Menu for:</span>
+          {(Object.keys(ROLE_LABELS) as ManagedRole[]).map((r) => (
+            <Button key={r} size="sm" variant={role === r ? "default" : "outline"} onClick={() => setRole(r)}>{ROLE_LABELS[r]}</Button>
+          ))}
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => update((d) => { delete d.navigation[role]; return d; })} disabled={!draft.navigation[role]}>
+            <RotateCcw /> Reset to default
+          </Button>
+        </Panel>
+        <p className="text-xs text-muted-foreground">Only modules this role can already open are listed. Hiding a module removes it from the menu — the page still opens by its URL when access allows it. The first visible module is where {ROLE_LABELS[role]} lands after sign-in.</p>
+
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          {rn.groups.map((gr, gi) => (
+            <NavGroupDrop key={gr.id} id={gr.id}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input value={gr.title} maxLength={30} aria-label="Group title" className="h-8 max-w-48 text-xs font-bold uppercase tracking-wider"
+                  onChange={(e) => edit((r) => { r.groups[gi]!.title = e.target.value; })} />
+                <Button size="icon" variant="ghost" className="size-7" onClick={() => moveGroup(gi, -1)} disabled={gi === 0} aria-label="Move group up"><ArrowUp /></Button>
+                <Button size="icon" variant="ghost" className="size-7" onClick={() => moveGroup(gi, 1)} disabled={gi === rn.groups.length - 1} aria-label="Move group down"><ArrowDown /></Button>
+                <Button size="icon" variant="ghost" className="size-7 text-destructive" onClick={() => edit((r) => { r.groups.splice(gi, 1); })} disabled={gr.modules.length > 0} aria-label="Delete empty group" help="Only empty groups can be deleted."><Trash2 /></Button>
+              </div>
+              <div className="mt-2 space-y-1.5">
+                {gr.modules.map((m, mi) => (
+                  <NavModuleRow key={m} groupId={gr.id} id={m} label={label(m)} mi={mi} total={gr.modules.length}
+                    onUp={() => moveModule(gi, mi, -1)} onDown={() => moveModule(gi, mi, 1)} onHide={() => hideModule(gi, mi)}
+                    targets={rn.groups.map((g, i) => ({ i, title: g.title })).filter((t) => t.i !== gi)}
+                    onMoveTo={(t) => moveToGroup(gi, mi, t)} />
+                ))}
+                {!gr.modules.length && <p className="py-2 text-center text-xs text-muted-foreground">Empty group — drag modules here or delete it.</p>}
+              </div>
+            </NavGroupDrop>
+          ))}
+        </DndContext>
+
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => edit((r) => { r.groups.push({ id: `group-${Date.now().toString(36)}`, title: "New group", modules: [] }); })}><Plus /> Add group</Button>
+        </div>
+
+        {(rn.hidden.length > 0 || unlisted.length > 0) && (
+          <Panel>
+            {rn.hidden.length > 0 && (
+              <div className="mb-3">
+                <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Hidden from the menu</div>
+                <div className="flex flex-wrap gap-2">
+                  {rn.hidden.map((m) => (
+                    <span key={m} className="inline-flex items-center gap-2 rounded-full border bg-muted px-3 py-1 text-xs font-semibold">
+                      {label(m)} <button className="text-primary underline" onClick={() => showModule(m)}>Show</button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {unlisted.length > 0 && <p className="text-xs text-muted-foreground">Not in this menu: {unlisted.map(label).join(", ")}. Users who can open them see them under “More”.</p>}
+          </Panel>
+        )}
+      </div>
+
+      {/* Live preview of the role's sidebar */}
+      <Panel className="self-start">
+        <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Live preview · {ROLE_LABELS[role]}</div>
+        <div className="rounded-2xl bg-sidebar p-3 text-sidebar-foreground">
+          {rn.groups.filter((g) => g.modules.length > 0).map((gr) => (
+            <div key={gr.id} className="mb-3">
+              <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50">{gr.title}</div>
+              {gr.modules.map((m, i) => (
+                <div key={m} className={cn("rounded-lg px-2 py-1.5 text-xs font-semibold", gi0(gr, rn) && i === 0 ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85")}>
+                  {label(m)}{gi0(gr, rn) && i === 0 && <span className="ml-1 text-[9px] opacity-70">· lands here</span>}
+                </div>
+              ))}
+            </div>
+          ))}
+          {rn.groups.every((g) => !g.modules.length) && <p className="p-2 text-xs text-sidebar-foreground/70">No visible modules — publishing is blocked.</p>}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+const gi0 = (gr: { id: string }, rn: RoleNav) => rn.groups.find((g) => g.modules.length > 0)?.id === gr.id;
+
+function NavGroupDrop({ id, children }: { id: string; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `grp:${id}` });
+  return <div ref={setNodeRef} className={cn("rounded-2xl border bg-card p-4 transition", isOver && "border-primary bg-secondary")}>{children}</div>;
+}
+
+function NavModuleRow({ groupId, id, label, mi, total, onUp, onDown, onHide, targets, onMoveTo }: {
+  groupId: string; id: string; label: string; mi: number; total: number;
+  onUp: () => void; onDown: () => void; onHide: () => void;
+  targets: { i: number; title: string }[]; onMoveTo: (i: number) => void;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `mod:${groupId}:${id}` });
+  const { setNodeRef: setDrop, isOver } = useDroppable({ id: `mod:${groupId}:${id}` });
+  return (
+    <div ref={setDrop} className={cn("flex items-center gap-2 rounded-xl border bg-background p-2", isOver && "border-primary", isDragging && "opacity-40")}>
+      <button ref={setNodeRef} {...attributes} {...listeners} className="cursor-grab touch-none text-muted-foreground hover:text-primary active:cursor-grabbing" aria-label={`Drag ${label}`}><GripVertical className="size-4" /></button>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold">{label}</span>
+      <Button size="icon" variant="ghost" className="size-7" onClick={onUp} disabled={mi === 0} aria-label="Move up"><ArrowUp /></Button>
+      <Button size="icon" variant="ghost" className="size-7" onClick={onDown} disabled={mi === total - 1} aria-label="Move down"><ArrowDown /></Button>
+      {targets.length > 0 && (
+        <select className="h-7 rounded-md border bg-card px-1 text-xs" value="" onChange={(e) => { if (e.target.value !== "") onMoveTo(Number(e.target.value)); }} aria-label="Move to group">
+          <option value="">Move to…</option>
+          {targets.map((t) => <option key={t.i} value={t.i}>{t.title}</option>)}
+        </select>
+      )}
+      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={onHide}>Hide</Button>
     </div>
   );
 }

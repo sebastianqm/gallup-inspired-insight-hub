@@ -16,6 +16,8 @@ type State = {
   sessionId: string;
   setBlockId: (b: string | null) => void;
   canAccess: (resource: string) => boolean;
+  accessMap: AccessMap;
+  accessEnabled: boolean;
 };
 const Ctx = createContext<State | null>(null);
 
@@ -78,6 +80,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         sessionId,
         setBlockId,
         canAccess: resource => hasAccess(me.data.permissions.role, resource, me.data.permissions.access as AccessMap, me.data.permissions.enabled),
+        accessMap: me.data.permissions.access as AccessMap,
+        accessEnabled: me.data.permissions.enabled,
       }}
     >
       {children}

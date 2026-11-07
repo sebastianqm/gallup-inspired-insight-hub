@@ -8,6 +8,7 @@ export const MODULES = [
   { id: "audit", label: "Trace detail", path: "/audit", devOnly: false },
   { id: "admin", label: "User management", path: "/admin", devOnly: true },
   { id: "journey", label: "User journeys", path: "/journey", devOnly: true },
+  { id: "network", label: "Block Network", path: "/network", devOnly: true },
   { id: "agents", label: "AI Agents Management", path: "/agents", devOnly: true },
   { id: "customize", label: "App Customization", path: "/customize", devOnly: true },
   { id: "preview", label: "User Preview", path: "/preview", devOnly: true },
@@ -37,7 +38,8 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
     if (id === "org") return (role === "manager" || role === "developer") && (overrides[resource] ?? true);
     if (id === "hrplans") return (role === "hr" || role === "developer") && (overrides[resource] ?? true);
     if (role === "developer") return ["tests", "audit"].includes(id ?? "") ? overrides[resource] ?? true : false;
-    if (role === "hr") return overrides[resource] ?? false;
+    // HR lands on the Organization overview (Home shows aggregates only and hides teams under 5 respondents).
+    if (role === "hr") return overrides[resource] ?? id === "home";
     return overrides[resource] ?? id !== "audit";
   }
   if (kind === "agent" && AGENTS.some(a => a === id)) return role === "hr" || role === "employee" ? false : overrides[resource] ?? true;
@@ -45,7 +47,6 @@ export function hasAccess(role: ManagedRole, resource: string, overrides: Access
 }
 export function moduleFromPath(path: string) {
   if (path.startsWith("/blocks/")) return "builder";
-  if (path === "/network") return "journey";
   return MODULES.find(m => m.path === path)?.id;
 }
 export function sumKnownCosts(rows: { cost: number | null; currency: string | null }[]) {
