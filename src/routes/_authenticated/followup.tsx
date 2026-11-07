@@ -71,7 +71,8 @@ function FollowUp() {
         <div className="mb-4 flex gap-2"><Button variant={!past?"default":"outline"} onClick={()=>setPast(false)}>Current plans</Button><Button variant={past?"default":"outline"} onClick={()=>setPast(true)}>Past plans</Button></div>
         <div className="space-y-5">
           {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
-          {plans.data?.filter(p=>past?["completed","removed"].includes(p.status):!["completed","removed"].includes(p.status)).map((p) => {
+          {plans.data?.filter(p=>{ const legacy = p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_")); const closed = ["completed","removed"].includes(p.status) || legacy; return past ? closed : !closed; }).map((p) => {
+            const legacy = p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_"));
             const o = p.outcomes[0];
             const live = p.plan_blocks.filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position);
             return (
@@ -79,9 +80,9 @@ function FollowUp() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
                   {p.is_simulated && <Pill>Simulated history</Pill>}<span className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</span>
-                  <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
+                  <Pill tone="navy">{p.status.replace("_", " ")}</Pill>{legacy && !p.is_simulated && <Pill help="Created before Follow-up became a fixed step. Kept read-only for history.">Legacy · read-only</Pill>}
                 </div>
-                {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} readOnly={p.status === "completed"} />}
+                {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} readOnly={p.status === "completed" || legacy} />}
                 {o ? [...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (
                   <div key={o.outcome_id} className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
                     <Stat label={`Baseline (n=${o.n_baseline})`} value={fmt(o.baseline, 2)} />
