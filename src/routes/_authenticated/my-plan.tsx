@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Circle, Clock } from "lucide-react";
+import { CheckCircle2, Circle, Clock, MessageCircle, Send } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { getMyThread, postMyMessage } from "@/lib/followup-actions.functions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -97,9 +99,45 @@ function MyPlan() {
                 )}
               </div>
             )}
+            {!p.isSimulated && <MyThread planId={p.planId} locked={p.readOnly || !["accepted","in_progress"].includes(p.status)} />}
           </Panel>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Permanent conversation with the manager for this plan; read-only once the plan closes. */
+function MyThread({ planId, locked }: { planId: string; locked: boolean }) {
+  const qc = useQueryClient();
+  const key = ["my-thread", planId];
+  const { data } = useQuery({ queryKey: key, queryFn: () => getMyThread({ data: { planId } }), refetchInterval: 15000 });
+  const [text, setText] = useState("");
+  const post = useMutation({
+    mutationFn: () => postMyMessage({ data: { planId, body: text } }),
+    onSuccess: () => { setText(""); void qc.invalidateQueries({ queryKey: key }); },
+    onError: e => toast.error(e instanceof Error ? e.message : "Could not send."),
+  });
+  if (locked && !data?.length) return null;
+  return (
+    <div className="mt-4 rounded-2xl border bg-background p-4">
+      <div className="flex items-center gap-2 text-sm font-bold"><MessageCircle className="size-4 text-primary" /> Conversation with your manager</div>
+      <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+        {!data?.length && <p className="py-2 text-xs text-muted-foreground">No messages yet. Ask your manager anything about this plan — messages are saved.</p>}
+        {data?.map(m => (
+          <div key={m.id} className={cn("max-w-[85%] rounded-2xl px-3 py-2 text-sm", m.sender_role === "employee" ? "ml-auto bg-primary text-primary-foreground" : "border bg-card")}>
+            {m.kind === "reminder" && <div className="mb-0.5 text-[10px] font-bold uppercase opacity-80">Reminder</div>}
+            <p className="whitespace-pre-wrap">{m.body}</p>
+            <div className="mt-1 text-[10px] opacity-70">{new Date(m.created_at).toLocaleString()}</div>
+          </div>
+        ))}
+      </div>
+      {locked ? <p className="mt-2 text-xs text-muted-foreground">This plan is closed — the conversation is read-only.</p> : (
+        <form className="mt-2 flex gap-2" onSubmit={e => { e.preventDefault(); if (text.trim()) post.mutate(); }}>
+          <Textarea value={text} onChange={e => setText(e.target.value)} placeholder="Reply to your manager…" aria-label="Reply to your manager" rows={2} className="min-h-0 flex-1 resize-none" />
+          <Button type="submit" size="icon" disabled={!text.trim() || post.isPending} aria-label="Send reply"><Send /></Button>
+        </form>
+      )}
     </div>
   );
 }

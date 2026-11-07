@@ -1,19 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, MinusCircle, Send, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lock, MinusCircle, Send, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { getManagerPlanHistory, getTeamLearningStats, getManagerEscalations, sendBarrierToHR } from "@/lib/plan-screens.functions";
 import { answerFollowup, logEvent } from "@/lib/huddle.functions";
-import { FOLLOW_UP_QUESTIONS, isPulseOpen, pulseWindow } from "@/lib/lifecycle.rules";
+import { FOLLOW_UP_QUESTIONS, canSendPulseNow, closeReadiness, isPulseOpen, pulseWindow } from "@/lib/lifecycle.rules";
+import { closePulseNow, getPulseCount, sendPulseNow } from "@/lib/followup-actions.functions";
 import { blocksQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { TeamProgress } from "@/components/hu/TeamProgress";
+import { TeamProgress, teamProgressQ } from "@/components/hu/TeamProgress";
 import { FinancialImpactPanel } from "@/components/hu/FinancialImpactPanel";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 
@@ -80,7 +81,7 @@ function FollowUp() {
                   {p.is_simulated && <Pill>Simulated history</Pill>}<span className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</span>
                   <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
                 </div>
-                {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} />}
+                {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} readOnly={p.status === "completed"} />}
                 {o ? [...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (
                   <div key={o.outcome_id} className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
                     <Stat label={`Baseline (n=${o.n_baseline})`} value={fmt(o.baseline, 2)} />
@@ -131,44 +132,68 @@ type FollowUpPlan = {
   plan_followups: { baseline_score: number | null; delta: number | null; reference_wave_id: string | null; reference_wave_score: number | null; did_what_we_said: string | null; made_difference: string | null; pulse_score: number | null; n_pulse: number | null; comparable: boolean } | null;
 };
 
-/** Fixed Follow-up system step: pulse status, the two closing questions and the final answers. */
-function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
-  plan: FollowUpPlan;
+/** Fixed Follow-up system step: pulse controls, closing conditions, the two closing questions and the final answers. */
+function FollowUpStep({ plan: p, role, onClose, closing }: {
+  plan: FollowUpPlan & { plan_blocks: { decision: string; completion_status: string | null }[] };
   role: string;
-  onSend: (planId: string) => void;
+  onSend?: (planId: string) => void;
   onClose: (v: { planId: string; didWhatWeSaid: "yes" | "partly" | "no"; madeDifference: "yes" | "unsure" | "no" }) => void;
   closing: boolean;
 }) {
+  const qc = useQueryClient();
   const [did, setDid] = useState<"yes" | "partly" | "no" | null>(null);
   const [diff, setDiff] = useState<"yes" | "unsure" | "no" | null>(null);
-  const sent = p.events.some((e) => e.event_code === "FOLLOWUP" && e.event_type === "followup_sent");
   const fu = p.plan_followups;
   const today = new Date().toISOString().slice(0, 10);
-  const open = p.follow_up_date ? isPulseOpen(p.follow_up_date, today) : false;
+  const open = !fu && p.status === "in_progress" && !!p.follow_up_date && p.follow_up_date <= today && isPulseOpen(p.follow_up_date, today);
   const closes = p.follow_up_date ? pulseWindow(p.follow_up_date).closes : null;
   const answered = !!fu?.did_what_we_said;
-  const canAnswer = !open && role === "Manager" && p.status === "in_progress" && !!fu && !answered;
+  const isMgr = role === "Manager";
+  const results = p.plan_blocks.filter(b => b.decision !== "removed").map(b => b.completion_status);
+  const progress = useQuery({ ...teamProgressQ, enabled: isMgr });
+  const membersPending = progress.data?.plans[p.plan_id]?.rows.filter(r => r.progress < 1).length ?? 0;
+  const ready = closeReadiness({ status: p.status, blockResults: results, pulseClosed: !!fu, membersPending });
+  const count = useQuery({ queryKey: ["pulse-count", p.plan_id], queryFn: () => getPulseCount({ data: { planId: p.plan_id } }), enabled: isMgr && open, refetchInterval: 15000 });
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["manager-history"] }); qc.invalidateQueries({ queryKey: ["pulse-count", p.plan_id] }); };
+  const send = useMutation({ mutationFn: () => sendPulseNow({ data: { planId: p.plan_id } }), onSuccess: (r) => { refresh(); toast.success(`Pulse open — ${r.notified} member${r.notified === 1 ? "" : "s"} notified.`); }, onError: (e) => toast.error(e instanceof Error ? e.message : "Could not send the pulse.") });
+  const shut = useMutation({ mutationFn: () => closePulseNow({ data: { planId: p.plan_id } }), onSuccess: () => { refresh(); toast.success("Pulse closed. Now answer the two questions to close the plan."); }, onError: (e) => toast.error(e instanceof Error ? e.message : "Could not close the pulse.") });
+  const canSend = isMgr && canSendPulseNow({ status: p.status, blockResults: results, hasFollowup: !!fu }) && !open;
+  const canAnswer = isMgr && ready.canClose && !answered;
   return (
-    <div className="rounded-lg border border-dashed bg-background px-3 py-2">
+    <div className="rounded-2xl border border-dashed bg-background p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs font-semibold text-primary">FOLLOW-UP</span>
-        <span className="flex-1 text-sm">Follow-up pulse · {p.focus_item} is re-asked{p.follow_up_date ? ` · due ${p.follow_up_date}` : ""}</span>
+        <span className="flex-1 text-sm">Team pulse · {p.focus_item} is re-asked{p.follow_up_date ? ` · scheduled ${p.follow_up_date}` : ""}</span>
         <Pill tone="navy" help="Follow-up is a fixed system step, not a block. It is never ranked, replaced or costed, and it produces the plan's outcome.">System step</Pill>
-        {sent ? <Pill>pulse sent</Pill> : role === "Manager" && ["accepted", "in_progress"].includes(p.status) && (
-          <Button size="sm" onClick={() => onSend(p.plan_id)}><Send /> Send follow-up pulse</Button>
-        )}
+        {canSend && <Button size="sm" disabled={send.isPending} onClick={() => send.mutate()} help="Opens the one-question pulse today and notifies every team member."><Send /> Send pulse now</Button>}
+        {open && isMgr && <Button size="sm" variant="outline" disabled={shut.isPending} onClick={() => shut.mutate()} help="Stops collecting answers now and stores the team average (hidden if fewer than 5 answered)."><Lock /> Close pulse now</Button>}
       </div>
-      {open && <p className="mt-1.5 text-xs text-muted-foreground">Team pulse is open until {closes} — members answer one question in My team plan.</p>}
-      {fu && !open && (
-        <p className="mt-1.5 text-xs text-muted-foreground">
+      {open && <p className="mt-2 text-xs text-muted-foreground">Pulse is open until {closes}{count.data ? ` · ${count.data.answers} answer${count.data.answers === 1 ? "" : "s"} so far` : ""}. At least 5 answers are needed to show a result.</p>}
+      {fu && (
+        <p className="mt-2 text-xs text-muted-foreground">
           Pulse closed{fu.n_pulse !== null ? ` · ${fu.n_pulse} answers` : ""}{fu.comparable && fu.pulse_score !== null ? ` · team pulse ${fmt(fu.pulse_score, 2)}` : " · Fewer than 5 answers, result hidden"}.
         </p>
       )}
-      {fu && !open && fu.comparable && <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5"><Stat label="Baseline" value={fmt(fu.baseline_score,2)} /><Stat label="Pulse score" value={fmt(fu.pulse_score,2)} /><Stat label="Answers" value={String(fu.n_pulse ?? 0)} /><Stat label="Change" value={signed(fu.delta)} /><Stat label={`Reference survey ${fu.reference_wave_id ?? ""}`} value={fmt(fu.reference_wave_score,2)} /></div>}
+      {fu && fu.comparable && <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5"><Stat label="Baseline" value={fmt(fu.baseline_score,2)} /><Stat label="Pulse score" value={fmt(fu.pulse_score,2)} /><Stat label="Answers" value={String(fu.n_pulse ?? 0)} /><Stat label="Change" value={signed(fu.delta)} /><Stat label={`Reference survey ${fu.reference_wave_id ?? ""}`} value={fmt(fu.reference_wave_score,2)} /></div>}
+      {!answered && isMgr && ["accepted", "in_progress"].includes(p.status) && (
+        <div className="mt-3 rounded-xl bg-secondary/60 p-3">
+          <Label>Before you close this plan</Label>
+          <ul className="mt-2 space-y-1.5">
+            {ready.checks.map(c => (
+              <li key={c.id} className="flex items-center gap-2 text-sm">
+                {c.ok ? <CheckCircle2 className="size-4 text-primary" /> : c.blocking ? <XCircle className="size-4 text-destructive" /> : <AlertTriangle className="size-4 text-peach-foreground" />}
+                <span className={c.ok ? "" : "font-medium"}>{c.label}</span>
+                {!c.blocking && !c.ok && <span className="text-xs text-muted-foreground">— you can still close; send them a reminder below</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted-foreground">Once closed, the plan is read-only: members can no longer mark activities and conversations stay saved for reference.</p>
+        </div>
+      )}
       {answered ? (
-        <p className="mt-1.5 text-xs text-muted-foreground">“{FOLLOW_UP_QUESTIONS[0]}” — <strong>{fu.did_what_we_said}</strong> · “{FOLLOW_UP_QUESTIONS[1]}” — <strong>{fu.made_difference}</strong></p>
+        <p className="mt-2 text-xs text-muted-foreground">“{FOLLOW_UP_QUESTIONS[0]}” — <strong>{fu!.did_what_we_said}</strong> · “{FOLLOW_UP_QUESTIONS[1]}” — <strong>{fu!.made_difference}</strong></p>
       ) : canAnswer ? (
-        <div className="mt-2 space-y-2">
+        <div className="mt-3 space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[0]}</span>
             {(["yes", "partly", "no"] as const).map((v) => <Button key={v} size="sm" variant={did === v ? "default" : "outline"} onClick={() => setDid(v)}>{v.charAt(0).toUpperCase()+v.slice(1)}</Button>)}
@@ -177,10 +202,10 @@ function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
             <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[1]}</span>
             {(["yes", "unsure", "no"] as const).map((v) => <Button key={v} size="sm" variant={diff === v ? "default" : "outline"} onClick={() => setDiff(v)}>{v === "unsure" ? "Not sure" : v.charAt(0).toUpperCase()+v.slice(1)}</Button>)}
           </div>
-          <Button size="sm" disabled={!did || !diff || closing} onClick={() => did && diff && onClose({ planId: p.plan_id, didWhatWeSaid: did, madeDifference: diff })}>Close plan with these answers</Button>
+          <Button size="sm" disabled={!did || !diff || closing} onClick={() => did && diff && (membersPending === 0 || window.confirm(`${membersPending} member(s) still have pending activities. Close the plan anyway? They won't be able to finish afterwards.`)) && onClose({ planId: p.plan_id, didWhatWeSaid: did, madeDifference: diff })}><Lock /> Close plan with these answers</Button>
         </div>
-      ) : (
-        <p className="mt-1.5 text-xs text-muted-foreground">Then answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”.</p>
+      ) : !isMgr || answered ? null : (
+        <p className="mt-2 text-xs text-muted-foreground">Then answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”.</p>
       )}
     </div>
   );

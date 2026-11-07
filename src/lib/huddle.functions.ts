@@ -359,6 +359,9 @@ export const answerFollowup = createServerFn({ method: "POST" })
     if (!plan || plan.is_simulated || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
     const { data: fu } = await s.db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
     if (!fu) throw new Error("The follow-up pulse is still open. It closes 7 days after the Follow-up date.");
+    const { data: pbs } = await s.db.from("plan_blocks").select("decision,completion_status").eq("plan_id", data.planId);
+    const missing = (pbs ?? []).filter(b => b.decision !== "removed" && !b.completion_status).length;
+    if (missing) throw new Error(`Record a result for every block first (${missing} missing).`);
     const { data: teamRow } = await s.db.from("teams").select("manager_id").eq("team_id", plan.team_id).single();
     const { error: fuError } = await s.db.from("plan_followups").update({ did_what_we_said: data.didWhatWeSaid, made_difference: data.madeDifference, answered_at: new Date().toISOString(), answered_by: teamRow?.manager_id ?? null }).eq("plan_id", data.planId);
     if (fuError) throw new Error(fuError.message);
