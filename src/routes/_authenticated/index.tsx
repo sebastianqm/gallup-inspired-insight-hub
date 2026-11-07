@@ -186,7 +186,7 @@ function ManagerHome() {
                 {focusPlan ? (
                   <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open Plan #{planNumber(plans.data, focusPlan.plan_id) ?? focusPlan.plan_id} <ArrowRight /></Button>
                 ) : (
-                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { step: 1, ...(area ? { area } : {}) })} disabled={!canPlan}>
+                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { step: 1, area: area ?? undefined })} disabled={!canPlan}>
                     <Sparkles /> {hasPlan ? "Start another plan" : "Build my action plan"}
                   </Button>
                 )}
