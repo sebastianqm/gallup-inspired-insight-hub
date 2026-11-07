@@ -112,6 +112,102 @@ function FollowUp() {
         </div>
       )}
       {role === "Manager" && <FinancialImpactPanel />}
+      <BlockAssociations effects={effects.data} name={name} />
+    </div>
+  );
+}
+
+type FollowUpPlan = {
+  plan_id: string;
+  status: string;
+  focus_item: string | null;
+  follow_up_date: string | null;
+  events: { event_type: string; event_code: string | null }[];
+  plan_followups: { did_what_we_said: string | null; made_difference: string | null; pulse_score: number | null; n_pulse: number | null; comparable: boolean }[];
+};
+
+/** Fixed Follow-up system step: pulse status, the two closing questions and the final answers. */
+function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
+  plan: FollowUpPlan;
+  role: string;
+  onSend: (planId: string) => void;
+  onClose: (v: { planId: string; didWhatWeSaid: "yes" | "partly" | "no"; madeDifference: "yes" | "unsure" | "no" }) => void;
+  closing: boolean;
+}) {
+  const [did, setDid] = useState<"yes" | "partly" | "no" | null>(null);
+  const [diff, setDiff] = useState<"yes" | "unsure" | "no" | null>(null);
+  const sent = p.events.some((e) => e.event_code === "FOLLOWUP" && e.event_type === "followup_sent");
+  const fu = p.plan_followups[0];
+  const today = new Date().toISOString().slice(0, 10);
+  const open = p.follow_up_date ? isPulseOpen(p.follow_up_date, today) : false;
+  const closes = p.follow_up_date ? pulseWindow(p.follow_up_date).closes : null;
+  const answered = !!fu?.did_what_we_said;
+  const canAnswer = role === "Manager" && p.status === "in_progress" && !!fu && !answered;
+  return (
+    <div className="rounded-lg border border-dashed bg-background px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xs font-semibold text-primary">FOLLOW-UP</span>
+        <span className="flex-1 text-sm">Follow-up pulse · {p.focus_item} is re-asked{p.follow_up_date ? ` · due ${p.follow_up_date}` : ""}</span>
+        <Pill tone="navy" help="Follow-up is a fixed system step, not a block. It is never ranked, replaced or costed, and it produces the plan's outcome.">System step</Pill>
+        {sent ? <Pill>pulse sent</Pill> : role === "Manager" && ["accepted", "in_progress"].includes(p.status) && (
+          <Button size="sm" onClick={() => onSend(p.plan_id)}><Send /> Send follow-up pulse</Button>
+        )}
+      </div>
+      {open && <p className="mt-1.5 text-xs text-muted-foreground">Team pulse is open until {closes} — members answer one question in My team plan.</p>}
+      {fu && !open && (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Pulse closed{fu.n_pulse !== null ? ` · ${fu.n_pulse} answers` : ""}{fu.comparable && fu.pulse_score !== null ? ` · team pulse ${fmt(fu.pulse_score, 2)}` : " · not enough answers to compare (privacy)"}.
+        </p>
+      )}
+      {answered ? (
+        <p className="mt-1.5 text-xs text-muted-foreground">“{FOLLOW_UP_QUESTIONS[0]}” — <strong>{fu.did_what_we_said}</strong> · “{FOLLOW_UP_QUESTIONS[1]}” — <strong>{fu.made_difference}</strong></p>
+      ) : canAnswer ? (
+        <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[0]}</span>
+            {(["yes", "partly", "no"] as const).map((v) => <Button key={v} size="sm" variant={did === v ? "default" : "outline"} onClick={() => setDid(v)}>{v}</Button>)}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[1]}</span>
+            {(["yes", "unsure", "no"] as const).map((v) => <Button key={v} size="sm" variant={diff === v ? "default" : "outline"} onClick={() => setDiff(v)}>{v}</Button>)}
+          </div>
+          <Button size="sm" disabled={!did || !diff || closing} onClick={() => did && diff && onClose({ planId: p.plan_id, didWhatWeSaid: did, madeDifference: diff })}>Close plan with these answers</Button>
+        </div>
+      ) : (
+        <p className="mt-1.5 text-xs text-muted-foreground">Then answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”.</p>
+      )}
+    </div>
+  );
+}
+
+/** Block associations table (real + simulated history from the learning stats view). */
+function BlockAssociations({ effects, name }: { effects: { block_id: string; cycles: number; mean_delta: number; reportable: boolean }[] | undefined; name: (id: string) => string }) {
+  return (
+    <Panel className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label>Block associations</Label>
+        <Pill tone="warn">Illustrative only. Not enough cycles for a reliable estimate.</Pill>
+      </div>
+      <table className="mt-3 w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+            <th className="py-2">Block</th><th className="text-right">Cycles</th><th className="text-right">Mean focus-item change associated with completion</th><th className="text-right">Reportable</th>
+          </tr>
+        </thead>
+        <tbody>
+          {effects?.map((e) => (
+            <tr key={e.block_id} className="border-b last:border-0">
+              <td className="py-2"><span className="font-mono font-semibold">{e.block_id}</span> {name(e.block_id)}</td>
+              <td className="text-right tabular-nums">{e.cycles}</td>
+              <td className="text-right tabular-nums">{signed(e.mean_delta)}</td>
+              <td className="text-right">{e.reportable ? <Pill tone="ok">yes</Pill> : <Pill>no (&lt;10 cycles)</Pill>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
       <Panel className="mt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label>Block associations</Label>
