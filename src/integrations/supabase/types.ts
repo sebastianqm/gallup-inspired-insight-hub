@@ -514,36 +514,51 @@ export type Database = {
       ai_provider_accounts: {
         Row: {
           account_type: string
+          api_version: string | null
           created_at: string
           created_by: string
           credential_ciphertext: string
+          deployment: string | null
           enabled: boolean
+          endpoint: string | null
           id: string
           label: string
+          last_test_at: string | null
+          last_test_ok: boolean | null
           provider: string
           updated_at: string
           updated_by: string
         }
         Insert: {
           account_type: string
+          api_version?: string | null
           created_at?: string
           created_by: string
           credential_ciphertext: string
+          deployment?: string | null
           enabled?: boolean
+          endpoint?: string | null
           id?: string
           label: string
+          last_test_at?: string | null
+          last_test_ok?: boolean | null
           provider: string
           updated_at?: string
           updated_by: string
         }
         Update: {
           account_type?: string
+          api_version?: string | null
           created_at?: string
           created_by?: string
           credential_ciphertext?: string
+          deployment?: string | null
           enabled?: boolean
+          endpoint?: string | null
           id?: string
           label?: string
+          last_test_at?: string | null
+          last_test_ok?: boolean | null
           provider?: string
           updated_at?: string
           updated_by?: string
