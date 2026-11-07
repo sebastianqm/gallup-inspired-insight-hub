@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { readAllRows } from "./pagination";
 
 const must = <T,>(r: { data: T | null; error: { message: string } | null }) => {
   if (r.error) throw new Error(r.error.message);
@@ -54,12 +55,11 @@ export const plansQ = (teamId: string) =>
   queryOptions({
     queryKey: ["plans", teamId],
     queryFn: async () =>
-      must(
-        await supabase
+      readAllRows((from,to) => supabase
           .from("plans")
           .select("*, plan_blocks(*), outcomes(*), events(*), plan_followups(*)")
           .eq("team_id", teamId)
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false }).order("plan_id").range(from,to),
       ),
   });
 export const tracesQ = (term: string) =>

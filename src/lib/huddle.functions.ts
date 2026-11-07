@@ -523,14 +523,15 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   });
   await safe("Simulated history follows library rules", async () => {
     const cat=await s.loadCatalog();
-    const {data:plans,error}=await s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true);
-    if(error) throw new Error(error.message);
+    const { readAllRows } = await import("./pagination");
+    const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true).order("plan_id").range(from,to));
     const {simulatedSequenceValid}=await import("./plan-screens.rules");
     const invalid=(plans??[]).filter(p=>!simulatedSequenceValid(p,cat.blocks,cat.edges));
     add("Simulated history follows library rules",invalid.length===0,`${plans?.length??0} simulated plans checked; ${invalid.length} invalid. ${invalid.map(p=>p.plan_id).join(", ")}${!plans?.length ? " No simulated plans installed — structural data acceptance unverified." : ""}`);
   });
   await safe("Simulated history has no side effects and counts in learning", async () => {
-    const {data:plans}=await s.db.from("plans").select("plan_id").eq("is_simulated",true);
+    const { readAllRows } = await import("./pagination");
+    const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id").eq("is_simulated",true).order("plan_id").range(from,to));
     const ids=(plans??[]).map(p=>p.plan_id);
     const [jobs,notifications,stats,portfolio]=await Promise.all([
       s.db.from("block_learning_jobs").select("id").in("plan_id",ids.length?ids:[""]),
@@ -546,10 +547,11 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     add("Simulated history has no side effects and counts in learning",pass,`${ids.length} simulated plans; jobs ${jobs.data?.length??0}; notifications ${notifications.data?.length??0}; ${JSON.stringify(audit)}${!ids.length?"; no simulated rows to validate actual historical inclusion":""}`);
   });
   await safe("Every closed plan has one Follow-up and one outcome", async () => {
-    const r=await s.db.from("plans").select("plan_id,plan_followups(plan_id),outcomes(outcome_id)").eq("status","completed");
-    if(r.error) throw new Error(r.error.message);
-    const invalid=r.data.filter(p=>!p.plan_followups || p.outcomes.length!==1);
-    add("Every closed plan has one Follow-up and one outcome",invalid.length===0,`${r.data.length} closed plans; ${invalid.length} violations: ${invalid.map(p=>p.plan_id).join(", ")}. Existing history was not changed.`);
+    const { readAllRows } = await import("./pagination");
+    const { closureAudit } = await import("./plan-screens.rules");
+    const rows=await readAllRows((from,to)=>s.db.from("plans").select("plan_id,closed_at,plan_followups(plan_id),outcomes(outcome_id)").eq("status","completed").order("plan_id").range(from,to));
+    const {closed,older,invalid}=closureAudit(rows);
+    add("Every closed plan has one Follow-up and one outcome",invalid.length===0,`${closed.length} closed plans; ${invalid.length} violations: ${invalid.map(p=>p.plan_id).join(", ") || "none"}. ${older.length} older plans closed before the Follow-up step, not changed: ${older.map(p=>p.plan_id).join(", ") || "none"}.`);
   });
   await safe("Signal computed", async () => {
     const a = await s.analyze("T01");
@@ -642,15 +644,12 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   });
   await safe("Plan can be rebuilt from its trace", async () => {
     const first = await s.recommendCore("T01", "Manager");
-    const { data: t } = await s.db.from("traces").insert({
-      request_type: "recommend_dry_run", inputs: { team_id: "T01", role: "Manager" }, module_calls: first.calls as never,
-      validator_results: first.validators as never, model_version: "rec-v1 (deterministic)",
-    }).select("*").single();
-    if (!t) throw new Error("Trace was not created.");
+    // A dry-run trace stays in memory: diagnostics never alter application history.
+    const t = { inputs: { team_id: "T01" }, module_calls: first.calls };
     const calls = t.module_calls as { module: string; output: unknown }[];
     const original = calls.find((c) => c.module === "recommend")?.output as string[];
     const r = await s.recommendCore((t.inputs as { team_id: string }).team_id, "Manager");
-    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${t.trace_id}: ${original.join("→")} vs ${r.seq.join("→")}`);
+    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `Read-only dry-run trace: ${original.join("→")} vs ${r.seq.join("→")}`);
   });
   // Financial impact checks F1–F5 (financial-checks.server.ts)
   const { financialCheckDefs } = await import("./financial-checks.server");

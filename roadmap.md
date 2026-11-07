@@ -1,5 +1,13 @@
 # Roadmap
 
+## Prompt 3B corrections (no application data changes)
+- [x] Supplied migration 0051 applied verbatim and read back; tested rejection versus deletion and read-only history.
+- [x] Simulated-history check uses engine starter/reachability rules; closure scope excludes pre-Follow-up history without changing it.
+- [x] HR escalation plain-word DTOs show item, outcome, reason/date and waiting state; simulated inbox controls hidden.
+- [x] Employee history filtered server-side; ordered pagination covers HR, employee, manager progress/history and Builder plans.
+- [x] 260 tests and 23/23 live engine checks passed; Manager T01 Completed=2, Deleted=1 verified in browser.
+- [ ] Verify supplied 77-plan simulation batch and simulated HR inbox in real UI — batch is absent (0 simulated plans, 6 activity rows); no data loaded or changed. HR/employee live writes intentionally not exercised under no-data-change constraint.
+
 ## Action plan history (prompts 1-3)
 - [x] Prompt 1: migration 0048_action_plan_history.sql applied verbatim (simulation markers, 5 history tables, block_learning_stats view, guarded functions)
 - [x] Prompt 2: engine v1.0 rules (starter vs continuation eligibility, 1-3/5-exception size, evidence tie-break, learned score from block_learning_stats, history sentence), plan_recommendations writes, followup_sent event_code fix, plan closes only on Follow-up answers, team pulse (plan_pulse_answers, 7-day window, outcomes row), is_simulated stability filters (planNumber, signalQ, financial). Verified: 231 tests, typecheck/build OK, engine suite 18/18 in System Checks

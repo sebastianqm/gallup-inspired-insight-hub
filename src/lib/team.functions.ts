@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { readAllRows } from "./pagination";
+import { teamRanPlan } from "./plan-screens.rules";
 import { memberProgress, shouldStartPlan } from "./lifecycle.rules";
 
 export type MemberRow = { employeeId: string; name: string | null; role: string; viewedAt: string | null; completed: number; progress: number; tenure: string; workMode: string | null; employment: string | null; steps: { blockId: string; name: string; minutes: number | null; doneAt: string | null }[] };
@@ -23,9 +25,8 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
   const { isPulseOpen, pulseWindow } = await import("./lifecycle.rules");
   await db.rpc("start_due_plans");
   await closeDuePulses(me.team);
-  const { data: plans, error } = await db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,follow_up_date,is_simulated,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).in("status", OPEN).order("created_at");
-  if (error) throw new Error(error.message);
-  const { data: allPlans } = await db.from("plans").select("plan_id,created_at,is_simulated").eq("team_id", me.team);
+  const plans = (await readAllRows((from,to)=>db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,follow_up_date,is_simulated,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).in("status", OPEN).order("created_at").order("plan_id").range(from,to))).filter(teamRanPlan);
+  const allPlans = await readAllRows((from,to)=>db.from("plans").select("plan_id,created_at,is_simulated").eq("team_id", me.team).order("plan_id").range(from,to));
   const { planNumber } = await import("./utils");
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -39,11 +40,11 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
     }
   }
   const ids = (plans ?? []).map(p => p.plan_id);
-  const [{ data: mine }, { data: blocks }, { data: myPulses }] = await Promise.all([
-    db.from("plan_member_activity").select("plan_id,block_id").eq("employee_id", me.employeeId).eq("kind", "completed").in("plan_id", ids.length ? ids : [""]),
-    db.from("blocks").select("block_id,name,objective,instructions,duration_minutes,q12_item"),
+  const [mine, blocks, myPulses] = await Promise.all([
+    readAllRows((from,to)=>db.from("plan_member_activity").select("plan_id,block_id").eq("employee_id", me.employeeId).eq("kind", "completed").in("plan_id", ids.length ? ids : [""]).order("id").range(from,to)),
+    readAllRows((from,to)=>db.from("blocks").select("block_id,name,objective,instructions,duration_minutes,q12_item").order("block_id").range(from,to)),
     // Only whether THIS member answered — individual scores never leave the server.
-    db.from("plan_pulse_answers").select("plan_id").eq("employee_id", me.employeeId).in("plan_id", ids.length ? ids : [""]),
+    readAllRows((from,to)=>db.from("plan_pulse_answers").select("plan_id").eq("employee_id", me.employeeId).in("plan_id", ids.length ? ids : [""]).order("plan_id").range(from,to)),
   ]);
   const {data:items} = await db.from("q12_items").select("item_id,short_label");
   const answeredPulse = new Set((myPulses ?? []).map(x => x.plan_id));
@@ -109,14 +110,14 @@ export const getTeamPlanProgress = createServerFn({ method: "POST" }).middleware
   const { db, closeDuePulses } = await import("./huddle.server");
   await db.rpc("start_due_plans");
   await closeDuePulses(team);
-  const [{ data: members }, { data: plans }, { data: accounts }] = await Promise.all([
-    db.from("employees").select("employee_id,role,tenure_band,work_mode,employment_type").eq("team_id", team).eq("is_manager", false).is("termination_date", null).order("employee_id"),
-    db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).in("status", OPEN),
-    db.from("profiles").select("employee_id,full_name").eq("team_id", team).not("employee_id", "is", null),
+  const [members, plans, accounts] = await Promise.all([
+    readAllRows((from,to)=>db.from("employees").select("employee_id,role,tenure_band,work_mode,employment_type").eq("team_id", team).eq("is_manager", false).is("termination_date", null).order("employee_id").range(from,to)),
+    readAllRows((from,to)=>db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).in("status", OPEN).order("plan_id").range(from,to)),
+    readAllRows((from,to)=>db.from("profiles").select("employee_id,full_name").eq("team_id", team).not("employee_id", "is", null).order("id").range(from,to)),
   ]);
   const ids = (plans ?? []).map(p => p.plan_id);
-  const { data: act } = await db.from("plan_member_activity").select("plan_id,employee_id,kind,block_id,created_at").in("plan_id", ids.length ? ids : [""]);
-  const { data: blockRows } = await db.from("blocks").select("block_id,name,duration_minutes");
+  const act = await readAllRows((from,to)=>db.from("plan_member_activity").select("plan_id,employee_id,kind,block_id,created_at").in("plan_id", ids.length ? ids : [""]).order("id").range(from,to));
+  const blockRows = await readAllRows((from,to)=>db.from("blocks").select("block_id,name,duration_minutes").order("block_id").range(from,to));
   const result: Record<string, unknown> = {};
   for (const p of plans ?? []) {
     const seq = live(p);

@@ -7,6 +7,9 @@ export function canEditPlan(plan: { status: string }) { return plan.status === "
 export function canDeletePlan(plan: { status: string; is_draft?: boolean }) {
   return ["draft", "accepted", "in_progress"].includes(planStage(plan));
 }
+export function canRejectRecommendation(plan: { status: string; is_draft?: boolean; is_simulated?: boolean }) {
+  return planStage(plan) === "new" && !plan.is_simulated;
+}
 export function hasRunningArea(plans: { status: string; focus_item: string | null }[], area: string) {
   return plans.some(p => p.status === "in_progress" && p.focus_item === area);
 }
