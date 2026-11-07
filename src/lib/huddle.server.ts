@@ -9,6 +9,7 @@ import {
   replacementOptions,
   runValidators,
   scoreBlock,
+  trialLinksIn,
   type Block,
   type BlockHistoryStat,
   type Edge,
@@ -20,15 +21,17 @@ export const LATEST_WAVE = "W2";
 export const BASELINE_WAVE = "W0";
 
 export async function loadCatalog() {
-  const [b, e, s] = await Promise.all([
+  const [b, e, s, t] = await Promise.all([
     db.from("blocks").select("*"),
     db.from("block_edges").select("*"),
     db.from("sources").select("source_id"),
+    db.from("block_trial_links").select("from_block_id, to_block_id"),
   ]);
-  if (b.error || e.error || s.error) throw new Error("Could not load block library");
+  if (b.error || e.error || s.error || t.error) throw new Error("Could not load block library");
   return {
     blocks: b.data as unknown as Block[],
-    edges: e.data as Edge[],
+    // Catalog links plus the block agent's trial links (valid in plans, at most one per plan).
+    edges: [...(e.data as Edge[]), ...((t.data ?? []) as Edge[]).map((x) => ({ ...x, trial: true as const }))],
     sourceIds: (s.data ?? []).map((x) => x.source_id),
   };
 }
@@ -105,9 +108,11 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
   });
   const seq = buildSequence(scored, cat.edges, cat.blocks, ctx);
   calls.push({ module: "recommend", output: seq, scores: scored });
+  const trials = trialLinksIn(seq, cat.edges);
+  const trialNote = trials.length ? ` Includes one trial connection suggested by the block agent: ${trials.map((t) => `${t.from} > ${t.to}`).join(", ")}.` : "";
   const rationale = a.refused
     ? ""
-    : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team. ${historySentence(seq[0] ?? "", ctx.focusItem, histById.get(seq[0] ?? ""))}`;
+    : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team. ${historySentence(seq[0] ?? "", ctx.focusItem, histById.get(seq[0] ?? ""))}${trialNote}`;
   const validators = runValidators({ seq, role, blocks: cat.blocks, eligible, edges: cat.edges, sourceIds: cat.sourceIds, rationale, ctx });
   return { analysis: a, ctx, eligible, scored, seq, validators, calls, catalog: cat, rationale, history: histById };
 }
