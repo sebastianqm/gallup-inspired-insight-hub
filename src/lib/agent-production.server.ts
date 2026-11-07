@@ -122,11 +122,9 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
 
 /** Runs the deployed model with the deployed prompt. JSON contract and validators stay in production code. */
 export async function runLive(live: LiveAgent, system: string, messages: { role: 'user' | 'assistant'; content: string }[]) {
-  const { providerModel, configuredKey } = await import('./agent-execution.server');
-  const { resolveProviderCredential } = await import('./provider-account.server');
+  const { resolveModel } = await import('./agent-execution.server');
   const c = live.config;
-  const key = c.credential.startsWith('account:') ? await resolveProviderCredential(c) : configuredKey(c, { lovable: process.env['LOVABLE_API_KEY'], openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
-  const { model } = providerModel(c, key);
+  const { model } = await resolveModel(c, { lovable: process.env['LOVABLE_API_KEY'], openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
   const r = await generateText({ model, system, messages, abortSignal: AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
   if (!r.text.trim()) throw new Error('empty response');
   return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${r.response.modelId ?? c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
