@@ -9,7 +9,7 @@ import { availableBlock } from "@/lib/maturity.rules";
 import { EXAMPLES } from "@/components/hu/ChatPanel";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
-import { analyzeTeam, recommendPlan } from "@/lib/huddle.functions";
+import { analyzeTeam } from "@/lib/huddle.functions";
 import { getMyFinancialImpact } from "@/lib/financial.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ, waveShortLabel } from "@/lib/queries";
 import { HelpLabel } from "@/components/hu/Hint";
