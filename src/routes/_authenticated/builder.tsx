@@ -240,7 +240,8 @@ function Builder() {
   const step4Blocker = scheduleBlocker(steps);
   const draggingBlock = dragging ? byId(dragging.startsWith("lib:") ? dragging.slice(4) : steps.find((s) => s.uid === dragging)?.block_id ?? "") : undefined;
 
-  const editorCanvas = (
+  // Built lazily: it dereferences the selected plan, which does not exist on step 1.
+  const renderEditorCanvas = () => (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         {/* Library */}
@@ -538,7 +539,7 @@ function Builder() {
                 <h2 className="font-display text-lg font-bold">3 · Adjust</h2>
                 <p className="text-sm text-muted-foreground">Drag, reorder, replace or remove blocks. Every change is checked live against the Action Graph.</p>
               </div>
-              {editorCanvas}
+              {renderEditorCanvas()}
               <WizardFooter
                 back={() => goStep(2)}
                 continueLabel="Continue — schedule"
@@ -646,7 +647,7 @@ function Builder() {
       ) : !plan ? (
         <Empty>No plans in this group.</Empty>
       ) : (
-        editorCanvas
+        renderEditorCanvas()
       )}
       <ProposalReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} name={reviewProposal.name} area={reviewProposal.area} pending={proposeMut.isPending} review={proposeMut.isPending ? undefined : proposeMut.data} error={proposeMut.isPending ? null : proposeMut.error} />
 
