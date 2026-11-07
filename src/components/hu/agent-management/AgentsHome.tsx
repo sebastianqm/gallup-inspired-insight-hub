@@ -17,7 +17,7 @@ type Credential = Overview['credentials'][number];
 type Provider = 'openai' | 'anthropic' | 'google' | 'azure';
 const icons: Record<string, typeof Bot> = { orchestrator: Shuffle, data: Database, evidence: BookOpen, coach: MessageCircle };
 const providerName: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google', azure: 'Azure AI Foundry', lovable_gateway: 'Built-in AI' };
-const chartColors = ['hsl(var(--primary))', 'var(--color-lavender, #b7a6e8)', 'var(--color-peach, #f4b393)', 'var(--color-mint, #9ad8c0)', 'var(--color-sun, #f2d06b)'];
+const chartColors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 const field = (c: Credential, k: 'provider' | 'deployment') => (c as Record<string, unknown>)[k] as string | null | undefined;
 function credentialProvider(c: Credential): Provider | null {
   if (c.id === 'lovable') return null;
