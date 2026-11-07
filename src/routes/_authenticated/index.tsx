@@ -55,20 +55,7 @@ function ManagerHome() {
   const approved = new Set((blocks ?? []).filter((b) => availableBlock(b,Date.now()) && b.q12_item !== "any").map((b) => b.q12_item));
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
-  const rec = useMutation({
-    mutationFn: () => recommendPlan({ data: { teamId, ...(area ? { focusItem: area } : {}) } }),
-    onSuccess: (r) => {
-      if (!r.ok) {
-        const failed = r.validators.filter((v) => !v.pass).map((v) => v.name).join(", ");
-        toast.error(`Plan not saved. Validator failed: ${failed}`);
-        return;
-      }
-      qc.invalidateQueries({ queryKey: ["plans", teamId] });
-      toast.success("Recommended plan ready for your review.");
-      nav({ to: "/builder", search: r.planId ? { plan: r.planId } : {} });
-    },
-    onError: (e) => toast.error(e.message),
-  });
+  // "Build my action plan" opens the guided flow at step 1 with the chosen area; the builder creates the recommendation.
 
   const downloadPdf = async () => {
     if (!signal.data || signal.data.refused || !team) { toast.info("Your team data is still loading. Try again in a moment."); return; }
@@ -199,8 +186,8 @@ function ManagerHome() {
                 {focusPlan ? (
                   <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open Plan #{planNumber(plans.data, focusPlan.plan_id) ?? focusPlan.plan_id} <ArrowRight /></Button>
                 ) : (
-                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => rec.mutate()} disabled={rec.isPending || !canPlan}>
-                    <Sparkles /> {rec.isPending ? "Building plan…" : hasPlan ? "Start another plan" : "Build my action plan"}
+                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { step: 1, ...(area ? { area } : {}) })} disabled={!canPlan}>
+                    <Sparkles /> {hasPlan ? "Start another plan" : "Build my action plan"}
                   </Button>
                 )}
                 {area && area !== s.suggestedItem ? (
