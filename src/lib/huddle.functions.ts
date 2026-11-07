@@ -97,8 +97,38 @@ export const savePlan = createServerFn({ method: "POST" })
     // Fixed Follow-up system step: last block due date + measurement window (default 6 weeks, or a longer block window).
     const planBlocks = r.catalog.blocks.filter((b) => seq.includes(b.block_id));
     const followUp = seq.length ? followUpDate(data.steps, planBlocks) : null;
-    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager", follow_up_date: followUp }).eq("plan_id", data.planId);
+    // Compare with the agent's recommendation: accepted (no change) or changed, with a one-line summary.
+    const recommended = (pl?.recommended_sequence ?? "").split(" > ").filter(Boolean);
+    const removed = recommended.filter((id) => !seq.includes(id));
+    const added = seq.filter((id) => !recommended.includes(id));
+    const sameOrder = recommended.length === seq.length && recommended.every((id, i) => seq[i] === id);
+    const decision = recommended.length === 0 ? null : sameOrder ? "accepted" : "changed";
+    const summary = recommended.length === 0
+      ? null
+      : sameOrder
+        ? "Kept the recommended sequence."
+        : [
+            removed.length ? `Removed ${removed.join(", ")}` : null,
+            added.length ? `added ${added.join(", ")}` : null,
+            !removed.length && !added.length ? "reordered the steps" : null,
+          ].filter(Boolean).join("; ") + ".";
+    const { error: saveError } = await s.db.from("plans").update({
+      block_sequence: seq.join(" > "),
+      status: data.accept ? "accepted" : "proposed",
+      is_draft: !data.accept,
+      decided_by: "Manager",
+      follow_up_date: followUp,
+      size_exception: seq.length > 3,
+      size_exception_reason: seq.length > 3 ? data.sizeExceptionReason?.trim() ?? null : null,
+      ...(decision ? { decision } : {}),
+      ...(summary ? { manager_change_summary: summary } : {}),
+    }).eq("plan_id", data.planId);
     if (saveError) throw new Error(saveError.message);
+    // Keep the agent's ranked list in sync with the manager's final plan.
+    if (recommended.length) {
+      if (removed.length) await s.db.from("plan_recommendations").update({ in_final_plan: false, manager_action: "removed_or_replaced" }).eq("plan_id", data.planId).in("block_id", removed);
+      if (seq.length) await s.db.from("plan_recommendations").update({ in_final_plan: true, manager_action: "kept" }).eq("plan_id", data.planId).in("block_id", seq);
+    }
     if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
     await s.db.from("traces").insert({
       plan_id: data.planId,
