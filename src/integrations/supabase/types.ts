@@ -1821,6 +1821,64 @@ export type Database = {
           },
         ]
       }
+      plan_member_messages: {
+        Row: {
+          body: string
+          created_at: string
+          employee_id: string
+          id: string
+          kind: string
+          plan_id: string
+          sender_id: string | null
+          sender_role: string
+          team_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          kind?: string
+          plan_id: string
+          sender_id?: string | null
+          sender_role: string
+          team_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          kind?: string
+          plan_id?: string
+          sender_id?: string | null
+          sender_role?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_member_messages_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+          {
+            foreignKeyName: "plan_member_messages_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+          {
+            foreignKeyName: "plan_member_messages_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
       plan_pulse_answers: {
         Row: {
           answered_at: string
