@@ -21,8 +21,9 @@ import { AlertTriangle, ArrowDown, CalendarDays, Check, CheckCircle2, ChevronDow
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { deletePlan, getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
+import { getPlanLinks, rejectRecommendation, recordNoPlan } from "@/lib/plan-screens.functions";
 import { proposeBlock } from "@/lib/blocks.functions";
-import { blocksQ, edgesQ, itemsQ, plansQ } from "@/lib/queries";
+import { blocksQ, itemsQ, plansQ } from "@/lib/queries";
 import { MAX_PLAN_BLOCKS, checkManagerSequence, isEdge } from "@/lib/engine";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,10 +66,15 @@ function Builder() {
   const qc = useQueryClient();
   const plans = useQuery(plansQ(teamId));
   const { data: blocks } = useQuery(blocksQ);
-  const { data: edges = [] } = useQuery(edgesQ);
+  const { data: edges = [] } = useQuery({ queryKey: ["plan-links"], queryFn: () => getPlanLinks() });
   const { plan: planParam } = Route.useSearch();
   const navTo = useNavigate();
   const [planTab, setPlanTab] = useState("unfinished");
+  const [periodNote, setPeriodNote] = useState<string | null>(null);
+  const [exception, setException] = useState(false);
+  const [exceptionReason, setExceptionReason] = useState("");
+  const reject = useMutation({mutationFn: (planId: string) => rejectRecommendation({data:{planId}}), onSuccess: () => { void qc.invalidateQueries({queryKey:["plans",teamId]}); setPlanTab("removed"); void navTo({to:"/builder",search:{}}); toast.success("Recommendation rejected — history retained"); }, onError: e => toast.error(e.message)});
+  const noPlan = useMutation({mutationFn: () => recordNoPlan({data:{note:periodNote ?? ""}}), onSuccess: () => {setPeriodNote(null); toast.success("Period review saved: no plan");}, onError:e=>toast.error(e.message)});
   const { data: items = [] } = useQuery(itemsQ);
   const allPlans = plans.data ?? [];
   const openPlans = allPlans.filter(p => planTab === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === planTab);
@@ -115,6 +121,8 @@ function Builder() {
   });
   useEffect(() => {
     setSteps(saved);
+    setException(plan?.size_exception ?? false);
+    setExceptionReason(plan?.size_exception_reason ?? "");
     setDirty(false);
   }, [saved]);
 
@@ -126,8 +134,9 @@ function Builder() {
   const byId = (id: string) => blocks?.find((b) => b.block_id === id) as BlockRow | undefined;
   const eligIds = (eligible.data ?? []).map((e) => e.block_id);
   const seq = steps.map((s) => s.block_id);
-  const checks = checkManagerSequence(seq, eligIds, edges, (blocks ?? []) as never);
-  const hardOk = checks.filter((c) => c.hard).every((c) => c.pass);
+  const maxBlocks = exception ? 5 : MAX_PLAN_BLOCKS;
+  const checks = checkManagerSequence(seq, eligIds, edges, (blocks ?? []) as never, undefined, { sizeException: exception });
+  const hardOk = checks.filter((c) => c.hard).every((c) => c.pass) && (steps.length !== 5 || !!exceptionReason.trim());
   const last = seq[seq.length - 1];
   const followUpPreview = steps.length ? ((plan as { follow_up_date?: string | null } | undefined)?.follow_up_date ?? followUpDate(steps, (blocks ?? []).filter((b) => seq.includes(b.block_id)) as never)) : null;
   const library = (blocks ?? []).filter((b) => eligIds.includes(b.block_id)) as BlockRow[];
@@ -135,7 +144,7 @@ function Builder() {
 
   function addBlock(id: string, at = steps.length) {
     if (!editable) return;
-    if (steps.length >= MAX_PLAN_BLOCKS) { toast.error(`A plan holds up to ${MAX_PLAN_BLOCKS} blocks. Remove one first.`); return; }
+    if (steps.length >= maxBlocks) { toast.error(`A plan holds up to ${maxBlocks} blocks. Remove one first.`); return; }
     if (seq.includes(id)) { toast.error("That block is already in the plan."); return; }
     const next = [...steps];
     next.splice(at, 0, { uid: uid(), block_id: id, due_date: addDays(7 * (at + 1)), owner: "", note: "" });
@@ -164,7 +173,7 @@ function Builder() {
 
   const save = useMutation({
     mutationFn: (accept: boolean) =>
-      { if (!plan || !editable) throw new Error("Only drafts and new plans can be edited."); return savePlan({ data: { planId: plan.plan_id, accept, steps: steps.map((s) => ({ block_id: s.block_id, due_date: s.due_date || null, owner: s.owner || null, note: s.note || null })) } }); },
+      { if (!plan || !editable) throw new Error("Only drafts and new plans can be edited."); return savePlan({ data: { planId: plan.plan_id, accept, sizeException: exception, sizeExceptionReason: exceptionReason, steps: steps.map((s) => ({ block_id: s.block_id, due_date: s.due_date || null, owner: s.owner || null, note: s.note || null })) } }); },
     onSuccess: (_r, accept) => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
       toast.success(accept ? "Action plan accepted. Your team can start." : "Draft saved.");
@@ -194,6 +203,7 @@ function Builder() {
               <Button help="Explain this plan using approved evidence; this makes an AI call." variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
               <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
               <Button help={!editable ? "Only drafts and new plans can be edited." : !hardOk ? "Resolve the required plan checks before saving." : "Save your adjustments without accepting the plan."} variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
+              {plan.status === "proposed" && !plan.is_simulated && <Button variant="outline" size="sm" disabled={reject.isPending} onClick={() => {if(window.confirm("Reject this recommendation?")) reject.mutate(plan.plan_id);}}>Reject recommendation</Button>}
               {canDeletePlan(plan) && <Button help="Remove this plan from active work while retaining its history." variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
               <Button help={!editable ? "Only drafts and new plans can be accepted here." : !hardOk ? "Resolve the required plan checks before accepting." : "Accept this sequence. Further block edits will be locked."} size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
             </div>
@@ -205,6 +215,7 @@ function Builder() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">Your plans</h2>
+            <Button variant="ghost" size="sm" onClick={() => setPeriodNote("")}>No plan this period</Button>
             <p className="text-sm text-muted-foreground">Pick a plan to open it below.</p>
           </div>
           <div className="flex flex-wrap gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Plan status">
@@ -220,6 +231,7 @@ function Builder() {
             })}
           </div>
         </div>
+        {periodNote !== null && <form className="mt-3 space-y-2" onSubmit={e=>{e.preventDefault();noPlan.mutate();}}><Textarea required aria-label="No plan note" placeholder="Why no plan this period?" value={periodNote} onChange={e=>setPeriodNote(e.target.value)} /><Button type="submit" size="sm" disabled={!periodNote.trim() || noPlan.isPending}>Save period review</Button><Button type="button" variant="ghost" size="sm" onClick={()=>setPeriodNote(null)}>Cancel</Button></form>}
         {openPlans.length > 0 && (
           <div className="mt-4 flex gap-3 overflow-x-auto pb-1">
             {openPlans.map((p) => {
@@ -241,7 +253,8 @@ function Builder() {
                     <span>{total} steps</span><span className="tabular-nums">{pct}% done</span>
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} /></div>
-                  <div className="mt-2 text-[11px] text-muted-foreground">Created {new Date(p.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</div>
+                  {p.is_simulated && <Pill className="mt-2">Simulated history</Pill>}
+                  <div className="mt-2 text-[11px] text-muted-foreground">Created {new Date(p.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(new Date(p.created_at).getFullYear() !== new Date().getFullYear() ? {year:"numeric"} : {}) })}</div>
                 </button>
               );
             })}
@@ -265,7 +278,7 @@ function Builder() {
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved blocks for your team</div>
               {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
               {library.map((b) => (
-                <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={!!last && isEdge(edges, last, b.block_id) && !seq.includes(b.block_id)} onAdd={() => addBlock(b.block_id)} />
+                <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={seq.some(id => isEdge(edges, id, b.block_id)) && !seq.includes(b.block_id)} trial={seq.some(id => edges.some(e=>e.from_block_id===id && e.to_block_id===b.block_id && e.trial))} onAdd={() => addBlock(b.block_id)} />
               ))}
               {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
               <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
@@ -295,15 +308,17 @@ function Builder() {
                 <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id) ?? plan.plan_id}</span>
                 <Pill tone="navy">{planStage(plan).replace("_", " ")}</Pill>
                 {dirty && <Pill tone="warn">unsaved changes</Pill>}
-                <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{MAX_PLAN_BLOCKS} blocks</span>
+                <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{maxBlocks} blocks</span>
               </div>
 
+              {plan.recommendation_explanation && <div className="mb-4 border-l-2 border-primary pl-4 text-sm leading-relaxed">{plan.recommendation_explanation}</div>}
+              {editable && <div className="mb-4 space-y-2"><Button variant="outline" size="sm" onClick={()=>{setException(!exception);setDirty(true);}}> {exception ? "Cancel 5-block exception" : "Request 5-block exception"}</Button>{exception && <Textarea required aria-label="5-block exception reason" placeholder="Required reason for a 5-block plan" value={exceptionReason} onChange={e=>{setExceptionReason(e.target.value);setDirty(true);}} />}</div>}
               <PlanDrop empty={steps.length === 0}>
                 <SortableContext items={steps.map((s) => s.uid)} strategy={verticalListSortingStrategy}>
                   {steps.map((s, i) => {
                     const b = byId(s.block_id);
                     const next = steps[i + 1];
-                    const linked = next ? isEdge(edges, s.block_id, next.block_id) : true;
+                    const linked = next ? seq.slice(0,i+1).some(id=>isEdge(edges,id,next.block_id)) : true;
                     return (
                       <Fragment key={s.uid}>
                         <StepCard
@@ -380,7 +395,7 @@ function PlanDrop({ children, empty }: { children: ReactNode; empty: boolean }) 
   );
 }
 
-function LibraryCard({ b, used, suggested, onAdd }: { b: BlockRow; used: boolean; suggested: boolean; onAdd: () => void }) {
+function LibraryCard({ b, used, suggested, trial, onAdd }: { b: BlockRow; used: boolean; suggested: boolean; trial: boolean; onAdd: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `lib:${b.block_id}`, disabled: used });
   return (
     <div
@@ -398,7 +413,7 @@ function LibraryCard({ b, used, suggested, onAdd }: { b: BlockRow; used: boolean
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
-          {suggested && <Pill tone="ok">Fits next</Pill>}
+          {suggested && <Pill tone="ok">Fits next</Pill>}{trial && !used && <Pill tone="warn">Trial link</Pill>}
           {used && <Pill>in plan</Pill>}
           {b.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
         </div>
