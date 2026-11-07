@@ -100,8 +100,8 @@ function FollowUp() {
                       <div key={pb.position} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2">
                         <span className="font-mono text-xs font-semibold text-primary">{id}</span>
                         <span className="flex-1 text-sm">{name(id)}</span>
-                        <BlockResult planId={p.plan_id} blockId={id} result={result} planned={pb.units_planned ?? 1} done={pb.units_done} readOnly={p.is_simulated || !["accepted","in_progress"].includes(p.status)} pending={ev.isPending} onSave={v=>ev.mutate(v)} />
-                        {id === "RES_03" && <BarrierStep planId={p.plan_id} readOnly={p.is_simulated || !["accepted","in_progress"].includes(p.status)} actions={escalations.data?.filter(a=>a.plan_id===p.plan_id) ?? []} />}
+                        <BlockResult planId={p.plan_id} blockId={id} result={result} planned={pb.units_planned ?? 1} done={pb.units_done} readOnly={p.is_simulated || live.some(b=>b.block_id.startsWith("FUP_")) || !["accepted","in_progress"].includes(p.status)} pending={ev.isPending} onSave={v=>ev.mutate(v)} />
+                        {id === "RES_03" && <BarrierStep planId={p.plan_id} readOnly={p.is_simulated || live.some(b=>b.block_id.startsWith("FUP_")) || !["accepted","in_progress"].includes(p.status)} actions={escalations.data?.filter(a=>a.plan_id===p.plan_id) ?? []} />}
 
                       </div>
                     );

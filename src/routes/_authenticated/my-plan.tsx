@@ -68,7 +68,7 @@ function MyPlan() {
                         {s.due && <span>Due {s.due}</span>}
                       </div>
                     </div>
-                    {!p.isSimulated && ["accepted","in_progress"].includes(p.status) && (
+                    {!p.readOnly && ["accepted","in_progress"].includes(p.status) && (
                       <Button variant="outline" size="sm"
                         aria-label={s.done ? `Reopen ${s.name}` : `Mark ${s.name} done`}
                         disabled={mark.isPending}
