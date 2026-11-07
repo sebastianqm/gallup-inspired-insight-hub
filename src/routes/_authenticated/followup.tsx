@@ -36,12 +36,22 @@ function FollowUp() {
   const { data: blocks } = useQuery(blocksQ);
   const effects = useQuery({ queryKey: ["effects"], queryFn: () => getBlockEffects() });
   const ev = useMutation({
-    mutationFn: (v: { planId: string; blockId: string; type: "completed" | "followup_sent" }) => logEvent({ data: { ...v, role } }),
+    mutationFn: (v: { planId: string; blockId: string; type: "completed" | "followup_sent"; outcome?: "completed" | "partial" | "not_done" }) => logEvent({ data: { ...v, role } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
       qc.invalidateQueries({ queryKey: ["effects"] });
       toast.success("Event recorded.");
     },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not record the event."),
+  });
+  const close = useMutation({
+    mutationFn: (v: { planId: string; didWhatWeSaid: "yes" | "partly" | "no"; madeDifference: "yes" | "unsure" | "no" }) => answerFollowup({ data: v }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["plans", teamId] });
+      qc.invalidateQueries({ queryKey: ["effects"] });
+      toast.success("Follow-up answered — the plan is now completed.");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not close the plan."),
   });
   const name = (id: string) => blocks?.find((b) => b.block_id === id)?.name ?? id;
 
@@ -57,7 +67,7 @@ function FollowUp() {
             return (
               <Panel key={p.plan_id} tint>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id)}</span>
+                  <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
                   <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
                 </div>
                 {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} />}
