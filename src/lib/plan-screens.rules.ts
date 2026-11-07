@@ -28,12 +28,12 @@ export function closureAudit<T extends { plan_id: string; closed_at: string | nu
   return { closed, older: plans.filter(p => p.closed_at === null), invalid: closed.filter(p => !p.plan_followups || p.outcomes.length !== 1) };
 }
 type EscalationAction = { id: string; plan_id: string; action: string; detail: string | null; created_at: string };
-function escalationDetail(detail: string | null): { escalation_id?: string; item: string; reason: string } {
+function escalationDetail(detail: string | null): { escalation_id?: string | undefined; item: string; reason: string } {
   try {
     const value: unknown = JSON.parse(detail ?? "");
     if (value && typeof value === "object") {
       const v = value as Record<string, unknown>;
-      return { escalation_id: typeof v.escalation_id === "string" ? v.escalation_id : undefined, item: typeof v.item === "string" ? v.item : "", reason: typeof v.reason === "string" ? v.reason : "" };
+      return { escalation_id: typeof v["escalation_id"] === "string" ? v["escalation_id"] : undefined, item: typeof v["item"] === "string" ? v["item"] : "", reason: typeof v["reason"] === "string" ? v["reason"] : "" };
     }
   } catch { /* Legacy received items are plain text. */ }
   return { item: detail ?? "", reason: detail ?? "" };

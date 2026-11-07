@@ -47,7 +47,7 @@ describe("Prompt 3B history safeguards", () => {
   });
   it("member progress counts every plan beyond 1000 rows without duplicate inflation",()=>{
     const rows=Array.from({length:1205},(_,i)=>({plan_id:i<1000?"first":"last",employee_id:`E${i}`,kind:"completed",block_id:"A"}));
-    rows.push({...rows[1204]});
+    const last=rows[1204]; if (!last) throw new Error("Fixture missing"); rows.push({...last});
     expect(aggregateMemberProgress(rows)("last").completed).toBe(205);
   });
 });
