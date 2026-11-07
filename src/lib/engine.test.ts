@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockEffects, buildSequence, canStartBlock, checkManagerSequence, compareScored, eligibleBlocks, historySentence, learnedScore, planSizeOk, reachable, replacementOptions, runValidators, scoreBlock, type Block, type Edge } from "./engine";
+import { blockEffects, buildSequence, canStartBlock, checkManagerSequence, compareScored, eligibleBlocks, historySentence, learnedScore, MAX_TRIAL_LINKS, planSizeOk, reachable, replacementOptions, runValidators, scoreBlock, trialLinksIn, type Block, type Edge } from "./engine";
 import { followUpDate, isPulseClosed, isPulseOpen, pulseWindow, DEFAULT_MEASUREMENT_WINDOW_WEEKS, PULSE_WINDOW_DAYS } from "./lifecycle.rules";
 
 const mk = (id: string, item: string, dur: number, extra: Partial<Block> = {}): Block => ({
