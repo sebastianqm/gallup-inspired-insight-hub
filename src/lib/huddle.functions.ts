@@ -302,7 +302,7 @@ export const decideBlock = createServerFn({ method: "POST" })
 
 export const logEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), role }))
+  .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), outcome: z.enum(["completed", "partial", "not_done"]).optional(), unitsDone: z.number().int().min(0).optional(), role }))
   .handler(async ({ data, context }) => {
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
@@ -316,15 +316,45 @@ export const logEvent = createServerFn({ method: "POST" })
     if (!isFollowUpStep && !live.includes(data.blockId)) throw new Error("This block is not in that plan.");
     const { error: startedError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId);
     if (startedError) throw new Error(startedError.message);
-    const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
-    if (eventError) throw new Error(eventError.message);
-    const { data: completed } = await s.db.from("events").select("block_id").eq("plan_id", data.planId).eq("event_type", "completed");
-    let learning;
-    if (live.length && live.every(id => completed?.some(e => e.block_id === id))) {
-      const closed = await s.db.from("plans").update({ status: "completed" }).eq("plan_id", data.planId);
-      if (closed.error) throw new Error(closed.error.message);
-      learning = await (await import('./block-connections.server')).processConnectionLearning(data.planId, context.userId);
+    if (isFollowUpStep) {
+      // block_id stays NULL (no blocks row named FOLLOWUP); the step is identified by event_code.
+      const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: null, event_type: "followup_sent", event_code: "FOLLOWUP", actor_role: "Manager" });
+      if (eventError) throw new Error(eventError.message);
+      return { ok: true };
     }
+    // Block result: completed, partly done or not done. The plan stays in progress until the Follow-up is answered.
+    const result = data.outcome ?? "completed";
+    const eventType = result === "completed" ? "completed" : "not_completed";
+    const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: eventType, event_code: result === "completed" ? null : result, actor_role: "Manager" });
+    if (eventError) throw new Error(eventError.message);
+    const { data: blk } = await s.db.from("blocks").select("measurement").eq("block_id", data.blockId).maybeSingle();
+    const { error: pbError } = await s.db.from("plan_blocks").update({
+      completion_status: result,
+      units_done: data.unitsDone ?? null,
+      completion_measure: blk?.measurement ?? null,
+      completed_at: result === "completed" ? new Date().toISOString().slice(0, 10) : null,
+    }).eq("plan_id", data.planId).or(`block_id.eq.${data.blockId},replaced_by_block_id.eq.${data.blockId}`);
+    if (pbError) throw new Error(pbError.message);
+    return { ok: true };
+  });
+
+/** Manager answers the two Follow-up questions: the plan closes and connection learning runs. */
+export const answerFollowup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ planId: z.string(), didWhatWeSaid: z.enum(["yes", "partly", "no"]), madeDifference: z.enum(["yes", "unsure", "no"]) }))
+  .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:followup");
+    await assertPlanOwner(context, data.planId);
+    const s = await srv();
+    const { data: plan } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
+    if (!plan || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
+    const { data: fu } = await s.db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
+    if (!fu) throw new Error("The follow-up pulse is still open. It closes 7 days after the Follow-up date.");
+    const { error: fuError } = await s.db.from("plan_followups").update({ did_what_we_said: data.didWhatWeSaid, made_difference: data.madeDifference, answered_at: new Date().toISOString(), answered_by: "Manager" }).eq("plan_id", data.planId);
+    if (fuError) throw new Error(fuError.message);
+    const { error } = await s.db.from("plans").update({ status: "completed", closed_at: new Date().toISOString() }).eq("plan_id", data.planId);
+    if (error) throw new Error(error.message);
+    const learning = await (await import('./block-connections.server')).processConnectionLearning(data.planId, context.userId);
     return { ok: true, learning };
   });
 
