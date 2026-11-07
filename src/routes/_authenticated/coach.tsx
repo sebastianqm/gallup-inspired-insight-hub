@@ -59,7 +59,7 @@ function Coach() {
                   return (
                     <button key={p.plan_id} onClick={() => setPlanId(p.plan_id)} className={cn("w-full rounded-2xl border p-3 text-left transition", on ? "border-primary bg-mint/50 ring-2 ring-primary/20" : "bg-card hover:bg-muted/60")}>
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id)}</span>
+                        <span className="font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
                         <span className={cn("rounded-full px-2 py-0.5 font-semibold capitalize", planStage(p) === "in_progress" ? "bg-mint text-mint-foreground" : "bg-lavender text-lavender-foreground")}>{planStage(p).replace("_", " ")}</span>
                       </div>
                       <div className="mt-1 font-semibold">{p.focus_item} · {items?.find((i) => i.item_id === p.focus_item)?.short_label}</div>

@@ -233,7 +233,7 @@ function Builder() {
                 <button key={p.plan_id} onClick={() => navTo({ to: "/builder", search: { plan: p.plan_id } })}
                   className={cn("group w-60 shrink-0 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md", sel ? "border-primary ring-2 ring-primary/30" : "bg-background")}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id)}</span>
+                    <span className="text-xs font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
                     <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize text-foreground", tone)}>{stage.replace("_", " ")}</span>
                   </div>
                   <div className="mt-2 font-display text-base font-bold leading-tight">{p.focus_item} · {items.find((i) => i.item_id === p.focus_item)?.short_label ?? "Focus area"}</div>
