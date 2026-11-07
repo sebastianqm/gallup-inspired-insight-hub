@@ -56,6 +56,7 @@ function ManagerHome() {
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   // "Build my action plan" opens the guided flow at step 1 with the chosen area; the builder creates the recommendation.
+  const builderSearch: { step: number; area?: string } = area ? { step: 1, area } : { step: 1 };
 
   const downloadPdf = async () => {
     if (!signal.data || signal.data.refused || !team) { toast.info("Your team data is still loading. Try again in a moment."); return; }
@@ -186,7 +187,7 @@ function ManagerHome() {
                 {focusPlan ? (
                   <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open Plan #{planNumber(plans.data, focusPlan.plan_id) ?? focusPlan.plan_id} <ArrowRight /></Button>
                 ) : (
-                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { step: 1, area: area ?? undefined } )} disabled={!canPlan}>
+                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: builderSearch })} disabled={!canPlan}>
                     <Sparkles /> {hasPlan ? "Start another plan" : "Build my action plan"}
                   </Button>
                 )}
