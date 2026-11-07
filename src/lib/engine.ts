@@ -166,12 +166,21 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
   const byScore = [...scored].sort(compareScored(byId, basicFirst));
   // Only a focus-item block may open the plan; with none available there is no plan.
   const startCtx = ctx ?? { focusItem: "", respondents: 0, headcount: 0, suppressed: false };
-  const start = byScore.find((s) => {
-    const b = byId.get(s.block_id);
-    return b ? canStartBlock(b, startCtx) : false;
-  });
+  // A starter must also pass its own rules: requires_prior_any needs a block the team completed
+  // in the last 90 days; requires_in_plan_any needs one listed block available and linked from it.
+  // If the best-scoring starter fails, the next one is tried.
+  const startOk = (id: string): boolean => {
+    const b = byId.get(id);
+    if (!b || !canStartBlock(b, startCtx)) return false;
+    const el = b.eligibility_rules ?? {};
+    if (Array.isArray(el.requires_prior_any) && el.requires_prior_any.length && !el.requires_prior_any.some((r) => completedRecent.includes(r))) return false;
+    if (Array.isArray(el.requires_in_plan_any) && el.requires_in_plan_any.length && !el.requires_in_plan_any.some((r) => ids.has(r) && r !== id && reachable(edges, [id], r))) return false;
+    return true;
+  };
+  const start = byScore.find((s) => startOk(s.block_id));
   if (!start) return [];
   const seq = [start.block_id];
+  let trialsUsed = 0;
   while (seq.length < MAX_PLAN_BLOCKS) {
     const next = [...new Set(edges.filter((e) => seq.includes(e.from_block_id) && ids.has(e.to_block_id) && !seq.includes(e.to_block_id)).map((e) => e.to_block_id))];
     const candidates = next.filter((id) => {
@@ -182,10 +191,17 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
         const canFollow = el.requires_in_plan_any.some((r) => ids.has(r) && !seq.includes(r) && reachable(edges, [id], r));
         if (!inPlan && !canFollow) return false;
       }
+      // Trial links are valid, but a plan may use at most one: joining this block through a
+      // trial link counts when no direct catalog edge reaches it from the plan so far.
+      const direct = edges.filter((e) => seq.includes(e.from_block_id) && e.to_block_id === id);
+      const viaTrial = direct.length > 0 && direct.every((e) => e.trial === true);
+      if (viaTrial && trialsUsed >= MAX_TRIAL_LINKS) return false;
       return true;
     });
     const best = byScore.find((s) => candidates.includes(s.block_id));
     if (!best) break;
+    const direct = edges.filter((e) => seq.includes(e.from_block_id) && e.to_block_id === best.block_id);
+    if (direct.length > 0 && direct.every((e) => e.trial === true)) trialsUsed += 1;
     seq.push(best.block_id);
   }
   // Trim trailing blocks whose in-plan requirement ended up unmet.
