@@ -171,7 +171,7 @@ function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[0]}</span>
-            {(["yes", "partly", "no"] as const).map((v) => <Button key={v} size="sm" variant={did === v ? "default" : "outline"} onClick={() => setDid(v)}>{v === "unsure" ? "Not sure" : v.charAt(0).toUpperCase()+v.slice(1)}</Button>)}
+            {(["yes", "partly", "no"] as const).map((v) => <Button key={v} size="sm" variant={did === v ? "default" : "outline"} onClick={() => setDid(v)}>{v.charAt(0).toUpperCase()+v.slice(1)}</Button>)}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[1]}</span>
