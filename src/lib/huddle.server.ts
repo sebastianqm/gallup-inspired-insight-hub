@@ -2,11 +2,15 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   buildSequence,
+  canStartBlock,
   eligibleBlocks,
+  historySentence,
+  learnedScore,
   replacementOptions,
   runValidators,
   scoreBlock,
   type Block,
+  type BlockHistoryStat,
   type Edge,
   type TeamContext,
 } from "./engine";
@@ -68,12 +72,17 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
   const a = await analyze(teamId, focusItem);
   const calls: unknown[] = [{ module: "analyze", input: { teamId }, output: a }];
   const cat = await loadCatalog();
-  // Blocks the team completed in the last 90 days satisfy requires_prior_any rules.
+  // Blocks the team completed in the last 90 days satisfy requires_prior_any rules
+  // (a completed event, or a plan block marked completed with a completion date).
   const since = new Date(Date.now() - 90 * 86400000).toISOString();
   const { data: recentEvents } = await db.from("events").select("block_id, plan_id").eq("event_type", "completed").gte("created_at", since);
   const { data: teamPlans } = await db.from("plans").select("plan_id").eq("team_id", teamId);
   const planIds = new Set((teamPlans ?? []).map((p) => p.plan_id));
-  const completedRecent = [...new Set((recentEvents ?? []).filter((e) => e.block_id && planIds.has(e.plan_id)).map((e) => e.block_id as string))];
+  const { data: recentDone } = await db.from("plan_blocks").select("block_id, replaced_by_block_id, plan_id").eq("completion_status", "completed").gte("completed_at", since.slice(0, 10));
+  const completedRecent = [...new Set([
+    ...(recentEvents ?? []).filter((e) => e.block_id && planIds.has(e.plan_id)).map((e) => e.block_id as string),
+    ...(recentDone ?? []).filter((r) => planIds.has(r.plan_id)).map((r) => (r.replaced_by_block_id ?? r.block_id) as string),
+  ])];
   // The team's lowest baseline items drive the Basic Needs priority rule.
   const { data: baseRows } = await db.from("team_q12_scores").select("item_id, mean_score").eq("team_id", teamId).eq("wave_id", BASELINE_WAVE).eq("suppressed", false);
   const lowestItems = (baseRows ?? []).sort((x, y) => Number(x.mean_score) - Number(y.mean_score)).slice(0, 3).map((r) => String(r.item_id));
