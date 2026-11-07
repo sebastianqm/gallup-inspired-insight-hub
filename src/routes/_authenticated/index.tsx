@@ -90,7 +90,7 @@ function ManagerHome() {
         focus: { id: sg.focusItem, label: label(sg.focusItem) ?? sg.focusItem, suggested: sg.focusItem === sg.suggestedItem, trend: mine.filter((r) => r.item_id === sg.focusItem).sort((x, y) => String(x.wave_id).localeCompare(String(y.wave_id))).slice(-9).map((r) => ({ wave: waveShortLabel(String(r.wave_id)), value: Number(r.mean_score) })) },
         plans: (plans.data ?? []).filter((p) => p.status !== "removed").sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).map((p) => {
           const pr = progress?.plans[p.plan_id];
-          return { number: planNumber(plans.data, p.plan_id), area: p.focus_item ?? "", areaLabel: label(p.focus_item ?? undefined) ?? "", status: p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status, progress: pr ? pr.teamProgress : null, members: pr?.members ?? null, viewed: pr?.viewed ?? null, blocks: [] };
+          return { number: planNumber(plans.data, p.plan_id) ?? p.plan_id, area: p.focus_item ?? "", areaLabel: label(p.focus_item ?? undefined) ?? "", status: p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status, progress: pr ? pr.teamProgress : null, members: pr?.members ?? null, viewed: pr?.viewed ?? null, blocks: [] };
         }),
         ...(fin && fin.impact.status === "ok" ? { financial: { total: fin.impact.totalImpact, illustrative: fin.impact.illustrative } } : {}),
       });
@@ -193,11 +193,11 @@ function ManagerHome() {
               <p className="mt-5 text-sm font-semibold tracking-wide text-primary-foreground/80">{s.focusItem}</p>
               <h2 className="font-display text-3xl font-bold leading-tight sm:text-4xl">{label(s.focusItem)}</h2>
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-primary-foreground/85">
-                {s.respondents} respondents · confidence {s.confidence}. {cyclePlan ? `Plan #${planNumber(plans.data, cyclePlan.plan_id)} — ${stageInfo[areaStage(s.focusItem)]!.text.replace(/^[●✓] /, "").replace(/^Plan /, "")}.` : "No plan for this area yet — start one in a minute."}
+                {s.respondents} respondents · confidence {s.confidence}. {cyclePlan ? `Plan #${planNumber(plans.data, cyclePlan.plan_id) ?? cyclePlan.plan_id} — ${stageInfo[areaStage(s.focusItem)]!.text.replace(/^[●✓] /, "").replace(/^Plan /, "")}.` : "No plan for this area yet — start one in a minute."}
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 {focusPlan ? (
-                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open Plan #{planNumber(plans.data, focusPlan.plan_id)} <ArrowRight /></Button>
+                  <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open Plan #{planNumber(plans.data, focusPlan.plan_id) ?? focusPlan.plan_id} <ArrowRight /></Button>
                 ) : (
                   <Button size="lg" variant="secondary" className="rounded-full" onClick={() => rec.mutate()} disabled={rec.isPending || !canPlan}>
                     <Sparkles /> {rec.isPending ? "Building plan…" : hasPlan ? "Start another plan" : "Build my action plan"}
@@ -334,7 +334,7 @@ function ManagerHome() {
             return (
               <Link key={pl.plan_id} to="/builder" search={{ plan: pl.plan_id }} className="group rounded-3xl border bg-card p-5 shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:border-primary">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted-foreground">Plan #{planNumber(plans.data, pl.plan_id)} · {pl.focus_item}</span>
+                  <span className="text-xs font-semibold text-muted-foreground">Plan #{planNumber(plans.data, pl.plan_id) ?? pl.plan_id} · {pl.focus_item}</span>
                   <Pill tone={statusTone[pl.status as keyof typeof statusTone]}>{pl.status === "proposed" ? (pl.is_draft ? "draft" : "new") : pl.status.replace("_", " ")}</Pill>
                 </div>
                 <div className="mt-1 font-display text-lg font-bold text-foreground">{label(pl.focus_item ?? undefined)}</div>
