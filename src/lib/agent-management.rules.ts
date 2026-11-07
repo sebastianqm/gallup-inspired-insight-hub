@@ -4,9 +4,11 @@ export const modelCatalog = {
   openai: ['openai/gpt-6-astra', 'openai/chat-latest'],
   anthropic: ['anthropic/claude-sonnet-5', 'anthropic/claude-haiku-4-5'],
   google: ['google/gemini-3.8-flash'],
+  azure: [] as string[],
 } as const;
+export const defaultModelFor = (p: 'openai'|'anthropic'|'google') => modelCatalog[p][0];
 export const configurationSchema = z.object({
-  provider: z.enum(['openai', 'anthropic', 'google']), model: z.string().min(1),
+  provider: z.enum(['openai', 'anthropic', 'google', 'azure']), model: z.string().min(1).max(120),
   credential: z.union([z.enum(['lovable', 'openai-primary', 'anthropic-primary', 'google-primary']), z.string().regex(/^account:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)]),
   temperature: z.number().min(0).max(1).nullable().default(null),
   maxOutputTokens: z.number().int().min(512).max(16000).default(4096),
@@ -22,6 +24,11 @@ export const defaultConfiguration: AgentConfiguration = { provider: 'openai', mo
 export const promptSchema = z.object({ system: z.string().min(1).max(30000), developer: z.string().max(10000).default(''), templates: z.string().max(10000).default('') }).strict();
 export const agentSchema = z.object({ identifier: z.string().regex(/^[a-z][a-z0-9_-]{2,63}$/), name: z.string().trim().min(1).max(120), description: z.string().max(2000).default(''), responsibilities: z.string().max(3000).default(''), retentionDays: z.number().int().min(1).max(3650).default(90) }).strict();
 export function validateCapabilities(config: AgentConfiguration) {
+  if (config.provider === 'azure') {
+    if (!config.credential.startsWith('account:')) throw new Error('Azure needs a saved Azure connection.');
+    if (!/^[A-Za-z0-9._-]{1,120}$/.test(config.model)) throw new Error('Use the Azure deployment name as the model.');
+    return config;
+  }
   const models: readonly string[] = modelCatalog[config.provider];
   if (!models.includes(config.model)) throw new Error('Choose a supported model for this provider.');
   if (config.credential !== 'lovable' && !config.credential.startsWith('account:') && config.credential !== `${config.provider}-primary`) throw new Error('Credential does not match the selected provider.');
