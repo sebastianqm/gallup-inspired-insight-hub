@@ -57,8 +57,8 @@ describe("engine", () => {
   it("requires_prior_any blocks are only added after their prior block", () => {
     const el = eligibleBlocks(blocks, edges, { ...ctx, focusItem: "Q01" });
     const seq = buildSequence(el.map((b) => scoreBlock(b, "Q01", ["SRC_101", "SRC_103"])), edges, blocks, { ...ctx, focusItem: "Q01" });
-    // CLR_03 -> CLR_04 is on the graph; PRG_01 is excluded because its focus item is Q11.
-    expect(seq).toEqual(["CLR_03", "CLR_04"]);
+    // CLR_03 -> CLR_04 -> PRG_01: a later block may target another area (Q11) once its prior block is in the plan.
+    expect(seq).toEqual(["CLR_03", "CLR_04", "PRG_01"]);
   });
   it("Basic Needs blocks rank first when Q01/Q02 is among the lowest items", () => {
     const el = eligibleBlocks(blocks, edges, { ...ctx, focusItem: "Q02" });
