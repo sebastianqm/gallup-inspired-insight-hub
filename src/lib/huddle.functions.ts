@@ -358,19 +358,28 @@ export const answerFollowup = createServerFn({ method: "POST" })
     return { ok: true, learning };
   });
 
+/** Block associations from the learning stats view (real + simulated history, all window lengths). */
 export const getBlockEffects = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await (await import("./access.server")).requireAccess(context, "module:followup");
   const s = await srv();
-  const { blockEffects } = await import("./engine");
-  const [{ data: ev }, { data: out }] = await Promise.all([
-    s.db.from("events").select("plan_id,block_id").eq("event_type", "completed"),
-    s.db.from("outcomes").select("plan_id,delta").eq("window_days", 84),
-  ]);
-  const rows = (ev ?? []).flatMap((e) => {
-    const o = out?.find((x) => x.plan_id === e.plan_id);
-    return o && o.delta !== null && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
-  });
-  return blockEffects(rows);
+  const { data, error } = await s.db.from("block_learning_stats").select("block_id, outcomes, avg_change");
+  if (error) throw new Error(error.message);
+  const byId = new Map<string, { cycles: number; weighted: number }>();
+  for (const r of data ?? []) {
+    const cur = byId.get(r.block_id) ?? { cycles: 0, weighted: 0 };
+    const n = Number(r.outcomes ?? 0);
+    cur.cycles += n;
+    if (r.avg_change !== null && n > 0) cur.weighted += Number(r.avg_change) * n;
+    byId.set(r.block_id, cur);
+  }
+  return [...byId.entries()]
+    .map(([block_id, v]) => ({
+      block_id,
+      cycles: v.cycles,
+      mean_delta: Math.round((v.cycles ? v.weighted / v.cycles : 0) * 100) / 100,
+      reportable: v.cycles >= 10,
+    }))
+    .sort((a, b) => a.block_id.localeCompare(b.block_id));
 });
 
 export const rebuildFromTrace = createServerFn({ method: "POST" })
@@ -451,18 +460,10 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
     if (!pb) throw new Error("That block is not in your current plan.");
     const { error: progressError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", plan.plan_id);
     if (progressError) throw new Error(progressError.message);
-    await s.db.from("plan_blocks").update({ note: data.note }).eq("plan_id", plan.plan_id).eq("position", pb.position);
+    // The plan stays in progress until the manager answers the Follow-up questions.
+    await s.db.from("plan_blocks").update({ note: data.note, completion_status: "completed", completed_at: new Date().toISOString().slice(0, 10) }).eq("plan_id", plan.plan_id).eq("position", pb.position);
     await s.db.from("events").insert({ plan_id: plan.plan_id, block_id: data.blockId, event_type: "completed", actor_role: "manager" });
-    const { data: allBlocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", plan.plan_id);
-    const { data: done } = await s.db.from("events").select("block_id").eq("plan_id", plan.plan_id).eq("event_type", "completed");
-    const live = (allBlocks ?? []).filter(b => b.decision !== "removed");
-    let learning;
-    if (live.length && live.every(b => done?.some(e => e.block_id === (b.replaced_by_block_id ?? b.block_id)))) {
-      const closed = await s.db.from("plans").update({ status: "completed" }).eq("plan_id", plan.plan_id);
-      if (closed.error) throw new Error(closed.error.message);
-      learning = await (await import('./block-connections.server')).processConnectionLearning(plan.plan_id, context.userId);
-    }
-    return { ok: true, learning };
+    return { ok: true };
   });
 
 /** Agent test suite for the System Checks page. Managers or developers. */
