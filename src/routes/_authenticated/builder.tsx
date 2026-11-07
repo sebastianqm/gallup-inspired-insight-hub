@@ -217,7 +217,10 @@ function Builder() {
 
   // Leaving the flow with unsaved changes asks to save or discard; moving between steps never loses edits.
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => dirty && editable && current.location.pathname !== next.location.pathname,
+    shouldBlockFn: ({ current, next }) => {
+      const p = (l: unknown) => (l as { location?: { pathname?: string } }).location?.pathname;
+      return dirty && editable && p(current) !== p(next);
+    },
     withResolver: true,
   });
   useEffect(() => {

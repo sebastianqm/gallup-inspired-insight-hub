@@ -57,7 +57,7 @@ export function navigationIssues(nav: NavigationConfig): string[] {
   for (const [role, rn] of Object.entries(nav) as [ManagedRole, RoleNav][]) {
     if (!rn) continue;
     const label = ROLE_LABELS[role] ?? role;
-    const allowed = new Set(defaultModules(role));
+    const allowed: Set<string> = new Set(defaultModules(role));
     const seen = new Set<string>();
     const ids = new Set<string>();
     for (const gr of rn.groups) {
@@ -102,7 +102,7 @@ export function menuForRole(role: ManagedRole, nav: NavigationConfig | undefined
   const groups = base.groups
     .map((gr) => ({ ...gr, modules: gr.modules.filter((id) => !hidden.has(id) && can(id)) }))
     .filter((gr) => gr.modules.length > 0);
-  const listed = new Set([...base.groups.flatMap((gr) => gr.modules), ...base.hidden]);
+  const listed: Set<string> = new Set([...base.groups.flatMap((gr) => gr.modules), ...base.hidden]);
   const more = MODULES.filter((m) => !listed.has(m.id) && can(m.id)).map((m) => m.id);
   if (more.length) groups.push({ id: "more", title: "More", modules: more });
   return groups;

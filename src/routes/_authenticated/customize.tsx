@@ -260,7 +260,7 @@ function NavEditor({ draft, update }: { draft: ConfigPayload; update: (fn: (d: C
   const rn: RoleNav = draft.navigation[role] ?? DEFAULT_MENUS[role];
   const available = defaultModules(role);
   const listed = new Set([...rn.groups.flatMap((g) => g.modules), ...rn.hidden]);
-  const unlisted = available.filter((m) => !listed.has(m.id));
+  const unlisted = available.filter((id) => !listed.has(id));
   const label = (id: string) => MODULES.find((m) => m.id === id)?.label ?? id;
 
   const edit = (fn: (r: RoleNav) => void) =>
@@ -275,7 +275,11 @@ function NavEditor({ draft, update }: { draft: ConfigPayload; update: (fn: (d: C
   const moveModule = (gi: number, mi: number, dir: -1 | 1) => edit((r) => { const mods = r.groups[gi]!.modules; const j = mi + dir; if (j < 0 || j >= mods.length) return; [mods[mi], mods[j]] = [mods[j]!, mods[mi]!]; });
   const moveToGroup = (gi: number, mi: number, target: number) => edit((r) => { const mod = r.groups[gi]!.modules[mi]!; r.groups[gi]!.modules.splice(mi, 1); r.groups[target]!.modules.push(mod); });
   const hideModule = (gi: number, mi: number) => edit((r) => { const mod = r.groups[gi]!.modules[mi]!; r.groups[gi]!.modules.splice(mi, 1); r.hidden.push(mod); });
-  const showModule = (id: string) => edit((r) => { r.hidden = r.hidden.filter((h) => h !== id); (r.groups[0] ?? r.groups[r.groups.push({ id: `group-${Date.now()}`, title: "More", modules: [] }) - 1]).modules.push(id); });
+  const showModule = (id: string) => edit((r) => {
+    r.hidden = r.hidden.filter((h) => h !== id);
+    if (!r.groups[0]) r.groups.push({ id: `group-${Date.now().toString(36)}`, title: "More", modules: [] });
+    r.groups[0]!.modules.push(id);
+  });
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   function onDragEnd(e: DragEndEvent) {
