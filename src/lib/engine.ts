@@ -158,16 +158,13 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
   const byId = new Map(blocks.map((b) => [b.block_id, b]));
   const completedRecent = ctx?.completedRecent ?? [];
   const basicFirst = (ctx?.lowestItems ?? []).some(isBasicNeeds);
-  const byScore = [...scored].sort((a, b) => {
-    if (basicFirst) {
-      const ab = isBasicNeeds(byId.get(a.block_id)?.q12_item) ? 1 : 0;
-      const bb = isBasicNeeds(byId.get(b.block_id)?.q12_item) ? 1 : 0;
-      if (ab !== bb) return bb - ab;
-    }
-    return b.score_final - a.score_final || a.block_id.localeCompare(b.block_id);
+  const byScore = [...scored].sort(compareScored(byId, basicFirst));
+  // Only a focus-item block may open the plan; with none available there is no plan.
+  const startCtx = ctx ?? { focusItem: "", respondents: 0, headcount: 0, suppressed: false };
+  const start = byScore.find((s) => {
+    const b = byId.get(s.block_id);
+    return b ? canStartBlock(b, startCtx) : false;
   });
-  const notOptional = (s: Scored) => byId.get(s.block_id)?.eligibility_rules?.optional !== true;
-  const start = byScore.find((s) => s.score_relevance === 1 && notOptional(s)) ?? byScore.find(notOptional) ?? byScore[0];
   if (!start) return [];
   const seq = [start.block_id];
   while (seq.length < MAX_PLAN_BLOCKS) {
@@ -195,13 +192,13 @@ export function isEdge(edges: Edge[], a: string, b: string) {
   return edges.some((e) => e.from_block_id === a && e.to_block_id === b);
 }
 
-/** Active, eligible blocks that keep the sequence valid on the graph at this position. */
-export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[]): Block[] {
+/** Active, eligible blocks that keep the sequence valid on the graph at this position. Position 0 must be a plan starter. */
+export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[], ctx?: TeamContext): Block[] {
   const earlier = seq.slice(0, position);
   const later = seq.slice(position + 1);
   return eligible.filter((b) => {
     if (b.block_id === seq[position] || seq.includes(b.block_id)) return false;
-    if (position === 0 && b.eligibility_rules?.optional === true) return false;
+    if (position === 0 && (ctx?.focusItem ? !canStartBlock(b, ctx) : b.eligibility_rules?.optional === true)) return false;
     if (earlier.length && !reachable(edges, earlier, b.block_id)) return false;
     if (later.length && !later.every((l) => reachable(edges, [b.block_id], l) || reachable(edges, earlier, l))) return false;
     return true;
