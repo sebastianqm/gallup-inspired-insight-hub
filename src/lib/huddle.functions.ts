@@ -643,15 +643,12 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   });
   await safe("Plan can be rebuilt from its trace", async () => {
     const first = await s.recommendCore("T01", "Manager");
-    const { data: t } = await s.db.from("traces").insert({
-      request_type: "recommend_dry_run", inputs: { team_id: "T01", role: "Manager" }, module_calls: first.calls as never,
-      validator_results: first.validators as never, model_version: "rec-v1 (deterministic)",
-    }).select("*").single();
-    if (!t) throw new Error("Trace was not created.");
+    // A dry-run trace stays in memory: diagnostics never alter application history.
+    const t = { inputs: { team_id: "T01" }, module_calls: first.calls };
     const calls = t.module_calls as { module: string; output: unknown }[];
     const original = calls.find((c) => c.module === "recommend")?.output as string[];
     const r = await s.recommendCore((t.inputs as { team_id: string }).team_id, "Manager");
-    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `${t.trace_id}: ${original.join("→")} vs ${r.seq.join("→")}`);
+    add("Plan can be rebuilt from its trace", JSON.stringify(original) === JSON.stringify(r.seq), `Read-only dry-run trace: ${original.join("→")} vs ${r.seq.join("→")}`);
   });
   // Financial impact checks F1–F5 (financial-checks.server.ts)
   const { financialCheckDefs } = await import("./financial-checks.server");

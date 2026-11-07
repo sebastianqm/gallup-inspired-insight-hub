@@ -31,7 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
 import { ProposalReviewDialog } from "@/components/hu/ProposalReviewDialog";
-import { canEditPlan, canDeletePlan, planStage, followUpDate, FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
+import { canEditPlan, canDeletePlan, canRejectRecommendation, planStage, followUpDate, FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
 import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
@@ -204,7 +204,7 @@ function Builder() {
               <Button help="Explain this plan using approved evidence; this makes an AI call." variant="outline" size="sm" onClick={() => why.mutate()} disabled={why.isPending}><Sparkles /> {why.isPending ? "Explaining…" : "Why this plan?"}</Button>
               <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!editable || !dirty}><RotateCcw /> Undo changes</Button>
               <Button help={!editable ? "Only drafts and new plans can be edited." : !hardOk ? "Resolve the required plan checks before saving." : "Save your adjustments without accepting the plan."} variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!editable || !hardOk || save.isPending}><Save /> Save draft</Button>
-              {plan.status === "proposed" && !plan.is_simulated && <Button variant="outline" size="sm" disabled={reject.isPending} onClick={() => {if(window.confirm("Reject this recommendation?")) reject.mutate(plan.plan_id);}}>Reject recommendation</Button>}
+              {canRejectRecommendation(plan) && <Button variant="outline" size="sm" disabled={reject.isPending} onClick={() => {if(window.confirm("Reject this recommendation?")) reject.mutate(plan.plan_id);}}>Reject recommendation</Button>}
               {canDeletePlan(plan) && !historical && <Button help="Remove this plan from active work while retaining its history." variant="destructive" size="sm" disabled={removePlan.isPending} onClick={() => { if (window.confirm("Delete this plan? Its history will be retained.")) removePlan.mutate(); }}><Trash2 /> Delete plan</Button>}
               <Button help={!editable ? "Only drafts and new plans can be accepted here." : !hardOk ? "Resolve the required plan checks before accepting." : "Accept this sequence. Further block edits will be locked."} size="sm" onClick={() => save.mutate(true)} disabled={!editable || !hardOk || save.isPending}><Check /> Accept plan</Button>
             </div>
