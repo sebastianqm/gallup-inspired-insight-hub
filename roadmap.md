@@ -130,3 +130,9 @@
 - [x] Prompt 3 screens/actions implemented; acceptance limitations recorded above
 - [x] Follow-up: send/close pulse now, close checklist (blocks recorded + pulse closed; pending members warn), reminders, permanent manager–member chat
 - [x] Organization module for Dev; manager/Dev click a team to see its roster
+
+## Prompt 4: role menus, guided plan creation, navigation editor
+- [ ] Part A: default grouped menus per role (Manager/Employee/HR/Developer), landing = first item, "More" group for override-accessible modules, HR gets module:home (Organization overview)
+- [ ] Part B: 5-step guided plan creation in Action Plan Builder (Focus area, Recommendation, Adjust, Schedule, Review and accept) with Back/Continue, step in URL, save draft from step 3, accept leads to Coach
+- [ ] Part C: Navigation tab in App Customization (Dev only): per-role groups/modules reorder, move, hide, live preview, reset to default, stored in customization config with validation and version diff
+- [ ] Tests: navigation rules, wizard rules, access changes; run full suite + build; screenshots of plan flow step 2 and step 4 for T01
