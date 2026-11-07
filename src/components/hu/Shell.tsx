@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2, Building2 } from "lucide-react";
-import { moduleFromPath } from "@/lib/access.rules";
+import { moduleFromPath, MODULES, type ManagedRole } from "@/lib/access.rules";
+import { menuForRole, landingPath } from "@/lib/navigation.rules";
 import { recordJourney } from "@/lib/admin.functions";
 import { useApp } from "@/lib/app-state";
 import { teamsQ } from "@/lib/queries";
@@ -36,37 +37,11 @@ const navHelp: Record<string, string> = {
   "/agents": "Manage versioned agent prompts, provider settings, your test history and portable packages.",
 };
 
-const NAV = [
-  { to: "/", label: "Home", icon: Home },
-  { to: "/org", label: "Organization", icon: Building2 },
-  { to: "/insights", label: "Insight Explorer", icon: BarChart3 },
-  { to: "/builder", label: "Action Plan Builder", icon: Boxes },
-  { to: "/coach", label: "Conversation Coach", icon: MessagesSquare },
-  { to: "/followup", label: "Follow-up", icon: LineChart },
-  { to: "/tests", label: "System Checks", icon: ClipboardCheck },
-] as const;
-const DEV_NAV = [
-  { to: "/tests", label: "System Checks", icon: ClipboardCheck },
-  { to: "/audit", label: "Trace detail", icon: Search },
-  { to: "/admin", label: "User management", icon: Users },
-  { to: "/journey", label: "User journeys", icon: RouteIcon },
-  { to: "/network", label: "Block Network", icon: Share2 },
-  { to: "/library", label: "Block library", icon: Boxes },
-  { to: "/financial", label: "Financial impact", icon: DollarSign },
-  { to: "/hr-plans", label: "Team plans", icon: ClipboardCheck },
-  { to: "/agents", label: "AI Agents Management", icon: Bot },
-  { to: "/customize", label: "App Customization", icon: Palette },
-  { to: "/preview", label: "User Preview", icon: Eye },
-  { to: "/org", label: "Organization", icon: Building2 },
-] as const;
-const EMP_NAV = [
-  { to: "/my-plan", label: "My team plan", icon: ClipboardCheck },
-] as const;
-const HR_NAV = [
-  { to: "/hr-plans", label: "Team plans", icon: ClipboardCheck },
-  { to: "/library", label: "Block library", icon: Boxes },
-  { to: "/financial", label: "Financial impact", icon: DollarSign },
-] as const;
+const MODULE_ICONS: Record<string, typeof Home> = {
+  home: Home, org: Building2, insights: BarChart3, builder: Boxes, coach: MessagesSquare, followup: LineChart,
+  tests: ClipboardCheck, audit: Search, admin: Users, journey: RouteIcon, network: Share2, library: Boxes,
+  financial: DollarSign, hrplans: ClipboardCheck, myplan: ClipboardCheck, agents: Bot, customize: Palette, preview: Eye,
+};
 
 export function Shell({ children }: { children: ReactNode }) {
   const { teamId, fullName, email, role, sessionId, canAccess } = useApp();
