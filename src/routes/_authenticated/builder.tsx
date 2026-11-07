@@ -84,7 +84,8 @@ function Builder() {
   const { data: items = [] } = useQuery(itemsQ);
   const allPlans = plans.data ?? [];
   const openPlans = allPlans.filter(p => planTab === "unfinished" ? !["completed", "removed"].includes(p.status) : planStage(p) === planTab);
-  const plan = allPlans.find(p => p.plan_id === planParam) ?? openPlans[0];
+  // Step 1 (focus area) opens without a selected plan, even when other plans exist.
+  const plan = allPlans.find(p => p.plan_id === planParam) ?? (stepParam === 1 ? undefined : openPlans[0]);
   const historical = !!plan && (plan.is_simulated || plan.plan_blocks.some(b=>b.block_id.startsWith("FUP_")));
   const editable = !!plan && !historical && canEditPlan(plan);
   const wizard = editable || (!plan && (planTab === "unfinished" || planTab === "new"));
