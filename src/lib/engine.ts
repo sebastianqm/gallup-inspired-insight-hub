@@ -23,6 +23,7 @@ export type Block = {
   trial_ends_at?: string | null;
   actor?: string | null;
   measurement?: string | null;
+  evidence_strength?: string | null;
 };
 export type Edge = { from_block_id: string; to_block_id: string };
 /** lowestItems: the team's lowest Q12 items (Basic Needs priority rule). completedRecent: blocks the team completed in the last 90 days. */
@@ -60,18 +61,62 @@ export function reachable(edges: Edge[], from: string[], target: string): boolea
   return false;
 }
 
+/**
+ * Every active block the team may use in a plan (team-level gates only: availability,
+ * min_respondents and team_size_below). Only blocks passing canStartBlock() may open a plan;
+ * the rest can join later through a 'next' edge from an earlier block in the same plan.
+ */
 export function eligibleBlocks(blocks: Block[], _edges: Edge[], ctx: TeamContext, now = Date.now()): Block[] {
   return blocks.filter((b) => {
     if (!availableBlock(b, now)) return false;
-    if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
     const el = b.eligibility_rules ?? {};
-    if (typeof el.focus_item === "string" && el.focus_item !== ctx.focusItem) return false;
     if (typeof el.min_respondents === "number" && ctx.respondents < el.min_respondents) return false;
     const ex = b.exclusion_rules ?? {};
     if (typeof ex.team_size_below === "number" && ctx.headcount < ex.team_size_below) return false;
     // A block with no graph edges is still eligible: it can run as a single-block plan.
     return true;
   });
+}
+
+/** A block can start a plan only when it targets the team's focus item (or any item) and is not an optional add-on. */
+export function canStartBlock(b: Block, ctx: TeamContext): boolean {
+  if (b.q12_item !== ctx.focusItem && b.q12_item !== "any") return false;
+  const el = b.eligibility_rules ?? {};
+  if (typeof el.focus_item === "string" && el.focus_item !== ctx.focusItem) return false;
+  if (el.optional === true) return false;
+  return true;
+}
+
+const EVIDENCE_RANK: Record<string, number> = { strong: 0, moderate: 1, limited: 2 };
+const evidenceRank = (b: Block | undefined) => EVIDENCE_RANK[b?.evidence_strength ?? ""] ?? 3;
+
+/** Shared ranking: Basic Needs first when required, then final score, then evidence strength, then block id. */
+export function compareScored(byId: Map<string, Block>, basicFirst: boolean) {
+  return (a: Scored, b: Scored): number => {
+    if (basicFirst) {
+      const ab = isBasicNeeds(byId.get(a.block_id)?.q12_item) ? 1 : 0;
+      const bb = isBasicNeeds(byId.get(b.block_id)?.q12_item) ? 1 : 0;
+      if (ab !== bb) return bb - ab;
+    }
+    return b.score_final - a.score_final || evidenceRank(byId.get(a.block_id)) - evidenceRank(byId.get(b.block_id)) || a.block_id.localeCompare(b.block_id);
+  };
+}
+
+/** Learned score from plan history: 0.5 with no comparable outcomes; otherwise outcome-weighted, shrinking toward 0.5 while observations are few. */
+export function learnedScore(avgChange: number | null, outcomes: number): number {
+  if (!outcomes || avgChange === null) return 0.5;
+  const clamped = Math.max(-0.5, Math.min(0.5, avgChange / 0.4));
+  return Math.round((0.5 + clamped * (outcomes / (outcomes + 3))) * 1000) / 1000;
+}
+
+export type BlockHistoryStat = { times_in_plans: number; completed: number; partial: number; not_done: number; outcomes: number; avg_change: number | null };
+/** One short, non-causal history sentence for the plan explanation (claim validator still applies). */
+export function historySentence(blockId: string, focusItem: string, stat?: BlockHistoryStat): string {
+  if (!stat || !stat.times_in_plans) return `No past ${focusItem} results for ${blockId} yet.`;
+  const total = stat.completed + stat.partial + stat.not_done;
+  const pct = total ? Math.round((stat.completed / total) * 100) : 0;
+  const avg = stat.avg_change === null ? "0" : (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
+  return `History: ${blockId} was in ${stat.times_in_plans} past ${focusItem} plans, completed ${pct}% of the time, average ${focusItem} change ${avg} (an association, not proof).`;
 }
 
 export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], learned = 0): Scored {
@@ -113,16 +158,13 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
   const byId = new Map(blocks.map((b) => [b.block_id, b]));
   const completedRecent = ctx?.completedRecent ?? [];
   const basicFirst = (ctx?.lowestItems ?? []).some(isBasicNeeds);
-  const byScore = [...scored].sort((a, b) => {
-    if (basicFirst) {
-      const ab = isBasicNeeds(byId.get(a.block_id)?.q12_item) ? 1 : 0;
-      const bb = isBasicNeeds(byId.get(b.block_id)?.q12_item) ? 1 : 0;
-      if (ab !== bb) return bb - ab;
-    }
-    return b.score_final - a.score_final || a.block_id.localeCompare(b.block_id);
+  const byScore = [...scored].sort(compareScored(byId, basicFirst));
+  // Only a focus-item block may open the plan; with none available there is no plan.
+  const startCtx = ctx ?? { focusItem: "", respondents: 0, headcount: 0, suppressed: false };
+  const start = byScore.find((s) => {
+    const b = byId.get(s.block_id);
+    return b ? canStartBlock(b, startCtx) : false;
   });
-  const notOptional = (s: Scored) => byId.get(s.block_id)?.eligibility_rules?.optional !== true;
-  const start = byScore.find((s) => s.score_relevance === 1 && notOptional(s)) ?? byScore.find(notOptional) ?? byScore[0];
   if (!start) return [];
   const seq = [start.block_id];
   while (seq.length < MAX_PLAN_BLOCKS) {
@@ -150,13 +192,13 @@ export function isEdge(edges: Edge[], a: string, b: string) {
   return edges.some((e) => e.from_block_id === a && e.to_block_id === b);
 }
 
-/** Active, eligible blocks that keep the sequence valid on the graph at this position. */
-export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[]): Block[] {
+/** Active, eligible blocks that keep the sequence valid on the graph at this position. Position 0 must be a plan starter. */
+export function replacementOptions(seq: string[], position: number, eligible: Block[], edges: Edge[], ctx?: TeamContext): Block[] {
   const earlier = seq.slice(0, position);
   const later = seq.slice(position + 1);
   return eligible.filter((b) => {
     if (b.block_id === seq[position] || seq.includes(b.block_id)) return false;
-    if (position === 0 && b.eligibility_rules?.optional === true) return false;
+    if (position === 0 && (ctx?.focusItem ? !canStartBlock(b, ctx) : b.eligibility_rules?.optional === true)) return false;
     if (earlier.length && !reachable(edges, earlier, b.block_id)) return false;
     if (later.length && !later.every((l) => reachable(edges, [b.block_id], l) || reachable(edges, earlier, l))) return false;
     return true;
@@ -174,16 +216,17 @@ export function runValidators(input: {
   sourceIds: string[];
   rationale: string;
   ctx: TeamContext;
+  sizeException?: boolean;
 }): ValidatorResult[] {
   const { seq, role, blocks, eligible, edges, sourceIds, rationale, ctx } = input;
   const known = new Set(blocks.map((b) => b.block_id));
   const elig = new Set(eligible.map((b) => b.block_id));
   const res: ValidatorResult[] = [];
-  res.push({ name: "schema", pass: seq.length >= 1 && seq.length <= 3 && seq.every((s) => known.has(s)), detail: `${seq.length} blocks` });
+  res.push({ name: "schema", pass: planSizeOk(seq.length, input.sizeException) && seq.every((s) => known.has(s)), detail: `${seq.length} blocks` });
   res.push({ name: "access", pass: role === "Manager", detail: `role ${role}` });
   res.push({ name: "eligibility", pass: seq.every((s) => elig.has(s)) });
   res.push({ name: "graph", pass: seq.every((s, i) => i === 0 || reachable(edges, seq.slice(0, i), s)), detail: "every later step is reachable from an earlier one" });
-  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
+  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx, { sizeException: input.sizeException ?? false }).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
   const cited = seq.flatMap((s) => blocks.find((b) => b.block_id === s)?.evidence_source_ids ?? []);
   res.push({ name: "evidence", pass: cited.every((c) => sourceIds.includes(c)), detail: cited.join(", ") || "no citations" });
   res.push({ name: "claim", pass: !CAUSAL.test(rationale), detail: "no causal wording" });
@@ -204,12 +247,17 @@ export function blockEffects(rows: { block_id: string; delta: number }[]) {
 
 export type PlanCheck = { name: string; pass: boolean; hard: boolean; detail: string };
 export const MAX_PLAN_BLOCKS = 3;
+export const EXCEPTION_PLAN_BLOCKS = 5;
+/** 1 to 3 blocks; 5 only with a manager-marked exception and a written reason; never 4. */
+export function planSizeOk(len: number, sizeException = false): boolean {
+  return len >= 1 && (len <= MAX_PLAN_BLOCKS || (sizeException && len === EXCEPTION_PLAN_BLOCKS));
+}
 
 /**
  * Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved.
  * Follow-up is a fixed system step, not a block, so it is never part of the sequence.
  */
-export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): PlanCheck[] {
+export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext, opts?: { sizeException?: boolean }): PlanCheck[] {
   const byId = new Map(blocks.map((b) => [b.block_id, b]));
   const completedRecent = ctx?.completedRecent ?? [];
   const broken = seq.flatMap((s, i) => (i > 0 && !reachable(edges, seq.slice(0, i), s) ? [`${s} (step ${i + 1})`] : []));
@@ -222,11 +270,14 @@ export function checkManagerSequence(seq: string[], eligibleIds: string[], edges
     const r = byId.get(s)?.eligibility_rules?.requires_in_plan_any;
     return Array.isArray(r) && r.length > 0 && !r.some((x) => seq.includes(x));
   });
+  const firstBlock = byId.get(seq[0] ?? "");
+  const firstOk = !seq.length || !ctx?.focusItem || (firstBlock ? canStartBlock(firstBlock, ctx) : false);
   const optionalFirst = seq.length > 0 && byId.get(seq[0]!)?.eligibility_rules?.optional === true;
   const basicNeeded = (ctx?.lowestItems ?? []).some(isBasicNeeds);
   const basicOk = !basicNeeded || isBasicNeeds(ctx?.focusItem) || isBasicNeeds(byId.get(seq[0] ?? "")?.q12_item);
   return [
-    { name: "size", hard: true, pass: seq.length >= 1 && seq.length <= MAX_PLAN_BLOCKS, detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks` },
+    { name: "size", hard: true, pass: planSizeOk(seq.length, opts?.sizeException), detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks${opts?.sizeException ? ` (exception allows ${EXCEPTION_PLAN_BLOCKS})` : ""}` },
+    { name: "first_focus", hard: true, pass: firstOk, detail: firstOk ? "the first block targets the focus area" : `${seq[0]} cannot start a plan for ${ctx?.focusItem ?? "this area"}` },
     { name: "unique", hard: true, pass: new Set(seq).size === seq.length, detail: "each block used once" },
     { name: "eligibility", hard: true, pass: notElig.length === 0, detail: notElig.length ? `not eligible: ${notElig.join(", ")}` : "all blocks eligible for this team" },
     { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not reachable from an earlier step: ${broken.join(", ")}` : "every step follows the Action Graph" },

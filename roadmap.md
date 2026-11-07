@@ -1,5 +1,10 @@
 # Roadmap
 
+## Action plan history (prompts 1-3)
+- [x] Prompt 1: migration 0048_action_plan_history.sql applied verbatim (simulation markers, 5 history tables, block_learning_stats view, guarded functions)
+- [x] Prompt 2: engine v1.0 rules (starter vs continuation eligibility, 1-3/5-exception size, evidence tie-break, learned score from block_learning_stats, history sentence), plan_recommendations writes, followup_sent event_code fix, plan closes only on Follow-up answers, team pulse (plan_pulse_answers, 7-day window, outcomes row), is_simulated stability filters (planNumber, signalQ, financial). Verified: 231 tests, typecheck/build OK, engine suite 18/18 in System Checks
+- [ ] Prompt 3: not yet received
+
 ## Block connection learning
 - [x] Queue every plan completion and reportable historical outcome update durably without duplicate completion calls; both app completion actions invoke the processor.
 - [x] Analyze active blocks, previous connections and privacy-safe historical/current outcomes; save validated suggestions with dates, reasons and immutable provenance.

@@ -19,13 +19,16 @@ async function employeeSelf(ctx: Ctx) {
 /** Team member view: opening it counts as a view and starts accepted plans for the whole team. */
 export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const me = await employeeSelf(context);
-  const { db } = await import("./huddle.server");
+  const { db, closeDuePulses } = await import("./huddle.server");
+  const { isPulseOpen, pulseWindow } = await import("./lifecycle.rules");
   await db.rpc("start_due_plans");
-  const { data: plans, error } = await db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).in("status", OPEN).order("created_at");
+  await closeDuePulses(me.team);
+  const { data: plans, error } = await db.from("plans").select("plan_id,status,focus_item,accepted_at,created_at,follow_up_date,plan_blocks(block_id,replaced_by_block_id,decision,position,due_date,note)").eq("team_id", me.team).eq("is_simulated", false).in("status", OPEN).order("created_at");
   if (error) throw new Error(error.message);
-  const { data: allPlans } = await db.from("plans").select("plan_id,created_at").eq("team_id", me.team);
+  const { data: allPlans } = await db.from("plans").select("plan_id,created_at,is_simulated").eq("team_id", me.team);
   const { planNumber } = await import("./utils");
   const now = new Date();
+  const today = now.toISOString().slice(0, 10);
   for (const p of plans ?? []) {
     if (p.status === "completed") continue;
     await db.from("plan_member_activity").upsert({ plan_id: p.plan_id, employee_id: me.employeeId, user_id: context.userId, kind: "viewed", block_id: "" }, { onConflict: "plan_id,employee_id,kind,block_id", ignoreDuplicates: true });
@@ -36,20 +39,43 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
     }
   }
   const ids = (plans ?? []).map(p => p.plan_id);
-  const [{ data: mine }, { data: blocks }] = await Promise.all([
+  const [{ data: mine }, { data: blocks }, { data: myPulses }] = await Promise.all([
     db.from("plan_member_activity").select("plan_id,block_id").eq("employee_id", me.employeeId).eq("kind", "completed").in("plan_id", ids.length ? ids : [""]),
     db.from("blocks").select("block_id,name,objective,instructions,duration_minutes,q12_item"),
+    // Only whether THIS member answered — individual scores never leave the server.
+    db.from("plan_pulse_answers").select("plan_id").eq("employee_id", me.employeeId).in("plan_id", ids.length ? ids : [""]),
   ]);
+  const answeredPulse = new Set((myPulses ?? []).map(x => x.plan_id));
   return (plans ?? []).map((p) => {
     const seq = live(p);
     const done = (mine ?? []).filter(m => m.plan_id === p.plan_id).map(m => m.block_id);
+    const pulse = p.status === "in_progress" && p.follow_up_date
+      ? { opens: p.follow_up_date, closes: pulseWindow(p.follow_up_date).closes, open: isPulseOpen(p.follow_up_date, today), answered: answeredPulse.has(p.plan_id) }
+      : null;
     return {
-      planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id), status: p.status, focus: p.focus_item,
+      planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id) ?? 0, status: p.status, focus: p.focus_item,
       progress: memberProgress(done, seq),
+      pulse,
       steps: seq.map(id => { const b = blocks?.find(x => x.block_id === id); const pb = p.plan_blocks.find(x => (x.replaced_by_block_id ?? x.block_id) === id); return { blockId: id, name: b?.name ?? id, objective: b?.objective ?? null, instructions: b?.instructions ?? null, minutes: b?.duration_minutes ?? null, due: pb?.due_date ?? null, done: done.includes(id) }; }),
     };
   });
 });
+
+/** Team member answers the Follow-up pulse: one question (the plan's focus item), 1 to 5, one answer per person. */
+export const answerPulse = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ planId: z.string(), score: z.number().int().min(1).max(5) }))
+  .handler(async ({ context, data }) => {
+    const me = await employeeSelf(context);
+    const { db } = await import("./huddle.server");
+    const { isPulseOpen } = await import("./lifecycle.rules");
+    const { data: p } = await db.from("plans").select("team_id,status,follow_up_date,is_simulated").eq("plan_id", data.planId).single();
+    if (!p || p.team_id !== me.team) throw new Error("That plan is not for your team.");
+    const today = new Date().toISOString().slice(0, 10);
+    if (p.status !== "in_progress" || !p.follow_up_date || !isPulseOpen(p.follow_up_date, today)) throw new Error("This pulse is not open.");
+    const r = await db.from("plan_pulse_answers").upsert({ plan_id: data.planId, employee_id: me.employeeId, score: data.score }, { onConflict: "plan_id,employee_id" });
+    if (r.error) throw new Error(r.error.message);
+    return { ok: true };
+  });
 
 export const markMyActivity = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string(), blockId: z.string(), done: z.boolean() }))
@@ -78,11 +104,12 @@ export const getTeamPlanProgress = createServerFn({ method: "POST" }).middleware
   ]);
   if (!ok || !prof?.team_id) throw new Error("Only managers can see team progress.");
   const team = prof.team_id;
-  const { db } = await import("./huddle.server");
+  const { db, closeDuePulses } = await import("./huddle.server");
   await db.rpc("start_due_plans");
+  await closeDuePulses(team);
   const [{ data: members }, { data: plans }, { data: accounts }] = await Promise.all([
     db.from("employees").select("employee_id,role,tenure_band,work_mode,employment_type").eq("team_id", team).eq("is_manager", false).is("termination_date", null).order("employee_id"),
-    db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).in("status", OPEN),
+    db.from("plans").select("plan_id,status,accepted_at,plan_blocks(block_id,replaced_by_block_id,decision,position)").eq("team_id", team).eq("is_simulated", false).in("status", OPEN),
     db.from("profiles").select("employee_id,full_name").eq("team_id", team).not("employee_id", "is", null),
   ]);
   const ids = (plans ?? []).map(p => p.plan_id);

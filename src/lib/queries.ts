@@ -48,7 +48,7 @@ export const signalQ = (teamId: string) =>
   queryOptions({
     queryKey: ["signal", teamId],
     queryFn: async () =>
-      must(await supabase.from("signals").select("*").eq("team_id", teamId).order("computed_at", { ascending: false }).limit(1)),
+      must(await supabase.from("signals").select("*").eq("team_id", teamId).eq("is_simulated", false).order("computed_at", { ascending: false }).limit(1)),
   });
 export const plansQ = (teamId: string) =>
   queryOptions({
@@ -57,7 +57,7 @@ export const plansQ = (teamId: string) =>
       must(
         await supabase
           .from("plans")
-          .select("*, plan_blocks(*), outcomes(*), events(*)")
+          .select("*, plan_blocks(*), outcomes(*), events(*), plan_followups(*)")
           .eq("team_id", teamId)
           .order("created_at", { ascending: false }),
       ),

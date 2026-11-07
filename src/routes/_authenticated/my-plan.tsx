@@ -3,7 +3,7 @@ import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Circle, Clock } from "lucide-react";
 import { toast } from "sonner";
-import { getMyTeamPlan, markMyActivity } from "@/lib/team.functions";
+import { answerPulse, getMyTeamPlan, markMyActivity } from "@/lib/team.functions";
 import { Empty, Meter, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +29,11 @@ function MyPlan() {
     mutationFn: (v: { planId: string; blockId: string; done: boolean }) => markMyActivity({ data: v }),
     onSuccess: (_r, v) => { void qc.invalidateQueries({ queryKey: ["my-plan"] }); toast.success(v.done ? "Nice work — activity marked as done." : "Activity reopened."); },
     onError: e => toast.error(e instanceof Error ? e.message : "Could not save."),
+  });
+  const pulse = useMutation({
+    mutationFn: (v: { planId: string; score: number }) => answerPulse({ data: v }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["my-plan"] }); toast.success("Thanks — your pulse answer is in."); },
+    onError: e => toast.error(e instanceof Error ? e.message : "Could not save your answer."),
   });
   return (
     <div>
@@ -71,6 +76,21 @@ function MyPlan() {
                 </li>
               ))}
             </ol>
+            {p.pulse?.open && (
+              <div className="mt-4 rounded-2xl border border-primary/30 bg-mint/30 p-4">
+                <div className="text-sm font-bold">Quick pulse{p.focus ? ` · ${p.focus}` : ""}</div>
+                <p className="mt-1 text-xs text-muted-foreground">One question, 1 (not at all) to 5 (completely). Your answer is anonymous — your manager only sees the team average. Open until {p.pulse.closes}.</p>
+                {p.pulse.answered ? (
+                  <Pill tone="ok" className="mt-2">Answered — thank you</Pill>
+                ) : (
+                  <div className="mt-2 flex gap-1.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button key={n} aria-label={`Pulse score ${n}`} disabled={pulse.isPending} onClick={() => pulse.mutate({ planId: p.planId, score: n })} className="grid size-10 place-items-center rounded-full border bg-background text-sm font-bold transition hover:bg-primary hover:text-primary-foreground">{n}</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </Panel>
         ))}
       </div>

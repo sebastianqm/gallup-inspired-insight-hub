@@ -52,9 +52,11 @@ export const savePlan = createServerFn({ method: "POST" })
     z.object({
       planId: z.string(),
       accept: z.boolean().default(false),
+      sizeException: z.boolean().default(false),
+      sizeExceptionReason: z.string().max(500).optional(),
       steps: z
         .array(z.object({ block_id: z.string(), due_date: z.string().nullable(), owner: z.string().max(80).nullable(), note: z.string().max(500).nullable() }))
-        .max(10),
+        .max(5),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -64,10 +66,13 @@ export const savePlan = createServerFn({ method: "POST" })
     const s = await srv();
     const { checkManagerSequence } = await import("./engine");
     const { followUpDate } = await import("./lifecycle.rules");
-    const { data: pl } = await s.db.from("plans").select("focus_item").eq("plan_id", data.planId).single();
+    const { data: pl } = await s.db.from("plans").select("focus_item, recommended_sequence").eq("plan_id", data.planId).single();
     const r = await s.recommendCore(team, "Manager", pl?.focus_item ?? undefined);
     const seq = data.steps.map((x) => x.block_id);
-    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges, r.catalog.blocks, r.ctx);
+    if (seq.length === 5 && (!data.sizeException || !data.sizeExceptionReason?.trim())) {
+      throw new Error("A 5-block plan needs the exception marked with a written reason.");
+    }
+    const checks = checkManagerSequence(seq, r.eligible.map((b) => b.block_id), r.catalog.edges, r.catalog.blocks, r.ctx, { sizeException: data.sizeException });
     const failed = checks.filter((c) => c.hard && !c.pass);
     if (failed.length) throw new Error(failed.map((c) => c.detail).join("; "));
     const scoreOf = (id: string) => {
@@ -92,8 +97,38 @@ export const savePlan = createServerFn({ method: "POST" })
     // Fixed Follow-up system step: last block due date + measurement window (default 6 weeks, or a longer block window).
     const planBlocks = r.catalog.blocks.filter((b) => seq.includes(b.block_id));
     const followUp = seq.length ? followUpDate(data.steps, planBlocks) : null;
-    const { error: saveError } = await s.db.from("plans").update({ block_sequence: seq.join(" > "), status: data.accept ? "accepted" : "proposed", is_draft: !data.accept, decided_by: "Manager", follow_up_date: followUp }).eq("plan_id", data.planId);
+    // Compare with the agent's recommendation: accepted (no change) or changed, with a one-line summary.
+    const recommended = (pl?.recommended_sequence ?? "").split(" > ").filter(Boolean);
+    const removed = recommended.filter((id) => !seq.includes(id));
+    const added = seq.filter((id) => !recommended.includes(id));
+    const sameOrder = recommended.length === seq.length && recommended.every((id, i) => seq[i] === id);
+    const decision = recommended.length === 0 ? null : sameOrder ? "accepted" : "changed";
+    const summary = recommended.length === 0
+      ? null
+      : sameOrder
+        ? "Kept the recommended sequence."
+        : [
+            removed.length ? `Removed ${removed.join(", ")}` : null,
+            added.length ? `added ${added.join(", ")}` : null,
+            !removed.length && !added.length ? "reordered the steps" : null,
+          ].filter(Boolean).join("; ") + ".";
+    const { error: saveError } = await s.db.from("plans").update({
+      block_sequence: seq.join(" > "),
+      status: data.accept ? "accepted" : "proposed",
+      is_draft: !data.accept,
+      decided_by: "Manager",
+      follow_up_date: followUp,
+      size_exception: seq.length > 3,
+      size_exception_reason: seq.length > 3 ? data.sizeExceptionReason?.trim() ?? null : null,
+      ...(decision ? { decision } : {}),
+      ...(summary ? { manager_change_summary: summary } : {}),
+    }).eq("plan_id", data.planId);
     if (saveError) throw new Error(saveError.message);
+    // Keep the agent's ranked list in sync with the manager's final plan.
+    if (recommended.length) {
+      if (removed.length) await s.db.from("plan_recommendations").update({ in_final_plan: false, manager_action: "removed_or_replaced" }).eq("plan_id", data.planId).in("block_id", removed);
+      if (seq.length) await s.db.from("plan_recommendations").update({ in_final_plan: true, manager_action: "kept" }).eq("plan_id", data.planId).in("block_id", seq);
+    }
     if (data.accept) await s.db.from("events").insert(seq.map((b) => ({ plan_id: data.planId, block_id: b, event_type: "accepted", actor_role: "Manager" })));
     await s.db.from("traces").insert({
       plan_id: data.planId,
@@ -128,8 +163,10 @@ export const getEligible = createServerFn({ method: "POST" })
     await (await import("./access.server")).requireAccess(context, "module:builder");
     if (await managerTeam(context) !== data.teamId) throw new Error("You can only plan for your own team.");
     const s = await srv();
+    const { canStartBlock } = await import("./engine");
     const r = await s.recommendCore(data.teamId, "Manager", data.focusItem);
-    return r.eligible.map((b) => b.block_id);
+    // All active blocks the team may use; canStart marks the ones that may open a plan.
+    return r.eligible.map((b) => ({ block_id: b.block_id, canStart: canStartBlock(b, r.ctx) }));
   });
 
 /** analyze -> eligible -> recommend -> validators. Saves the plan only if every validator passes. */
@@ -181,6 +218,31 @@ export const recommendPlan = createServerFn({ method: "POST" })
           return { plan_id: plan.plan_id, position: i + 1, block_id: id, decision: "pending", ...sc };
         }),
       );
+      // Record what the agent recommended: survey period, sequence, explanation and the full ranked list.
+      const { compareScored } = await import("./engine");
+      const byId = new Map(r.catalog.blocks.map((b) => [b.block_id, b]));
+      const ranked = [...r.scored].sort(compareScored(byId, (r.ctx.lowestItems ?? []).some((i) => i === "Q01" || i === "Q02")));
+      await s.db.from("plans").update({
+        source_wave_id: a.currentWave,
+        recommended_sequence: r.seq.join(" > "),
+        recommendation_explanation: r.rationale,
+      }).eq("plan_id", plan.plan_id);
+      if (ranked.length) {
+        const { error: recError } = await s.db.from("plan_recommendations").insert(
+          ranked.map((sc, i) => ({
+            plan_id: plan.plan_id,
+            rank: i + 1,
+            block_id: sc.block_id,
+            score_relevance: sc.score_relevance,
+            score_evidence: sc.score_evidence,
+            score_effort: sc.score_effort,
+            score_learned: sc.score_learned,
+            score_final: sc.score_final,
+            in_final_plan: r.seq.includes(sc.block_id),
+          })),
+        );
+        if (recError) throw new Error(recError.message);
+      }
     }
     const { data: tr } = await s.db
       .from("traces")
@@ -240,7 +302,7 @@ export const decideBlock = createServerFn({ method: "POST" })
 
 export const logEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), role }))
+  .inputValidator(z.object({ planId: z.string(), blockId: z.string(), type: z.enum(["started", "completed", "followup_sent"]), outcome: z.enum(["completed", "partial", "not_done"]).optional(), unitsDone: z.number().int().min(0).optional(), role }))
   .handler(async ({ data, context }) => {
     await (await import("./access.server")).requireAccess(context, "module:followup");
     await assertPlanOwner(context, data.planId);
@@ -254,31 +316,71 @@ export const logEvent = createServerFn({ method: "POST" })
     if (!isFollowUpStep && !live.includes(data.blockId)) throw new Error("This block is not in that plan.");
     const { error: startedError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", data.planId);
     if (startedError) throw new Error(startedError.message);
-    const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: data.type, actor_role: "Manager" });
-    if (eventError) throw new Error(eventError.message);
-    const { data: completed } = await s.db.from("events").select("block_id").eq("plan_id", data.planId).eq("event_type", "completed");
-    let learning;
-    if (live.length && live.every(id => completed?.some(e => e.block_id === id))) {
-      const closed = await s.db.from("plans").update({ status: "completed" }).eq("plan_id", data.planId);
-      if (closed.error) throw new Error(closed.error.message);
-      learning = await (await import('./block-connections.server')).processConnectionLearning(data.planId, context.userId);
+    if (isFollowUpStep) {
+      // block_id stays NULL (no blocks row named FOLLOWUP); the step is identified by event_code.
+      const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: null, event_type: "followup_sent", event_code: "FOLLOWUP", actor_role: "Manager" });
+      if (eventError) throw new Error(eventError.message);
+      return { ok: true };
     }
+    // Block result: completed, partly done or not done. The plan stays in progress until the Follow-up is answered.
+    const result = data.outcome ?? "completed";
+    const eventType = result === "completed" ? "completed" : "not_completed";
+    const { error: eventError } = await s.db.from("events").insert({ plan_id: data.planId, block_id: data.blockId, event_type: eventType, event_code: result === "completed" ? null : result, actor_role: "Manager" });
+    if (eventError) throw new Error(eventError.message);
+    const { data: blk } = await s.db.from("blocks").select("measurement").eq("block_id", data.blockId).maybeSingle();
+    const { error: pbError } = await s.db.from("plan_blocks").update({
+      completion_status: result,
+      units_done: data.unitsDone ?? null,
+      completion_measure: blk?.measurement ?? null,
+      completed_at: result === "completed" ? new Date().toISOString().slice(0, 10) : null,
+    }).eq("plan_id", data.planId).or(`block_id.eq.${data.blockId},replaced_by_block_id.eq.${data.blockId}`);
+    if (pbError) throw new Error(pbError.message);
+    return { ok: true };
+  });
+
+/** Manager answers the two Follow-up questions: the plan closes and connection learning runs. */
+export const answerFollowup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ planId: z.string(), didWhatWeSaid: z.enum(["yes", "partly", "no"]), madeDifference: z.enum(["yes", "unsure", "no"]) }))
+  .handler(async ({ data, context }) => {
+    await (await import("./access.server")).requireAccess(context, "module:followup");
+    await assertPlanOwner(context, data.planId);
+    const s = await srv();
+    const { data: plan } = await s.db.from("plans").select("status").eq("plan_id", data.planId).single();
+    if (!plan || plan.status !== "in_progress") throw new Error("Only in-progress plans can be closed with the Follow-up.");
+    const { data: fu } = await s.db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
+    if (!fu) throw new Error("The follow-up pulse is still open. It closes 7 days after the Follow-up date.");
+    const { error: fuError } = await s.db.from("plan_followups").update({ did_what_we_said: data.didWhatWeSaid, made_difference: data.madeDifference, answered_at: new Date().toISOString(), answered_by: "Manager" }).eq("plan_id", data.planId);
+    if (fuError) throw new Error(fuError.message);
+    const { error } = await s.db.from("plans").update({ status: "completed", closed_at: new Date().toISOString() }).eq("plan_id", data.planId);
+    if (error) throw new Error(error.message);
+    const learning = await (await import('./block-connections.server')).processConnectionLearning(data.planId, context.userId);
     return { ok: true, learning };
   });
 
+/** Block associations from the learning stats view (real + simulated history, all window lengths). */
 export const getBlockEffects = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await (await import("./access.server")).requireAccess(context, "module:followup");
   const s = await srv();
-  const { blockEffects } = await import("./engine");
-  const [{ data: ev }, { data: out }] = await Promise.all([
-    s.db.from("events").select("plan_id,block_id").eq("event_type", "completed"),
-    s.db.from("outcomes").select("plan_id,delta").eq("window_days", 84),
-  ]);
-  const rows = (ev ?? []).flatMap((e) => {
-    const o = out?.find((x) => x.plan_id === e.plan_id);
-    return o && o.delta !== null && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
-  });
-  return blockEffects(rows);
+  const { data, error } = await s.db.from("block_learning_stats").select("block_id, outcomes, avg_change");
+  if (error) throw new Error(error.message);
+  const byId = new Map<string, { cycles: number; weighted: number }>();
+  for (const r of data ?? []) {
+    if (!r.block_id) continue;
+    const cur = byId.get(r.block_id) ?? { cycles: 0, weighted: 0 };
+    const n = Number(r.outcomes ?? 0);
+    cur.cycles += n;
+    if (r.avg_change !== null && n > 0) cur.weighted += Number(r.avg_change) * n;
+    byId.set(r.block_id, cur);
+  }
+  return [...byId.entries()]
+    .map(([block_id, v]) => ({
+      block_id,
+      cycles: v.cycles,
+      mean_delta: Math.round((v.cycles ? v.weighted / v.cycles : 0) * 100) / 100,
+      reportable: v.cycles >= 10,
+    }))
+    .sort((a, b) => a.block_id.localeCompare(b.block_id));
 });
 
 export const rebuildFromTrace = createServerFn({ method: "POST" })
@@ -359,18 +461,10 @@ export const saveBlockRecord = createServerFn({ method: "POST" })
     if (!pb) throw new Error("That block is not in your current plan.");
     const { error: progressError } = await s.db.from("plans").update({ status: "in_progress" }).eq("plan_id", plan.plan_id);
     if (progressError) throw new Error(progressError.message);
-    await s.db.from("plan_blocks").update({ note: data.note }).eq("plan_id", plan.plan_id).eq("position", pb.position);
+    // The plan stays in progress until the manager answers the Follow-up questions.
+    await s.db.from("plan_blocks").update({ note: data.note, completion_status: "completed", completed_at: new Date().toISOString().slice(0, 10) }).eq("plan_id", plan.plan_id).eq("position", pb.position);
     await s.db.from("events").insert({ plan_id: plan.plan_id, block_id: data.blockId, event_type: "completed", actor_role: "manager" });
-    const { data: allBlocks } = await s.db.from("plan_blocks").select("block_id,replaced_by_block_id,decision").eq("plan_id", plan.plan_id);
-    const { data: done } = await s.db.from("events").select("block_id").eq("plan_id", plan.plan_id).eq("event_type", "completed");
-    const live = (allBlocks ?? []).filter(b => b.decision !== "removed");
-    let learning;
-    if (live.length && live.every(b => done?.some(e => e.block_id === (b.replaced_by_block_id ?? b.block_id)))) {
-      const closed = await s.db.from("plans").update({ status: "completed" }).eq("plan_id", plan.plan_id);
-      if (closed.error) throw new Error(closed.error.message);
-      learning = await (await import('./block-connections.server')).processConnectionLearning(plan.plan_id, context.userId);
-    }
-    return { ok: true, learning };
+    return { ok: true };
   });
 
 /** Agent test suite for the System Checks page. Managers or developers. */
