@@ -1035,9 +1035,11 @@ export type Database = {
           close_reason: string | null
           closed_at: string | null
           coach_session_id: string
+          is_simulated: boolean
           last_turn_at: string
           plan_id: string | null
           session_id: string
+          sim_batch_id: string | null
           stage: string
           started_at: string
           status: string
@@ -1050,9 +1052,11 @@ export type Database = {
           close_reason?: string | null
           closed_at?: string | null
           coach_session_id?: string
+          is_simulated?: boolean
           last_turn_at?: string
           plan_id?: string | null
           session_id: string
+          sim_batch_id?: string | null
           stage?: string
           started_at?: string
           status?: string
@@ -1065,9 +1069,11 @@ export type Database = {
           close_reason?: string | null
           closed_at?: string | null
           coach_session_id?: string
+          is_simulated?: boolean
           last_turn_at?: string
           plan_id?: string | null
           session_id?: string
+          sim_batch_id?: string | null
           stage?: string
           started_at?: string
           status?: string
@@ -1142,7 +1148,9 @@ export type Database = {
           event_date: string | null
           event_id: number
           event_type: string
+          is_simulated: boolean
           plan_id: string
+          sim_batch_id: string | null
           step: number | null
         }
         Insert: {
@@ -1153,7 +1161,9 @@ export type Database = {
           event_date?: string | null
           event_id?: number
           event_type: string
+          is_simulated?: boolean
           plan_id: string
+          sim_batch_id?: string | null
           step?: number | null
         }
         Update: {
@@ -1164,7 +1174,9 @@ export type Database = {
           event_date?: string | null
           event_id?: number
           event_type?: string
+          is_simulated?: boolean
           plan_id?: string
+          sim_batch_id?: string | null
           step?: number | null
         }
         Relationships: [
@@ -1333,6 +1345,70 @@ export type Database = {
           },
         ]
       }
+      hr_plan_actions: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_label: string | null
+          block_id: string | null
+          created_at: string
+          detail: string | null
+          id: string
+          is_simulated: boolean
+          plan_id: string
+          sim_batch_id: string | null
+          team_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_label?: string | null
+          block_id?: string | null
+          created_at?: string
+          detail?: string | null
+          id?: string
+          is_simulated?: boolean
+          plan_id: string
+          sim_batch_id?: string | null
+          team_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_label?: string | null
+          block_id?: string | null
+          created_at?: string
+          detail?: string | null
+          id?: string
+          is_simulated?: boolean
+          plan_id?: string
+          sim_batch_id?: string | null
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hr_plan_actions_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "hr_plan_actions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+          {
+            foreignKeyName: "hr_plan_actions_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+        ]
+      }
       journey_events: {
         Row: {
           agent: string | null
@@ -1444,12 +1520,14 @@ export type Database = {
           comparable_flag: boolean
           delta: number | null
           followup: number | null
+          is_simulated: boolean
           metric_id: string
           n_baseline: number | null
           n_followup: number | null
           outcome_code: string | null
           outcome_id: number
           plan_id: string | null
+          sim_batch_id: string | null
           team_id: string | null
           window_days: number | null
           window_label: string | null
@@ -1459,12 +1537,14 @@ export type Database = {
           comparable_flag?: boolean
           delta?: number | null
           followup?: number | null
+          is_simulated?: boolean
           metric_id: string
           n_baseline?: number | null
           n_followup?: number | null
           outcome_code?: string | null
           outcome_id?: number
           plan_id?: string | null
+          sim_batch_id?: string | null
           team_id?: string | null
           window_days?: number | null
           window_label?: string | null
@@ -1474,12 +1554,14 @@ export type Database = {
           comparable_flag?: boolean
           delta?: number | null
           followup?: number | null
+          is_simulated?: boolean
           metric_id?: string
           n_baseline?: number | null
           n_followup?: number | null
           outcome_code?: string | null
           outcome_id?: number
           plan_id?: string | null
+          sim_batch_id?: string | null
           team_id?: string | null
           window_days?: number | null
           window_label?: string | null
@@ -1504,8 +1586,12 @@ export type Database = {
       plan_blocks: {
         Row: {
           block_id: string
+          completed_at: string | null
+          completion_measure: string | null
+          completion_status: string | null
           decision: string
           due_date: string | null
+          is_simulated: boolean
           note: string | null
           owner: string | null
           plan_id: string
@@ -1516,11 +1602,19 @@ export type Database = {
           score_final: number | null
           score_learned: number | null
           score_relevance: number | null
+          sim_batch_id: string | null
+          start_date: string | null
+          units_done: number | null
+          units_planned: number | null
         }
         Insert: {
           block_id: string
+          completed_at?: string | null
+          completion_measure?: string | null
+          completion_status?: string | null
           decision?: string
           due_date?: string | null
+          is_simulated?: boolean
           note?: string | null
           owner?: string | null
           plan_id: string
@@ -1531,11 +1625,19 @@ export type Database = {
           score_final?: number | null
           score_learned?: number | null
           score_relevance?: number | null
+          sim_batch_id?: string | null
+          start_date?: string | null
+          units_done?: number | null
+          units_planned?: number | null
         }
         Update: {
           block_id?: string
+          completed_at?: string | null
+          completion_measure?: string | null
+          completion_status?: string | null
           decision?: string
           due_date?: string | null
+          is_simulated?: boolean
           note?: string | null
           owner?: string | null
           plan_id?: string
@@ -1546,6 +1648,10 @@ export type Database = {
           score_final?: number | null
           score_learned?: number | null
           score_relevance?: number | null
+          sim_batch_id?: string | null
+          start_date?: string | null
+          units_done?: number | null
+          units_planned?: number | null
         }
         Relationships: [
           {
@@ -1571,33 +1677,132 @@ export type Database = {
           },
         ]
       }
+      plan_followups: {
+        Row: {
+          answered_at: string | null
+          answered_by: string | null
+          baseline_score: number | null
+          comparable: boolean
+          delta: number | null
+          did_what_we_said: string | null
+          execution_score: number | null
+          focus_item: string
+          followup_date: string
+          is_simulated: boolean
+          made_difference: string | null
+          n_baseline: number | null
+          n_pulse: number | null
+          participation: number | null
+          plan_id: string
+          pulse_closed_at: string | null
+          pulse_score: number | null
+          pulse_sent_at: string | null
+          reference_delta: number | null
+          reference_wave_id: string | null
+          reference_wave_score: number | null
+          sim_batch_id: string | null
+          window_weeks: number | null
+        }
+        Insert: {
+          answered_at?: string | null
+          answered_by?: string | null
+          baseline_score?: number | null
+          comparable?: boolean
+          delta?: number | null
+          did_what_we_said?: string | null
+          execution_score?: number | null
+          focus_item: string
+          followup_date: string
+          is_simulated?: boolean
+          made_difference?: string | null
+          n_baseline?: number | null
+          n_pulse?: number | null
+          participation?: number | null
+          plan_id: string
+          pulse_closed_at?: string | null
+          pulse_score?: number | null
+          pulse_sent_at?: string | null
+          reference_delta?: number | null
+          reference_wave_id?: string | null
+          reference_wave_score?: number | null
+          sim_batch_id?: string | null
+          window_weeks?: number | null
+        }
+        Update: {
+          answered_at?: string | null
+          answered_by?: string | null
+          baseline_score?: number | null
+          comparable?: boolean
+          delta?: number | null
+          did_what_we_said?: string | null
+          execution_score?: number | null
+          focus_item?: string
+          followup_date?: string
+          is_simulated?: boolean
+          made_difference?: string | null
+          n_baseline?: number | null
+          n_pulse?: number | null
+          participation?: number | null
+          plan_id?: string
+          pulse_closed_at?: string | null
+          pulse_score?: number | null
+          pulse_sent_at?: string | null
+          reference_delta?: number | null
+          reference_wave_id?: string | null
+          reference_wave_score?: number | null
+          sim_batch_id?: string | null
+          window_weeks?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_followups_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: true
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+          {
+            foreignKeyName: "plan_followups_reference_wave_id_fkey"
+            columns: ["reference_wave_id"]
+            isOneToOne: false
+            referencedRelation: "survey_waves"
+            referencedColumns: ["wave_id"]
+          },
+        ]
+      }
       plan_member_activity: {
         Row: {
           block_id: string
           created_at: string
           employee_id: string
           id: string
+          is_simulated: boolean
           kind: string
           plan_id: string
-          user_id: string
+          sim_batch_id: string | null
+          user_id: string | null
         }
         Insert: {
           block_id?: string
           created_at?: string
           employee_id: string
           id?: string
+          is_simulated?: boolean
           kind: string
           plan_id: string
-          user_id: string
+          sim_batch_id?: string | null
+          user_id?: string | null
         }
         Update: {
           block_id?: string
           created_at?: string
           employee_id?: string
           id?: string
+          is_simulated?: boolean
           kind?: string
           plan_id?: string
-          user_id?: string
+          sim_batch_id?: string | null
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -1616,10 +1821,110 @@ export type Database = {
           },
         ]
       }
+      plan_pulse_answers: {
+        Row: {
+          answered_at: string
+          employee_id: string
+          plan_id: string
+          score: number
+        }
+        Insert: {
+          answered_at?: string
+          employee_id: string
+          plan_id: string
+          score: number
+        }
+        Update: {
+          answered_at?: string
+          employee_id?: string
+          plan_id?: string
+          score?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_pulse_answers_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+          {
+            foreignKeyName: "plan_pulse_answers_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+        ]
+      }
+      plan_recommendations: {
+        Row: {
+          block_id: string
+          created_at: string
+          in_final_plan: boolean
+          is_simulated: boolean
+          manager_action: string | null
+          plan_id: string
+          rank: number
+          score_effort: number | null
+          score_evidence: number | null
+          score_final: number | null
+          score_learned: number | null
+          score_relevance: number | null
+          sim_batch_id: string | null
+        }
+        Insert: {
+          block_id: string
+          created_at?: string
+          in_final_plan?: boolean
+          is_simulated?: boolean
+          manager_action?: string | null
+          plan_id: string
+          rank: number
+          score_effort?: number | null
+          score_evidence?: number | null
+          score_final?: number | null
+          score_learned?: number | null
+          score_relevance?: number | null
+          sim_batch_id?: string | null
+        }
+        Update: {
+          block_id?: string
+          created_at?: string
+          in_final_plan?: boolean
+          is_simulated?: boolean
+          manager_action?: string | null
+          plan_id?: string
+          rank?: number
+          score_effort?: number | null
+          score_evidence?: number | null
+          score_final?: number | null
+          score_learned?: number | null
+          score_relevance?: number | null
+          sim_batch_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_recommendations_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["block_id"]
+          },
+          {
+            foreignKeyName: "plan_recommendations_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+        ]
+      }
       plans: {
         Row: {
           accepted_at: string | null
           block_sequence: string | null
+          closed_at: string | null
           created_at: string
           created_by: string | null
           decided_by: string | null
@@ -1627,15 +1932,24 @@ export type Database = {
           focus_item: string | null
           follow_up_date: string | null
           is_draft: boolean
+          is_simulated: boolean
+          manager_change_summary: string | null
           plan_id: string
+          recommendation_explanation: string | null
+          recommended_sequence: string | null
           recommender_version: string
           signal_id: string | null
+          sim_batch_id: string | null
+          size_exception: boolean
+          size_exception_reason: string | null
+          source_wave_id: string | null
           status: string
           team_id: string
         }
         Insert: {
           accepted_at?: string | null
           block_sequence?: string | null
+          closed_at?: string | null
           created_at?: string
           created_by?: string | null
           decided_by?: string | null
@@ -1643,15 +1957,24 @@ export type Database = {
           focus_item?: string | null
           follow_up_date?: string | null
           is_draft?: boolean
+          is_simulated?: boolean
+          manager_change_summary?: string | null
           plan_id?: string
+          recommendation_explanation?: string | null
+          recommended_sequence?: string | null
           recommender_version?: string
           signal_id?: string | null
+          sim_batch_id?: string | null
+          size_exception?: boolean
+          size_exception_reason?: string | null
+          source_wave_id?: string | null
           status?: string
           team_id: string
         }
         Update: {
           accepted_at?: string | null
           block_sequence?: string | null
+          closed_at?: string | null
           created_at?: string
           created_by?: string | null
           decided_by?: string | null
@@ -1659,9 +1982,17 @@ export type Database = {
           focus_item?: string | null
           follow_up_date?: string | null
           is_draft?: boolean
+          is_simulated?: boolean
+          manager_change_summary?: string | null
           plan_id?: string
+          recommendation_explanation?: string | null
+          recommended_sequence?: string | null
           recommender_version?: string
           signal_id?: string | null
+          sim_batch_id?: string | null
+          size_exception?: boolean
+          size_exception_reason?: string | null
+          source_wave_id?: string | null
           status?: string
           team_id?: string
         }
@@ -1672,6 +2003,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "signals"
             referencedColumns: ["signal_id"]
+          },
+          {
+            foreignKeyName: "plans_source_wave_id_fkey"
+            columns: ["source_wave_id"]
+            isOneToOne: false
+            referencedRelation: "survey_waves"
+            referencedColumns: ["wave_id"]
           },
           {
             foreignKeyName: "plans_team_id_fkey"
@@ -1747,11 +2085,13 @@ export type Database = {
           confidence: string | null
           current_value: number | null
           delta: number | null
+          is_simulated: boolean
           metric_id: string | null
           note: string | null
           respondents: number | null
           segment_definition: string | null
           signal_id: string
+          sim_batch_id: string | null
           team_id: string
         }
         Insert: {
@@ -1761,11 +2101,13 @@ export type Database = {
           confidence?: string | null
           current_value?: number | null
           delta?: number | null
+          is_simulated?: boolean
           metric_id?: string | null
           note?: string | null
           respondents?: number | null
           segment_definition?: string | null
           signal_id?: string
+          sim_batch_id?: string | null
           team_id: string
         }
         Update: {
@@ -1775,11 +2117,13 @@ export type Database = {
           confidence?: string | null
           current_value?: number | null
           delta?: number | null
+          is_simulated?: boolean
           metric_id?: string | null
           note?: string | null
           respondents?: number | null
           segment_definition?: string | null
           signal_id?: string
+          sim_batch_id?: string | null
           team_id?: string
         }
         Relationships: [
@@ -2055,6 +2399,76 @@ export type Database = {
           },
         ]
       }
+      team_period_reviews: {
+        Row: {
+          action: string
+          chosen_focus: string | null
+          created_at: string
+          id: string
+          is_simulated: boolean
+          lowest_items: string[] | null
+          note: string | null
+          plan_id: string | null
+          reviewed_on: string | null
+          sim_batch_id: string | null
+          suggested_focus: string | null
+          team_id: string
+          wave_id: string
+        }
+        Insert: {
+          action: string
+          chosen_focus?: string | null
+          created_at?: string
+          id?: string
+          is_simulated?: boolean
+          lowest_items?: string[] | null
+          note?: string | null
+          plan_id?: string | null
+          reviewed_on?: string | null
+          sim_batch_id?: string | null
+          suggested_focus?: string | null
+          team_id: string
+          wave_id: string
+        }
+        Update: {
+          action?: string
+          chosen_focus?: string | null
+          created_at?: string
+          id?: string
+          is_simulated?: boolean
+          lowest_items?: string[] | null
+          note?: string | null
+          plan_id?: string | null
+          reviewed_on?: string | null
+          sim_batch_id?: string | null
+          suggested_focus?: string | null
+          team_id?: string
+          wave_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_period_reviews_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["plan_id"]
+          },
+          {
+            foreignKeyName: "team_period_reviews_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["team_id"]
+          },
+          {
+            foreignKeyName: "team_period_reviews_wave_id_fkey"
+            columns: ["wave_id"]
+            isOneToOne: false
+            referencedRelation: "survey_waves"
+            referencedColumns: ["wave_id"]
+          },
+        ]
+      }
       teams: {
         Row: {
           company: string | null
@@ -2095,30 +2509,36 @@ export type Database = {
         Row: {
           created_at: string
           inputs: Json
+          is_simulated: boolean
           model_version: string | null
           module_calls: Json
           plan_id: string | null
           request_type: string
+          sim_batch_id: string | null
           trace_id: string
           validator_results: Json
         }
         Insert: {
           created_at?: string
           inputs?: Json
+          is_simulated?: boolean
           model_version?: string | null
           module_calls?: Json
           plan_id?: string | null
           request_type: string
+          sim_batch_id?: string | null
           trace_id?: string
           validator_results?: Json
         }
         Update: {
           created_at?: string
           inputs?: Json
+          is_simulated?: boolean
           model_version?: string | null
           module_calls?: Json
           plan_id?: string | null
           request_type?: string
+          sim_batch_id?: string | null
           trace_id?: string
           validator_results?: Json
         }
@@ -2247,6 +2667,25 @@ export type Database = {
           created_at: string | null
           payload: Json | null
           version: number | null
+        }
+        Relationships: []
+      }
+      block_learning_stats: {
+        Row: {
+          avg_change: number | null
+          block_id: string | null
+          completed: number | null
+          completion_rate: number | null
+          focus_item: string | null
+          improved: number | null
+          not_done: number | null
+          outcomes: number | null
+          partial: number | null
+          simulated_plans: number | null
+          times_accepted: number | null
+          times_in_plans: number | null
+          times_recommended: number | null
+          worse: number | null
         }
         Relationships: []
       }
@@ -2423,6 +2862,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_sim_row: { Args: { r: Json }; Returns: boolean }
       manage_block_maturity: {
         Args: {
           p_action: string
