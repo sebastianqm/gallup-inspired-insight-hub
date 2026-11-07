@@ -106,7 +106,7 @@ const threadSel = "id,sender_role,kind,body,created_at";
 export const getMemberThread = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(z.object({ planId: z.string(), employeeId: z.string() }))
   .handler(async ({ context, data }) => {
-    const { db, plan } = await managerPlan(context, data.planId).catch(async (e) => { throw e; });
+    const { db, plan } = await managerPlan(context, data.planId);
     const { data: rows, error } = await db.from("plan_member_messages").select(threadSel).eq("plan_id", plan.plan_id).eq("employee_id", data.employeeId).order("created_at");
     if (error) throw new Error(error.message);
     return rows ?? [];
