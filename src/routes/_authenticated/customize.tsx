@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { RotateCcw, Save, Send, Trash2, Upload, Eye, EyeOff } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, GripVertical, Plus, RotateCcw, Save, Send, Trash2, Upload } from "lucide-react";
+import { DndContext, PointerSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { PageTitle, Panel, Pill, Empty } from "@/components/hu/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getCustomization, saveCustomizationDraft, discardCustomizationDraft, publishCustomization, restoreCustomization, uploadBrandImage } from "@/lib/customization.functions";
 import { CONTENT_REGISTRY, THEME_TOKENS, EMPTY_CONFIG, HEX, contrastIssues, contrastRatio, themeValue, diffConfig, publishIssues, MAX_IMAGE_BYTES, IMAGE_TYPES, CONTRAST_PAIRS, type ConfigPayload, type MediaSlot } from "@/lib/customization.rules";
+import { DEFAULT_MENUS, ROLE_LABELS, defaultModules, type RoleNav } from "@/lib/navigation.rules";
+import { MODULES, type ManagedRole } from "@/lib/access.rules";
 import { setPreviewConfig, useAppConfig } from "@/lib/app-config";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/customize")({
   head: () => ({ meta: [
@@ -107,6 +111,7 @@ function Customize() {
           <TabsTrigger value="content">Content</TabsTrigger>
           <TabsTrigger value="theme">Colors & Theme</TabsTrigger>
           <TabsTrigger value="media">Images & Branding</TabsTrigger>
+          <TabsTrigger value="navigation">Navigation</TabsTrigger>
           <TabsTrigger value="preview">Preview</TabsTrigger>
           <TabsTrigger value="history">Version History</TabsTrigger>
         </TabsList>
@@ -190,6 +195,10 @@ function Customize() {
               </Panel>
             );
           })}
+        </TabsContent>
+
+        <TabsContent value="navigation">
+          <NavEditor draft={draft} update={update} />
         </TabsContent>
 
         <TabsContent value="preview" className="space-y-3">
