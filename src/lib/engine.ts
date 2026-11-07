@@ -216,16 +216,17 @@ export function runValidators(input: {
   sourceIds: string[];
   rationale: string;
   ctx: TeamContext;
+  sizeException?: boolean;
 }): ValidatorResult[] {
   const { seq, role, blocks, eligible, edges, sourceIds, rationale, ctx } = input;
   const known = new Set(blocks.map((b) => b.block_id));
   const elig = new Set(eligible.map((b) => b.block_id));
   const res: ValidatorResult[] = [];
-  res.push({ name: "schema", pass: seq.length >= 1 && seq.length <= 3 && seq.every((s) => known.has(s)), detail: `${seq.length} blocks` });
+  res.push({ name: "schema", pass: planSizeOk(seq.length, input.sizeException) && seq.every((s) => known.has(s)), detail: `${seq.length} blocks` });
   res.push({ name: "access", pass: role === "Manager", detail: `role ${role}` });
   res.push({ name: "eligibility", pass: seq.every((s) => elig.has(s)) });
   res.push({ name: "graph", pass: seq.every((s, i) => i === 0 || reachable(edges, seq.slice(0, i), s)), detail: "every later step is reachable from an earlier one" });
-  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
+  res.push({ name: "plan_rules", pass: checkManagerSequence(seq, [...elig], edges, blocks, ctx, { sizeException: input.sizeException }).filter((c) => c.hard).every((c) => c.pass), detail: "size, uniqueness, prior/in-plan and add-on rules" });
   const cited = seq.flatMap((s) => blocks.find((b) => b.block_id === s)?.evidence_source_ids ?? []);
   res.push({ name: "evidence", pass: cited.every((c) => sourceIds.includes(c)), detail: cited.join(", ") || "no citations" });
   res.push({ name: "claim", pass: !CAUSAL.test(rationale), detail: "no causal wording" });
@@ -246,12 +247,17 @@ export function blockEffects(rows: { block_id: string; delta: number }[]) {
 
 export type PlanCheck = { name: string; pass: boolean; hard: boolean; detail: string };
 export const MAX_PLAN_BLOCKS = 3;
+export const EXCEPTION_PLAN_BLOCKS = 5;
+/** 1 to 3 blocks; 5 only with a manager-marked exception and a written reason; never 4. */
+export function planSizeOk(len: number, sizeException = false): boolean {
+  return len >= 1 && (len <= MAX_PLAN_BLOCKS || (sizeException && len === EXCEPTION_PLAN_BLOCKS));
+}
 
 /**
  * Live checks for a manager-edited sequence. Hard checks must pass before the plan can be saved.
  * Follow-up is a fixed system step, not a block, so it is never part of the sequence.
  */
-export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): PlanCheck[] {
+export function checkManagerSequence(seq: string[], eligibleIds: string[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext, opts?: { sizeException?: boolean }): PlanCheck[] {
   const byId = new Map(blocks.map((b) => [b.block_id, b]));
   const completedRecent = ctx?.completedRecent ?? [];
   const broken = seq.flatMap((s, i) => (i > 0 && !reachable(edges, seq.slice(0, i), s) ? [`${s} (step ${i + 1})`] : []));
@@ -264,11 +270,14 @@ export function checkManagerSequence(seq: string[], eligibleIds: string[], edges
     const r = byId.get(s)?.eligibility_rules?.requires_in_plan_any;
     return Array.isArray(r) && r.length > 0 && !r.some((x) => seq.includes(x));
   });
+  const firstBlock = byId.get(seq[0] ?? "");
+  const firstOk = !seq.length || !ctx?.focusItem || (firstBlock ? canStartBlock(firstBlock, ctx) : false);
   const optionalFirst = seq.length > 0 && byId.get(seq[0]!)?.eligibility_rules?.optional === true;
   const basicNeeded = (ctx?.lowestItems ?? []).some(isBasicNeeds);
   const basicOk = !basicNeeded || isBasicNeeds(ctx?.focusItem) || isBasicNeeds(byId.get(seq[0] ?? "")?.q12_item);
   return [
-    { name: "size", hard: true, pass: seq.length >= 1 && seq.length <= MAX_PLAN_BLOCKS, detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks` },
+    { name: "size", hard: true, pass: planSizeOk(seq.length, opts?.sizeException), detail: `${seq.length} of 1–${MAX_PLAN_BLOCKS} blocks${opts?.sizeException ? ` (exception allows ${EXCEPTION_PLAN_BLOCKS})` : ""}` },
+    { name: "first_focus", hard: true, pass: firstOk, detail: firstOk ? "the first block targets the focus area" : `${seq[0]} cannot start a plan for ${ctx?.focusItem ?? "this area"}` },
     { name: "unique", hard: true, pass: new Set(seq).size === seq.length, detail: "each block used once" },
     { name: "eligibility", hard: true, pass: notElig.length === 0, detail: notElig.length ? `not eligible: ${notElig.join(", ")}` : "all blocks eligible for this team" },
     { name: "graph", hard: true, pass: broken.length === 0, detail: broken.length ? `not reachable from an earlier step: ${broken.join(", ")}` : "every step follows the Action Graph" },
