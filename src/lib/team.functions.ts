@@ -48,11 +48,13 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
   ]);
   const {data:items} = await db.from("q12_items").select("item_id,short_label");
   const answeredPulse = new Set((myPulses ?? []).map(x => x.plan_id));
+  const { data: closedFu } = await db.from("plan_followups").select("plan_id").in("plan_id", ids.length ? ids : [""]);
+  const pulseClosed = new Set((closedFu ?? []).map(x => x.plan_id));
   return (plans ?? []).map((p) => {
     const seq = live(p);
     const done = (mine ?? []).filter(m => m.plan_id === p.plan_id).map(m => m.block_id);
     const pulse = p.status === "in_progress" && p.follow_up_date
-      ? { opens: p.follow_up_date, closes: pulseWindow(p.follow_up_date).closes, open: isPulseOpen(p.follow_up_date, today), answered: answeredPulse.has(p.plan_id) }
+      ? { opens: p.follow_up_date, closes: pulseWindow(p.follow_up_date).closes, open: !pulseClosed.has(p.plan_id) && isPulseOpen(p.follow_up_date, today), answered: answeredPulse.has(p.plan_id) }
       : null;
     return {
       pulseQuestion: items?.find(i=>i.item_id===p.focus_item)?.short_label ?? p.focus_item, readOnly: p.is_simulated || ["completed","removed"].includes(p.status) || live(p).some(id=>id.startsWith("FUP_")), isSimulated: p.is_simulated, createdAt: p.created_at, planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id) ?? 0, status: p.status, focus: p.focus_item,
@@ -74,6 +76,8 @@ export const answerPulse = createServerFn({ method: "POST" }).middleware([requir
     if (!p || p.team_id !== me.team) throw new Error("That plan is not for your team.");
     const today = new Date().toISOString().slice(0, 10);
     if (p.is_simulated || p.status !== "in_progress" || !p.follow_up_date || !isPulseOpen(p.follow_up_date, today)) throw new Error("This pulse is not open.");
+    const { data: closedFu } = await db.from("plan_followups").select("plan_id").eq("plan_id", data.planId).maybeSingle();
+    if (closedFu) throw new Error("Your manager already closed this pulse.");
     const r = await db.from("plan_pulse_answers").insert({ plan_id: data.planId, employee_id: me.employeeId, score: data.score });
     if (r.error) throw new Error(r.error.message);
     return { ok: true };
