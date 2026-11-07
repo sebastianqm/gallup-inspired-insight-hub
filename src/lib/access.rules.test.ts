@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasAccess, moduleFromPath, sumKnownCosts } from "./access.rules";
 describe("Developer management rules", () => {
+  it("Team plans is HR/Dev only even with manager overrides", () => { expect(moduleFromPath("/hr-plans")).toBe("hrplans"); expect(hasAccess("hr","module:hrplans")).toBe(true); expect(hasAccess("developer","module:hrplans")).toBe(true); expect(hasAccess("manager","module:hrplans",{"module:hrplans":true})).toBe(false); expect(hasAccess("employee","module:hrplans",{"module:hrplans":true})).toBe(false); expect(hasAccess("hr","module:hrplans",{"module:hrplans":false})).toBe(false); });
   it("only developers can open user management", () => { expect(hasAccess("manager", "module:admin", { "module:admin": true })).toBe(false); expect(hasAccess("developer", "module:admin")).toBe(true); });
   it("only developers can open live journeys", () => { expect(hasAccess("manager", "module:journey", { "module:journey": true })).toBe(false); expect(hasAccess("developer", "module:journey")).toBe(true); });
   it("denied modules are unavailable", () => { expect(hasAccess("manager", "module:coach", { "module:coach": false })).toBe(false); });
