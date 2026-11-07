@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blockEffects, buildSequence, checkManagerSequence, eligibleBlocks, reachable, replacementOptions, runValidators, scoreBlock, type Block, type Edge } from "./engine";
-import { followUpDate, DEFAULT_MEASUREMENT_WINDOW_WEEKS } from "./lifecycle.rules";
+import { blockEffects, buildSequence, canStartBlock, checkManagerSequence, compareScored, eligibleBlocks, historySentence, learnedScore, planSizeOk, reachable, replacementOptions, runValidators, scoreBlock, type Block, type Edge } from "./engine";
+import { followUpDate, isPulseClosed, isPulseOpen, pulseWindow, DEFAULT_MEASUREMENT_WINDOW_WEEKS, PULSE_WINDOW_DAYS } from "./lifecycle.rules";
 
 const mk = (id: string, item: string, dur: number, extra: Partial<Block> = {}): Block => ({
   block_id: id, name: id, q12_item: item, duration_minutes: dur, evidence_source_ids: [], eligibility_rules: {}, exclusion_rules: {}, status: "active", ...extra,
@@ -83,6 +83,86 @@ describe("engine", () => {
   });
   it("block effects are not reportable below 10 cycles", () => {
     expect(blockEffects([{ block_id: "REC_02", delta: 9 }])[0]!.reportable).toBe(false);
+  });
+});
+
+describe("plan starters and size rules", () => {
+  it("only a focus-item block can start a plan", () => {
+    expect(canStartBlock(blocks[4]!, ctx)).toBe(true); // REC_02 targets Q04
+    expect(canStartBlock(blocks[0]!, ctx)).toBe(false); // CLR_03 targets Q01
+  });
+  it("an optional add-on can never start a plan", () => {
+    expect(canStartBlock(blocks[5]!, ctx)).toBe(false); // REC_03 is optional
+  });
+  it("a later block may target any area as long as it is reachable", () => {
+    const el = eligibleBlocks(blocks, edges, ctx);
+    const seq = buildSequence(el.map((b) => scoreBlock(b, "Q04", ["SRC_111"])), edges, blocks, ctx);
+    // REC_03 (Q04 add-on) follows REC_02 through the graph.
+    expect(seq).toEqual(["REC_02", "REC_03"]);
+  });
+  it("plan size is 1 to 3, or exactly 5 with an exception — never 4", () => {
+    expect(planSizeOk(1)).toBe(true);
+    expect(planSizeOk(3)).toBe(true);
+    expect(planSizeOk(4)).toBe(false);
+    expect(planSizeOk(4, true)).toBe(false);
+    expect(planSizeOk(5)).toBe(false);
+    expect(planSizeOk(5, true)).toBe(true);
+    expect(planSizeOk(6, true)).toBe(false);
+  });
+  it("checkManagerSequence rejects a 5-block plan without the exception flag", () => {
+    const elig = blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const seq = ["CLR_03", "CLR_04", "PRG_01", "REC_02", "REC_03"];
+    const noExc = checkManagerSequence(seq, elig, edges, blocks, { ...ctx, focusItem: "Q01" });
+    expect(noExc.find((c) => c.name === "size")!.pass).toBe(false);
+    const withExc = checkManagerSequence(seq, elig, edges, blocks, { ...ctx, focusItem: "Q01" }, { sizeException: true });
+    expect(withExc.find((c) => c.name === "size")!.pass).toBe(true);
+  });
+  it("the first block must target the focus area", () => {
+    const elig = blocks.filter((b) => b.status === "active").map((b) => b.block_id);
+    const c = checkManagerSequence(["CLR_03"], elig, edges, blocks, ctx);
+    expect(c.find((x) => x.name === "first_focus")!.pass).toBe(false);
+  });
+});
+
+describe("learned score and evidence tie-break", () => {
+  it("learned score is 0.5 with no comparable outcomes", () => {
+    expect(learnedScore(null, 0)).toBe(0.5);
+  });
+  it("learned score rises with positive history and shrinks toward 0.5 when observations are few", () => {
+    const one = learnedScore(0.2, 1);
+    const many = learnedScore(0.2, 30);
+    expect(one).toBeGreaterThan(0.5);
+    expect(many).toBeGreaterThan(one);
+    expect(learnedScore(-0.2, 30)).toBeLessThan(0.5);
+  });
+  it("equal scores are tie-broken by evidence strength, then block id", () => {
+    const byId = new Map([
+      ["A", mk("A", "Q04", 10, { evidence_strength: "moderate" })],
+      ["B", mk("B", "Q04", 10, { evidence_strength: "strong" })],
+    ]);
+    const scored = [scoreBlock(byId.get("A")!, "Q04", []), scoreBlock(byId.get("B")!, "Q04", [])];
+    const sorted = [...scored].sort(compareScored(byId, false));
+    expect(sorted[0]!.block_id).toBe("B");
+  });
+  it("history sentence is non-causal and names the focus item", () => {
+    expect(historySentence("REC_02", "Q04")).toContain("No past Q04 results");
+    const s = historySentence("REC_02", "Q04", { times_in_plans: 4, completed: 3, partial: 1, not_done: 0, outcomes: 4, avg_change: 0.25 });
+    expect(s).toContain("4 past Q04 plans");
+    expect(s).toContain("an association, not proof");
+    expect(s).not.toMatch(/caus|prov/i);
+  });
+});
+
+describe("follow-up pulse window", () => {
+  it("opens on the follow-up date and closes 7 days later", () => {
+    const w = pulseWindow("2026-03-01");
+    expect(w.opens).toBe("2026-03-01");
+    expect(w.closes).toBe("2026-03-08");
+    expect(PULSE_WINDOW_DAYS).toBe(7);
+    expect(isPulseOpen("2026-03-01", "2026-03-04")).toBe(true);
+    expect(isPulseOpen("2026-03-01", "2026-02-28")).toBe(false);
+    expect(isPulseOpen("2026-03-01", "2026-03-09")).toBe(false);
+    expect(isPulseClosed("2026-03-01", "2026-03-09")).toBe(true);
   });
 });
 
