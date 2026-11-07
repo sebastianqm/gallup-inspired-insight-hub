@@ -140,14 +140,14 @@ export async function replaceOptionsFor(planId: string, position: number) {
  * Closes team pulses whose 7-day window has ended: writes the plan_followups row and one
  * outcomes row per real plan. Individual pulse answers stay server-only; only aggregates are stored.
  */
-export async function closeDuePulses(teamId?: string) {
+export async function closeDuePulses(teamId?: string, forcePlanId?: string) {
   const { isPulseClosed } = await import("./lifecycle.rules");
   const today = new Date().toISOString().slice(0, 10);
   let q = db.from("plans").select("plan_id, team_id, focus_item, follow_up_date, source_wave_id, created_at").eq("status", "in_progress").eq("is_simulated", false).not("follow_up_date", "is", null);
   if (teamId) q = q.eq("team_id", teamId);
   const { data: plans, error } = await q;
   if (error) throw new Error(error.message);
-  const due = (plans ?? []).filter((p) => p.follow_up_date && p.focus_item && isPulseClosed(p.follow_up_date, today));
+  const due = (plans ?? []).filter((p) => p.follow_up_date && p.focus_item && (isPulseClosed(p.follow_up_date, today) || (p.plan_id === forcePlanId && p.follow_up_date <= today)));
   let closed = 0;
   for (const p of due) {
     const { data: existing } = await db.from("plan_followups").select("plan_id").eq("plan_id", p.plan_id).maybeSingle();
