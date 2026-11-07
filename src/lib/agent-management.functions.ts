@@ -28,3 +28,20 @@ export const getProductionStatus=createServerFn({method:'POST'}).middleware([req
 export const getLiveAgentsOverview=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(z.object({days:z.union([z.literal(1),z.literal(7),z.literal(30)])})).handler(async({context,data})=>{await guard(context);return(await import('./agent-live.server')).liveAgentsOverview(data.days);});
 export const deployAgentToProduction=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(idSchema).handler(async({context,data})=>{await guard(context);return(await import('./agent-production.server')).deployToProduction(context.userId,data.agentId);});
 export const restoreBuiltinBackup=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(idSchema).handler(async({context,data})=>{await guard(context);return(await import('./agent-production.server')).rollbackToBuiltin(context.userId,data.agentId);});
+/** One-step switch: save config → publish → activate → deploy to managers (built-ins). Every step is audited; built-in code stays the backup. */
+export const quickSwitchAgent=createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator(idSchema.extend({provider:z.enum(['openai','anthropic','google','azure']),model:z.string().min(1).max(120),credential:configurationSchema.shape.credential})).handler(async({context,data})=>{
+ await guard(context);const s=await import('./agent-management.server');
+ const d=await s.details(context.userId,data.agentId);
+ const prev=configurationSchema.safeParse(d.versions.find(v=>v.kind==='configuration')?.content);
+ const base=prev.success?prev.data:configurationSchema.parse({provider:'openai',model:'openai/gpt-6-astra',credential:'lovable'});
+ const config=validateCapabilities({...base,provider:data.provider,model:data.model,credential:data.credential,temperature:data.provider==='openai'?null:base.temperature});
+ await(await import('./provider-account.server')).resolveProviderCredential(config);
+ const saved=await s.saveVersion(context.userId,data.agentId,'configuration',config,`Switched to ${data.provider} · ${data.model}`);
+ if(!saved.versionId)throw new Error('Configuration could not be saved.');
+ await s.adminChange(context.userId,data.agentId,'publish',{versionId:saved.versionId});
+ if(!d.publications.some(p=>(p.payload as Record<string,unknown>)['kind']==='prompt')){const p=d.versions.find(v=>v.kind==='prompt');if(!p)throw new Error('This agent has no prompt yet.');await s.adminChange(context.userId,data.agentId,'publish',{versionId:p.id});}
+ if(d.agent.status!=='active')await s.adminChange(context.userId,data.agentId,'status',{status:'active'});
+ const {isDeployableKey}=await import('./agent-production.rules');
+ let deployed=false;if(isDeployableKey(d.agent.builtin_key)){await(await import('./agent-production.server')).deployToProduction(context.userId,data.agentId);deployed=true;}
+ return {deployed};
+});
