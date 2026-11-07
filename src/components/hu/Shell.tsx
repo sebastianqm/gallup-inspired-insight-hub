@@ -47,7 +47,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const { teamId, fullName, email, role, sessionId, canAccess, accessMap, accessEnabled } = useApp();
   const isDev = role === "Developer";
   const isHr = role === "HR";
-  const isEmp = role === "Employee";
   const { data: teams } = useQuery(teamsQ);
   const team = teams?.find((t) => t.team_id === teamId);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -66,7 +65,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const roleKey = role.toLowerCase() as ManagedRole;
   const groups = menuForRole(roleKey, config.navigation, accessMap, accessEnabled);
-  const items = groups.flatMap((gr) => gr.modules.map((id) => MODULES.find((m) => m.id === id)!));
   const module = moduleFromPath(path);
   const devBlocked = !module || !canAccess(`module:${module}`);
   const landing = landingPath(roleKey, config.navigation, accessMap, accessEnabled);
