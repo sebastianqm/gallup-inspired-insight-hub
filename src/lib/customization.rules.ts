@@ -1,5 +1,6 @@
 // Pure rules for App Customization: registry, validators and contrast. No I/O.
 import { z } from "zod";
+import { navigationSchema, navigationIssues, navigationPublishIssues, ROLE_LABELS, type NavigationConfig } from "./navigation.rules";
 
 export type CopyEntry = { key: string; page: string; label: string; fallback: string; max: number };
 export const CONTENT_REGISTRY: CopyEntry[] = [
@@ -96,6 +97,7 @@ export const configPayloadSchema = z.object({
   content: z.record(z.string()).default({}),
   theme: z.record(z.string()).default({}),
   media: z.record(mediaRefSchema).default({}),
+  navigation: navigationSchema.default({}),
 }).superRefine((p, ctx) => {
   for (const [k, v] of Object.entries(p.content)) {
     const e = CONTENT_REGISTRY.find(x => x.key === k);
@@ -108,15 +110,19 @@ export const configPayloadSchema = z.object({
     else if (!HEX.test(v)) ctx.addIssue({ code: "custom", message: `${k} must be a HEX color like #1f5a43` });
   }
   for (const k of Object.keys(p.media)) if (!(MEDIA_SLOTS as readonly string[]).includes(k)) ctx.addIssue({ code: "custom", message: `Unknown image slot ${k}` });
+  for (const i of navigationIssues(p.navigation)) ctx.addIssue({ code: "custom", message: i });
 });
 export type ConfigPayload = z.infer<typeof configPayloadSchema>;
-export const EMPTY_CONFIG: ConfigPayload = { content: {}, theme: {}, media: {} };
+export const EMPTY_CONFIG: ConfigPayload = { content: {}, theme: {}, media: {}, navigation: {} };
 
-/** Returns the issues that block publishing (schema + contrast). */
+/** Returns the issues that block publishing (schema + contrast + navigation). */
 export function publishIssues(p: unknown): string[] {
   const r = configPayloadSchema.safeParse(p);
   if (!r.success) return r.error.issues.map(i => i.message);
-  return contrastIssues(r.data.theme).map(i => `${i.label} contrast is ${i.ratio.toFixed(2)}:1; at least ${MIN_CONTRAST}:1 is required.`);
+  return [
+    ...contrastIssues(r.data.theme).map(i => `${i.label} contrast is ${i.ratio.toFixed(2)}:1; at least ${MIN_CONTRAST}:1 is required.`),
+    ...navigationPublishIssues(r.data.navigation),
+  ];
 }
 
 /** Human summary of what changes between two configs. */
@@ -126,5 +132,7 @@ export function diffConfig(before: ConfigPayload, after: ConfigPayload) {
     const keys = new Set([...Object.keys(before[section]), ...Object.keys(after[section])]);
     for (const k of keys) if (JSON.stringify(before[section][k]) !== JSON.stringify(after[section][k])) out.push(`${section === "content" ? "Text" : section === "theme" ? "Color" : "Image"}: ${k}`);
   }
+  const navKeys = new Set([...Object.keys(before.navigation), ...Object.keys(after.navigation)]) as Set<keyof NavigationConfig>;
+  for (const k of navKeys) if (JSON.stringify(before.navigation[k]) !== JSON.stringify(after.navigation[k])) out.push(`Navigation: ${ROLE_LABELS[k]}`);
   return out;
 }
