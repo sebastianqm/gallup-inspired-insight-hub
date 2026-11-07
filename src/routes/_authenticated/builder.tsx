@@ -124,7 +124,7 @@ function Builder() {
     setDirty(true);
   };
   const byId = (id: string) => blocks?.find((b) => b.block_id === id) as BlockRow | undefined;
-  const eligIds = eligible.data ?? [];
+  const eligIds = (eligible.data ?? []).map((e) => e.block_id);
   const seq = steps.map((s) => s.block_id);
   const checks = checkManagerSequence(seq, eligIds, edges, (blocks ?? []) as never);
   const hardOk = checks.filter((c) => c.hard).every((c) => c.pass);
@@ -292,7 +292,7 @@ function Builder() {
             {/* Plan canvas */}
             <div>
               <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id)}</span>
+                <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan.plan_id) ?? plan.plan_id}</span>
                 <Pill tone="navy">{planStage(plan).replace("_", " ")}</Pill>
                 {dirty && <Pill tone="warn">unsaved changes</Pill>}
                 <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{MAX_PLAN_BLOCKS} blocks</span>
