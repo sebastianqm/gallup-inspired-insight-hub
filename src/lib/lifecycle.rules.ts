@@ -99,3 +99,23 @@ export function memberProgress(completedBlocks: string[], liveBlocks: string[]) 
   if (!liveBlocks.length) return 0;
   return liveBlocks.filter(b => completedBlocks.includes(b)).length / liveBlocks.length;
 }
+
+export type CloseCheck = { id: "status" | "blocks" | "pulse" | "members"; ok: boolean; blocking: boolean; label: string };
+/**
+ * Conditions to formally close a plan with the Follow-up answers. Blocking: plan in progress,
+ * every live block has a result, and the team pulse is closed. Pending members only warn.
+ */
+export function closeReadiness(p: { status: string; blockResults: (string | null)[]; pulseClosed: boolean; membersPending: number }) {
+  const recorded = p.blockResults.filter(Boolean).length;
+  const checks: CloseCheck[] = [
+    { id: "status", ok: p.status === "in_progress", blocking: true, label: p.status === "in_progress" ? "Plan is in progress" : "Plan must be in progress" },
+    { id: "blocks", ok: recorded === p.blockResults.length, blocking: true, label: `Results recorded for ${recorded}/${p.blockResults.length} blocks` },
+    { id: "pulse", ok: p.pulseClosed, blocking: true, label: p.pulseClosed ? "Team pulse closed" : "Team pulse must be sent and closed" },
+    { id: "members", ok: p.membersPending === 0, blocking: false, label: p.membersPending === 0 ? "Every member finished their activities" : `${p.membersPending} member(s) still have pending activities` },
+  ];
+  return { checks, canClose: checks.every(c => c.ok || !c.blocking) };
+}
+/** Pulse can be sent early once every live block has a recorded result; it opens today. */
+export function canSendPulseNow(p: { status: string; blockResults: (string | null)[]; hasFollowup: boolean }) {
+  return p.status === "in_progress" && !p.hasFollowup && p.blockResults.length > 0 && p.blockResults.every(Boolean);
+}
