@@ -57,7 +57,7 @@ export const plansQ = (teamId: string) =>
       must(
         await supabase
           .from("plans")
-          .select("*, plan_blocks(*), outcomes(*), events(*)")
+          .select("*, plan_blocks(*), outcomes(*), events(*), plan_followups(*)")
           .eq("team_id", teamId)
           .order("created_at", { ascending: false }),
       ),

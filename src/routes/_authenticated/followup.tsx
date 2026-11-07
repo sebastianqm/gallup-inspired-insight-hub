@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Send } from "lucide-react";
+import { CheckCircle2, MinusCircle, Send, XCircle } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
-import { getBlockEffects, logEvent } from "@/lib/huddle.functions";
-import { FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
+import { answerFollowup, getBlockEffects, logEvent } from "@/lib/huddle.functions";
+import { FOLLOW_UP_QUESTIONS, isPulseOpen, pulseWindow } from "@/lib/lifecycle.rules";
 import { blocksQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
