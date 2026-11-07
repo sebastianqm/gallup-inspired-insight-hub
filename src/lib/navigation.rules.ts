@@ -53,7 +53,7 @@ export const navigationSchema = z.record(z.enum(["manager", "employee", "hr", "d
 /** Structural issues: unknown or duplicated modules, or modules the role cannot open by default. */
 export function navigationIssues(nav: NavigationConfig): string[] {
   const issues: string[] = [];
-  const known = new Set(MODULES.map((m) => m.id));
+  const known: Set<string> = new Set(MODULES.map((m) => m.id));
   for (const [role, rn] of Object.entries(nav) as [ManagedRole, RoleNav][]) {
     if (!rn) continue;
     const label = ROLE_LABELS[role] ?? role;
