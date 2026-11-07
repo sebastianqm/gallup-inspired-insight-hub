@@ -89,7 +89,7 @@ export const getHRTeamPlans = createServerFn({method:"POST"}).middleware([requir
   await (await import("./access.server")).requireAccess(context,"module:hrplans");
   const {db} = await import("./huddle.server");
   const [teams,plans,blocks,activity,actions,connections] = await Promise.all([
-    db.from("teams").select("team_id,team_name,headcount"),
+    db.from("teams").select("team_id,name,headcount"),
     db.from("plans").select("plan_id,team_id,status,focus_item,created_at,is_simulated,plan_blocks(block_id,replaced_by_block_id,position,decision,completion_status,units_done,units_planned),plan_followups(*)").order("created_at",{ascending:false}),
     db.from("blocks").select("block_id,name"),
     db.from("plan_member_activity").select("plan_id,employee_id,kind,block_id"),

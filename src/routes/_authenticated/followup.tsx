@@ -5,10 +5,13 @@ import { CheckCircle2, MinusCircle, Send, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
-import { answerFollowup, getBlockEffects, logEvent } from "@/lib/huddle.functions";
+import { getManagerPlanHistory, getTeamLearningStats, getManagerEscalations, sendBarrierToHR } from "@/lib/plan-screens.functions";
+import { answerFollowup, logEvent } from "@/lib/huddle.functions";
 import { FOLLOW_UP_QUESTIONS, isPulseOpen, pulseWindow } from "@/lib/lifecycle.rules";
 import { blocksQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { TeamProgress } from "@/components/hu/TeamProgress";
 import { FinancialImpactPanel } from "@/components/hu/FinancialImpactPanel";
@@ -32,13 +35,16 @@ function FollowUp() {
   const copy = useCopy();
   const { teamId, role } = useApp();
   const qc = useQueryClient();
-  const plans = useQuery({ ...plansQ(teamId), enabled: role !== "HR" });
+  const [past,setPast] = useState(false);
+  const plans = useQuery({queryKey:["manager-history",teamId],queryFn:()=>getManagerPlanHistory(),enabled:role==="Manager"});
+  const escalations=useQuery({queryKey:["manager-escalations"],queryFn:()=>getManagerEscalations(),enabled:role==="Manager"});
   const { data: blocks } = useQuery(blocksQ);
-  const effects = useQuery({ queryKey: ["effects"], queryFn: () => getBlockEffects() });
+  const effects = useQuery({ queryKey: ["effects"], queryFn: () => getTeamLearningStats(), enabled: role === "Manager" });
   const ev = useMutation({
-    mutationFn: (v: { planId: string; blockId: string; type: "completed" | "followup_sent"; outcome?: "completed" | "partial" | "not_done" }) => logEvent({ data: { ...v, role } }),
+    mutationFn: (v: { planId: string; blockId: string; type: "completed" | "followup_sent"; outcome?: "completed" | "partial" | "not_done"; unitsDone?: number }) => logEvent({ data: { ...v, role } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
+      qc.invalidateQueries({queryKey:["manager-history",teamId]});
       qc.invalidateQueries({ queryKey: ["effects"] });
       toast.success("Event recorded.");
     },
@@ -48,6 +54,7 @@ function FollowUp() {
     mutationFn: (v: { planId: string; didWhatWeSaid: "yes" | "partly" | "no"; madeDifference: "yes" | "unsure" | "no" }) => answerFollowup({ data: v }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["plans", teamId] });
+      qc.invalidateQueries({queryKey:["manager-history",teamId]});
       qc.invalidateQueries({ queryKey: ["effects"] });
       toast.success("Follow-up answered — the plan is now completed.");
     },
@@ -59,15 +66,17 @@ function FollowUp() {
     <div>
       <PageTitle title={copy("followup.title")} sub="Results are associations from synthetic data. They do not show that a block caused a change." />
       {role !== "HR" && (
+        <div className="mb-4 flex gap-2"><Button variant={!past?"default":"outline"} onClick={()=>setPast(false)}>Current plans</Button><Button variant={past?"default":"outline"} onClick={()=>setPast(true)}>Past plans</Button></div>
         <div className="space-y-5">
           {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
-          {plans.data?.map((p) => {
+          {plans.data?.filter(p=>past?["completed","removed"].includes(p.status):!["completed","removed"].includes(p.status)).map((p) => {
             const o = p.outcomes[0];
             const live = p.plan_blocks.filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position);
             return (
               <Panel key={p.plan_id} tint>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
+                  {p.is_simulated && <Pill>Simulated history</Pill>}<span className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</span>
                   <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
                 </div>
                 {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} />}
@@ -77,7 +86,7 @@ function FollowUp() {
                     <Stat label={`Follow-up (n=${o.n_followup})`} value={fmt(o.followup, 2)} />
                     <Stat label="Delta" value={signed(o.delta)} tone={Number(o.delta) > 0 ? "up" : Number(o.delta) < 0 ? "down" : "flat"} />
                     <Stat label="Window" value={o.window_label ?? `${o.window_days} d`} />
-                    <div><Label>Comparable</Label><div className="mt-2"><Pill tone={o.comparable_flag ? "ok" : "warn"}>{o.comparable_flag ? "Yes" : "No"}</Pill></div></div>
+                    <div><Label>Comparable</Label>{!o.comparable_flag && <p className="text-xs text-muted-foreground">Fewer than 5 answers, result hidden</p>}<div className="mt-2"><Pill tone={o.comparable_flag ? "ok" : "warn"}>{o.comparable_flag ? "Yes" : "No"}</Pill></div></div>
                   </div>
                 )) : (
                   <p className="mt-3 text-sm text-muted-foreground">No follow-up result yet. Metric: {o === undefined ? "pending pulse" : ""}</p>
@@ -90,15 +99,9 @@ function FollowUp() {
                       <div key={pb.position} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2">
                         <span className="font-mono text-xs font-semibold text-primary">{id}</span>
                         <span className="flex-1 text-sm">{name(id)}</span>
-                        {result === "completed" ? <Pill tone="ok">completed</Pill> : result === "partial" ? <Pill tone="warn">partly done</Pill> : result === "not_done" ? <Pill tone="bad">not done</Pill> : p.status === "removed" ? <Pill tone="bad">plan removed</Pill> : (
-                          role === "Manager" && ["accepted", "in_progress"].includes(p.status) && (
-                            <span className="flex flex-wrap gap-1.5">
-                              <Button size="sm" variant="outline" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "completed", outcome: "completed" })}><CheckCircle2 /> Completed</Button>
-                              <Button size="sm" variant="outline" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "completed", outcome: "partial" })}><MinusCircle /> Partly</Button>
-                              <Button size="sm" variant="outline" onClick={() => ev.mutate({ planId: p.plan_id, blockId: id, type: "completed", outcome: "not_done" })}><XCircle /> Not done</Button>
-                            </span>
-                          )
-                        )}
+                        <BlockResult planId={p.plan_id} blockId={id} result={result} planned={pb.units_planned ?? 1} done={pb.units_done} readOnly={p.is_simulated || !["accepted","in_progress"].includes(p.status)} pending={ev.isPending} onSave={v=>ev.mutate(v)} />
+                        {id === "RES_03" && <BarrierStep planId={p.plan_id} readOnly={p.is_simulated || !["accepted","in_progress"].includes(p.status)} actions={escalations.data?.filter(a=>a.plan_id===p.plan_id) ?? []} />}
+
                       </div>
                     );
                   })}
@@ -123,7 +126,7 @@ type FollowUpPlan = {
   focus_item: string | null;
   follow_up_date: string | null;
   events: { event_type: string; event_code: string | null }[];
-  plan_followups: { did_what_we_said: string | null; made_difference: string | null; pulse_score: number | null; n_pulse: number | null; comparable: boolean } | null;
+  plan_followups: { baseline_score: number | null; delta: number | null; reference_wave_id: string | null; reference_wave_score: number | null; did_what_we_said: string | null; made_difference: string | null; pulse_score: number | null; n_pulse: number | null; comparable: boolean } | null;
 };
 
 /** Fixed Follow-up system step: pulse status, the two closing questions and the final answers. */
@@ -142,7 +145,7 @@ function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
   const open = p.follow_up_date ? isPulseOpen(p.follow_up_date, today) : false;
   const closes = p.follow_up_date ? pulseWindow(p.follow_up_date).closes : null;
   const answered = !!fu?.did_what_we_said;
-  const canAnswer = role === "Manager" && p.status === "in_progress" && !!fu && !answered;
+  const canAnswer = !open && role === "Manager" && p.status === "in_progress" && !!fu && !answered;
   return (
     <div className="rounded-lg border border-dashed bg-background px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -156,20 +159,21 @@ function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
       {open && <p className="mt-1.5 text-xs text-muted-foreground">Team pulse is open until {closes} — members answer one question in My team plan.</p>}
       {fu && !open && (
         <p className="mt-1.5 text-xs text-muted-foreground">
-          Pulse closed{fu.n_pulse !== null ? ` · ${fu.n_pulse} answers` : ""}{fu.comparable && fu.pulse_score !== null ? ` · team pulse ${fmt(fu.pulse_score, 2)}` : " · not enough answers to compare (privacy)"}.
+          Pulse closed{fu.n_pulse !== null ? ` · ${fu.n_pulse} answers` : ""}{fu.comparable && fu.pulse_score !== null ? ` · team pulse ${fmt(fu.pulse_score, 2)}` : " · Fewer than 5 answers, result hidden"}.
         </p>
       )}
+      {fu && !open && fu.comparable && <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5"><Stat label="Baseline" value={fmt(fu.baseline_score,2)} /><Stat label="Pulse score" value={fmt(fu.pulse_score,2)} /><Stat label="Answers" value={String(fu.n_pulse ?? 0)} /><Stat label="Change" value={signed(fu.delta)} /><Stat label={`Reference survey ${fu.reference_wave_id ?? ""}`} value={fmt(fu.reference_wave_score,2)} /></div>}
       {answered ? (
         <p className="mt-1.5 text-xs text-muted-foreground">“{FOLLOW_UP_QUESTIONS[0]}” — <strong>{fu.did_what_we_said}</strong> · “{FOLLOW_UP_QUESTIONS[1]}” — <strong>{fu.made_difference}</strong></p>
       ) : canAnswer ? (
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[0]}</span>
-            {(["yes", "partly", "no"] as const).map((v) => <Button key={v} size="sm" variant={did === v ? "default" : "outline"} onClick={() => setDid(v)}>{v}</Button>)}
+            {(["yes", "partly", "no"] as const).map((v) => <Button key={v} size="sm" variant={did === v ? "default" : "outline"} onClick={() => setDid(v)}>{v === "unsure" ? "Not sure" : v.charAt(0).toUpperCase()+v.slice(1)}</Button>)}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="mr-1 font-semibold">{FOLLOW_UP_QUESTIONS[1]}</span>
-            {(["yes", "unsure", "no"] as const).map((v) => <Button key={v} size="sm" variant={diff === v ? "default" : "outline"} onClick={() => setDiff(v)}>{v}</Button>)}
+            {(["yes", "unsure", "no"] as const).map((v) => <Button key={v} size="sm" variant={diff === v ? "default" : "outline"} onClick={() => setDiff(v)}>{v === "unsure" ? "Not sure" : v.charAt(0).toUpperCase()+v.slice(1)}</Button>)}
           </div>
           <Button size="sm" disabled={!did || !diff || closing} onClick={() => did && diff && onClose({ planId: p.plan_id, didWhatWeSaid: did, madeDifference: diff })}>Close plan with these answers</Button>
         </div>
@@ -181,30 +185,38 @@ function FollowUpStep({ plan: p, role, onSend, onClose, closing }: {
 }
 
 /** Block associations table (real + simulated history from the learning stats view). */
-function BlockAssociations({ effects, name }: { effects: { block_id: string; cycles: number; mean_delta: number; reportable: boolean }[] | undefined; name: (id: string) => string }) {
+function BlockAssociations({ effects, name }: { effects: Awaited<ReturnType<typeof getTeamLearningStats>> | undefined; name: (id: string) => string }) {
   return (
     <Panel className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label>Block associations</Label>
+        <Label>Block learning · team focus items</Label>
         <Pill tone="warn">Illustrative only. Not enough cycles for a reliable estimate.</Pill>
       </div>
-      <table className="mt-3 w-full text-sm">
+      <div className="overflow-x-auto"><table className="mt-3 w-full text-sm">
         <thead>
           <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-            <th className="py-2">Block</th><th className="text-right">Cycles</th><th className="text-right">Mean focus-item change associated with completion</th><th className="text-right">Reportable</th>
+            <th className="py-2">Block</th><th>Focus</th><th className="text-right">Recommended</th><th className="text-right">Accepted</th><th className="text-right">Completion</th><th className="text-right">Outcomes</th><th className="text-right">Average change</th>
           </tr>
         </thead>
         <tbody>
           {effects?.map((e) => (
-            <tr key={e.block_id} className="border-b last:border-0">
-              <td className="py-2"><span className="font-mono font-semibold">{e.block_id}</span> {name(e.block_id)}</td>
-              <td className="text-right tabular-nums">{e.cycles}</td>
-              <td className="text-right tabular-nums">{signed(e.mean_delta)}</td>
-              <td className="text-right">{e.reportable ? <Pill tone="ok">yes</Pill> : <Pill>no (&lt;10 cycles)</Pill>}</td>
+            <tr key={`${e.block_id}:${e.focus_item}`} className="border-b last:border-0">
+              <td className="py-2"><span className="font-mono font-semibold">{e.block_id}</span> {name(e.block_id ?? "")}</td>
+              <td>{e.focus_item}</td><td className="text-right">{e.times_recommended}</td><td className="text-right">{e.times_accepted}</td><td className="text-right">{e.completion_rate===null ? "—" : `${Math.round(e.completion_rate*100)}%`}</td><td className="text-right">{e.outcomes}</td><td className="text-right">{e.avg_change===null ? "—" : signed(e.avg_change)}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </Panel>
   );
+}
+
+function BlockResult({planId,blockId,result,planned,done,readOnly,pending,onSave}:{planId:string;blockId:string;result:string|null;planned:number;done:number|null;readOnly:boolean;pending:boolean;onSave:(v:{planId:string;blockId:string;type:"completed";outcome:"completed"|"partial"|"not_done";unitsDone:number})=>void}) {
+ const [units,setUnits]=useState(done??planned);
+ return <div className="flex flex-wrap items-center gap-2">{result && <Pill>{result==="partial"?"Partly done":result==="not_done"?"Not done":"Completed"}</Pill>}<span className="text-xs text-muted-foreground">{done ?? 0}/{planned} units</span>{!readOnly && <><Input type="number" min={0} max={planned} aria-label={`Units done ${blockId}`} className="w-20" value={units} onChange={e=>setUnits(Math.max(0,Math.min(planned,Number(e.target.value))))} />{(["completed","partial","not_done"] as const).map(v=><Button key={v} variant="outline" size="sm" disabled={pending} onClick={()=>onSave({planId,blockId,type:"completed",outcome:v,unitsDone:v==="not_done"?0:v==="completed"?planned:units})}>{v==="completed"?"Completed":v==="partial"?"Partly done":"Not done"}</Button>)}</>}</div>;
+}
+function BarrierStep({planId,readOnly,actions}:{planId:string;readOnly:boolean;actions:Awaited<ReturnType<typeof getManagerEscalations>>}) {
+ const qc=useQueryClient(); const [item,setItem]=useState(""); const [sort,setSort]=useState("team");
+ const send=useMutation({mutationFn:()=>sendBarrierToHR({data:{planId,item}}),onSuccess:()=>{setItem("");void qc.invalidateQueries({queryKey:["manager-escalations"]});toast.success("Barrier sent to HR");},onError:e=>toast.error(e.message)});
+ return <div className="w-full space-y-2 border-t pt-2">{!readOnly && <><Textarea aria-label="Barrier item" placeholder="Barrier to resolve" value={item} onChange={e=>setItem(e.target.value)} /><label className="text-xs">Who can fix it?<select aria-label="Barrier responsibility" className="ml-2 rounded border bg-background p-2" value={sort} onChange={e=>setSort(e.target.value)}><option value="team">Team can fix it</option><option value="leadership">Leadership must fix it</option></select></label>{sort==="leadership" && <Button size="sm" disabled={!item.trim()||send.isPending} onClick={()=>send.mutate()}>Send to HR</Button>}</>}{actions.map(a=><p key={a.id} className="text-xs"><strong>{a.action.replaceAll("_"," ")}</strong> · {a.detail}</p>)}</div>;
 }

@@ -45,7 +45,7 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
     // Only whether THIS member answered — individual scores never leave the server.
     db.from("plan_pulse_answers").select("plan_id").eq("employee_id", me.employeeId).in("plan_id", ids.length ? ids : [""]),
   ]);
-  const {data:items} = await db.from("q12_items").select("item_id,item_text");
+  const {data:items} = await db.from("q12_items").select("item_id,short_label");
   const answeredPulse = new Set((myPulses ?? []).map(x => x.plan_id));
   return (plans ?? []).map((p) => {
     const seq = live(p);
@@ -54,7 +54,7 @@ export const getMyTeamPlan = createServerFn({ method: "POST" }).middleware([requ
       ? { opens: p.follow_up_date, closes: pulseWindow(p.follow_up_date).closes, open: isPulseOpen(p.follow_up_date, today), answered: answeredPulse.has(p.plan_id) }
       : null;
     return {
-      pulseQuestion: items?.find(i=>i.item_id===p.focus_item)?.item_text ?? p.focus_item, isSimulated: p.is_simulated, createdAt: p.created_at, planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id) ?? 0, status: p.status, focus: p.focus_item,
+      pulseQuestion: items?.find(i=>i.item_id===p.focus_item)?.short_label ?? p.focus_item, isSimulated: p.is_simulated, createdAt: p.created_at, planId: p.plan_id, number: planNumber(allPlans ?? [], p.plan_id) ?? 0, status: p.status, focus: p.focus_item,
       progress: memberProgress(done, seq),
       pulse,
       steps: seq.map(id => { const b = blocks?.find(x => x.block_id === id); const pb = p.plan_blocks.find(x => (x.replaced_by_block_id ?? x.block_id) === id); return { blockId: id, name: b?.name ?? id, objective: b?.objective ?? null, instructions: b?.instructions ?? null, minutes: b?.duration_minutes ?? null, due: pb?.due_date ?? null, done: done.includes(id) }; }),
