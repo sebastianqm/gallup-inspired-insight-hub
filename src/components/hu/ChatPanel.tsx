@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
+import { chartFromRows, stripCodeBlocks } from "@/lib/chat-chart.rules";
+import { ResultChart } from "./ResultChart";
 
 type Row = Record<string, string | number | boolean | null>;
 type Src = { source_id: string; citation: string; url: string | null; read_in_full: boolean };
@@ -210,9 +212,10 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
           const p = m.r?.payload;
           return (
             <div key={i} className={cn("rounded-xl px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-4 border bg-card", m.error && "border-destructive")}>
-              {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={m.content} />}
+              {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={stripCodeBlocks(m.content)} />}
               {m.r?.agent === "data" && p?.status === "answered" && (
                 <>
+                  {(() => { const spec = chartFromRows(p.columns ?? [], p.rows ?? []); return spec ? <ResultChart spec={spec} /> : null; })()}
                   <ResultTable columns={p.columns ?? []} rows={p.rows ?? []} />
                   {p.sql && (
                     <details className="mt-2 text-xs">
