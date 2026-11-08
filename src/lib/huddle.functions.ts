@@ -534,18 +534,35 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
   await safe("Simulated history follows library rules", async () => {
     const cat=await s.loadCatalog();
     const { readAllRows } = await import("./pagination");
-    const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id,focus_item,size_exception,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true).order("plan_id").range(from,to));
-    const {simulatedSequenceValid}=await import("./plan-screens.rules");
-    const invalid=(plans??[]).filter(p=>!simulatedSequenceValid(p,cat.blocks,cat.edges));
+    const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id,focus_item,size_exception,created_at,plan_blocks(block_id,replaced_by_block_id,position,decision)").eq("is_simulated",true).order("plan_id").range(from,to));
+    const events=await readAllRows((from,to)=>s.db.from("block_connection_events").select("kind,from_block_id,to_block_id,created_at").in("kind",["suggested","removed"]).order("id").range(from,to));
+    const {historicalSequenceValid}=await import("./plan-screens.rules");
+    const invalid=(plans??[]).filter(p=>!historicalSequenceValid(p,cat.blocks,cat.edges,events??[]));
     add("Simulated history follows library rules",invalid.length===0,`${plans?.length??0} simulated plans checked; ${invalid.length} invalid. ${invalid.map(p=>p.plan_id).join(", ")}${!plans?.length ? " No simulated plans installed — structural data acceptance unverified." : ""}`);
   });
   await safe("Simulated history has no side effects and counts in learning", async () => {
     const { readAllRows } = await import("./pagination");
     const plans=await readAllRows((from,to)=>s.db.from("plans").select("plan_id").eq("is_simulated",true).order("plan_id").range(from,to));
     const ids=(plans??[]).map(p=>p.plan_id);
+    const simEvents=await readAllRows((from,to)=>s.db.from("block_connection_events").select("id,kind,from_block_id,to_block_id,created_at").eq("is_simulated",true).order("id").range(from,to));
+    const [simJobs,trial,connStats,realJobs]=await Promise.all([
+      s.db.from("block_learning_jobs").select("id,status").eq("is_simulated",true),
+      s.db.from("block_trial_links").select("from_block_id,to_block_id"),
+      s.db.from("block_connection_stats").select("from_block_id,to_block_id"),
+      s.db.from("block_learning_jobs").select("id").in("plan_id",ids.length?ids:[""]).eq("is_simulated",false),
+    ]);
+    for(const r of [simJobs,trial,connStats,realJobs]) if(r.error) throw new Error(r.error.message);
+    const openSim=(simJobs.data??[]).filter(j=>j.status==="pending"||j.status==="running").length;
+    const {trialLinksAt}=await import("./plan-screens.rules");
+    const cat=await s.loadCatalog();
+    const expectedTrial=trialLinksAt(simEvents??[],cat.edges.filter(e=>!e.trial),new Date(Date.now()+1000).toISOString());
+    const key=(e:{from_block_id:string|null;to_block_id:string|null})=>`${e.from_block_id}>${e.to_block_id}`;
+    const trialSet=new Set((trial.data??[]).map(key));
+    const missingTrial=expectedTrial.filter(e=>!trialSet.has(key(e))).length;
+    const simIds=[...ids,...(simJobs.data??[]).map(j=>j.id),...(simEvents??[]).map(e=>e.id)];
     const [jobs,notifications,stats,portfolio]=await Promise.all([
-      s.db.from("block_learning_jobs").select("id").in("plan_id",ids.length?ids:[""]),
-      s.db.from("notifications").select("id").in("entity_id",ids.length?ids:[""]),
+      Promise.resolve(realJobs),
+      s.db.from("notifications").select("id").in("entity_id",simIds.length?simIds:[""]),
       s.db.from("block_learning_stats").select("simulated_plans"),
       s.db.rpc("block_portfolio_metrics"),
     ]);
@@ -553,8 +570,23 @@ export const runChecks = createServerFn({ method: "POST" }).middleware([requireS
     const metricAudit=await s.db.rpc("history_metrics_audit");
     if(metricAudit.error) throw new Error(metricAudit.error.message);
     const audit=metricAudit.data as {portfolio_counts_history:boolean;learning_counts_history:boolean};
-    const pass=!jobs.data?.length&&!notifications.data?.length&&audit.portfolio_counts_history&&audit.learning_counts_history;
-    add("Simulated history has no side effects and counts in learning",pass,`${ids.length} simulated plans; jobs ${jobs.data?.length??0}; notifications ${notifications.data?.length??0}; ${JSON.stringify(audit)}${!ids.length?"; no simulated rows to validate actual historical inclusion":""}`);
+    const pass=!jobs.data?.length&&!notifications.data?.length&&!openSim&&!missingTrial&&audit.portfolio_counts_history&&audit.learning_counts_history;
+    add("Simulated history has no side effects and counts in learning",pass,`${ids.length} simulated plans; real jobs on simulated plans ${jobs.data?.length??0}; simulated jobs ${simJobs.data?.length??0} (${openSim} pending/running); simulated connection events ${simEvents?.length??0}, ${expectedTrial.length} trial links expected, ${missingTrial} missing from trial links; connection stats rows ${connStats.data?.length??0}; notifications ${notifications.data?.length??0}; ${JSON.stringify(audit)}${!ids.length?"; no simulated rows to validate actual historical inclusion":""}`);
+  });
+  await safe("Simulated pulses match their answers", async () => {
+    const { readAllRows } = await import("./pagination");
+    const { pulseAnswerAudit } = await import("./plan-screens.rules");
+    const fus=await readAllRows((from,to)=>s.db.from("plan_followups").select("plan_id,followup_date,n_pulse,pulse_score,comparable,plans!inner(team_id)").eq("is_simulated",true).order("plan_id").range(from,to));
+    const answers=await readAllRows((from,to)=>s.db.from("plan_pulse_answers").select("plan_id,employee_id,score,answered_at").eq("is_simulated",true).order("plan_id").order("employee_id").range(from,to));
+    const members=await readAllRows((from,to)=>s.db.from("employees").select("employee_id,team_id,hire_date,termination_date").order("employee_id").range(from,to));
+    const bad:string[]=[]; let total=0;
+    for(const f of fus??[]){
+      const team=(f.plans as unknown as {team_id:string}).team_id;
+      const a=(answers??[]).filter(x=>x.plan_id===f.plan_id); total+=a.length;
+      const r=pulseAnswerAudit(f,a,(members??[]).filter(m=>m.team_id===team));
+      if(!r.pass) bad.push(`${f.plan_id} (answers ${r.answers}/${r.expected}, outside team ${r.outsideTeam}, outside window ${r.outsideWindow}, average ${r.meanOk?"ok":"off"})`);
+    }
+    add("Simulated pulses match their answers",bad.length===0,`${fus?.length??0} simulated Follow-ups, ${total} answers checked; ${bad.length} mismatched. ${bad.slice(0,10).join("; ")}${!fus?.length?" No simulated Follow-ups installed yet.":""}`);
   });
   await safe("Every closed plan has one Follow-up and one outcome", async () => {
     const { readAllRows } = await import("./pagination");
