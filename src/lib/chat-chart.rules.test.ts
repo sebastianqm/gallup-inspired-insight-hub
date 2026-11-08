@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartFromRows, stripCodeBlocks } from "./chat-chart.rules";
+import { chartFromRows, formatChartValue, stripCodeBlocks } from "./chat-chart.rules";
 
 describe("chat charts", () => {
   it("charts a Q05 score over six monthly waves", () => {
@@ -22,5 +22,21 @@ describe("chat charts", () => {
       { unit: "score", label: "Score (1–5)", series: ["avg_score"], domain: [1, 5] },
       { unit: "count", label: "People / responses", series: ["participants"], domain: [0, "auto"] },
     ]);
+  });
+  it("shares one scale for compatible score series", () => {
+    const c = chartFromRows(["month", "q05_score", "q06_score"], [{ month: "Jan", q05_score: 4.2, q06_score: 3.9 }, { month: "Feb", q05_score: 4.25, q06_score: 4 }]);
+    expect(c?.groups).toHaveLength(1);
+    expect(c?.groups[0]?.series).toEqual(["q05_score", "q06_score"]);
+  });
+  it("separates dollars and percentages without guessing from magnitude", () => {
+    const c = chartFromRows(["month", "cost_usd", "roi_pct"], [{ month: "Jan", cost_usd: 4, roi_pct: 90 }, { month: "Feb", cost_usd: 5, roi_pct: 95 }]);
+    expect(c?.groups.map(g => g.unit)).toEqual(["currency", "percent"]);
+    expect(formatChartValue(90, "percent")).toBe("90%");
+    expect(formatChartValue(4, "currency")).toBe("$4");
+  });
+  it("isolates unknown numeric dimensions and excludes identifiers", () => {
+    const c = chartFromRows(["month", "team_id", "foo", "bar"], [{ month: "Jan", team_id: 1, foo: 4, bar: 90 }, { month: "Feb", team_id: 1, foo: 5, bar: 95 }]);
+    expect(c?.series).toEqual(["foo", "bar"]);
+    expect(c?.groups.map(g => g.series)).toEqual([["foo"], ["bar"]]);
   });
 });
