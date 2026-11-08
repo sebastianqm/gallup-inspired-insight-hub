@@ -83,14 +83,31 @@ function Insights() {
   const fromIdx = fromW ? allW.findIndex((w) => w.wave_id === fromW) : 0;
   const toIdx = toW ? allW.findIndex((w) => w.wave_id === toW) : allW.length - 1;
   const rangeW = allW.slice(Math.max(0, Math.min(fromIdx, toIdx)), Math.max(fromIdx, toIdx) + 1);
-  const preset = (months: number | null) => { setToW(""); setFromW(months == null ? "" : allW[Math.max(0, allW.length - months)]?.wave_id ?? ""); };
-  const activePreset = toW ? null : !fromW ? "all" : String(allW.length - allW.findIndex((w) => w.wave_id === fromW));
-  const trend = rangeW.map((w) => {
-    const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === sel?.id);
-    return { wave: waveShortLabel(w.wave_id), team: x?.mean_score != null ? Number(x.mean_score) : null };
-  }).filter((t) => t.team != null);
-  const periodAvg = trend.length ? trend.reduce((a, t) => a + (t.team ?? 0), 0) / trend.length : null;
-  const periodChange = trend.length > 1 ? (trend.at(-1)!.team ?? 0) - (trend[0]!.team ?? 0) : null;
+  // Presets mean months back from today; the From/To selects pick a wave range instead.
+  const preset = (m: number | null) => { setMonths(m); setToW(""); setFromW(""); };
+  const activePreset = months != null ? String(months) : !fromW && !toW ? "all" : null;
+  /** Survey point names: date and type, never the wave code. */
+  const waveName = (id: string) => (id === "W0" ? "Baseline survey" : id === "W1" || id === "W2" ? "Recognition check (Q04 only)" : "Monthly survey");
+  const selId = sel?.id;
+  const surveyAll = (waves ?? []).map((w) => {
+    const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === selId);
+    return x?.mean_score != null ? { ts: Date.parse(`${w.wave_date}T12:00:00`), label: `${waveShortLabel(w.wave_id)} · ${waveName(w.wave_id)}`, value: Number(x.mean_score) } : null;
+  }).filter((p): p is { ts: number; label: string; value: number } => !!p);
+  const pulseAll = (history.data ?? [])
+    .filter((p) => p.focus_item === selId && visibleResult(p))
+    .map((p) => {
+      const fu = p.plan_followups!;
+      const date = String(p.closed_at ?? fu.followup_date).slice(0, 10);
+      return { ts: Date.parse(`${date}T12:00:00`), date, planId: p.plan_id, number: planNumber(history.data, p.plan_id) ?? 0, value: Number(fu.pulse_score), answers: Number(fu.n_pulse ?? 0), change: Number(fu.delta), simulated: !!p.is_simulated };
+    })
+    .sort((a, b) => a.ts - b.ts);
+  const startTs = months != null ? Date.now() - months * 30.44 * 86400000 : rangeW[0] ? Date.parse(`${rangeW[0].wave_date}T00:00:00`) : -Infinity;
+  const surveyPts = months != null ? surveyAll.filter((p) => p.ts >= startTs) : surveyAll.filter((p) => rangeW.some((w) => Date.parse(`${w.wave_date}T12:00:00`) === p.ts));
+  const pulsePts = pulseAll.filter((p) => p.ts >= startTs);
+  const periodAvg = surveyPts.length ? surveyPts.reduce((a, t) => a + t.value, 0) / surveyPts.length : null;
+  const periodChange = surveyPts.length > 1 ? surveyPts.at(-1)!.value - surveyPts[0]!.value : null;
+  const lastFull = (waves ?? []).filter((w) => w.wave_type === "baseline" || w.wave_type === "historical_monthly").at(-1)?.wave_date ?? null;
+  const lastRec = (waves ?? []).filter((w) => w.wave_type === "pulse_1" || w.wave_type === "pulse_2").at(-1)?.wave_date ?? null;
   const radar = rows.map((r) => ({ item: r.id, team: r.mean, company: r.company ?? null }));
 
   return (
