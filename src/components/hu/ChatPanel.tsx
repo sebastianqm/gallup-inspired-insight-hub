@@ -201,7 +201,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     onError: (e) => toast.error(e.message),
   });
   const submit = (m: string, force?: "evidence_plan") => {
-    if (!m.trim() || send.isPending) return;
+    if (!m.trim() || send.isPending || greetingPending) return;
     const layout = !force && !coachMode ? chartLayoutRequest(m) : null;
     if (layout) {
       const index = msgs.reduce((last, msg, i) => msg.r?.agent === "data" && msg.r.payload.status === "answered" && chartFromRows(msg.r.payload.columns ?? [], msg.r.payload.rows ?? []) ? i : last, -1);

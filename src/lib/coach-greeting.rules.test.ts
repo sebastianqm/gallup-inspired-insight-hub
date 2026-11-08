@@ -12,6 +12,7 @@ describe("Coach greetings", () => {
     });
   }
   it("rejects repeated opening words", () => expect(greetingIsFresh("Hi Emily I'm Lucía. What's new?", ["Hi Emily I'm Lucía. How are you?"])).toBe(false));
+  it("rejects similar hello structure", () => expect(greetingIsFresh("Hello Emily. What is on your mind?", ["Hi Emily. Where would you like to start?"])).toBe(false));
   it("does not count greeting as a turn", () => expect(greetingTurnCount(0, "greeting")).toBe(0));
   it("counts only manager turns", () => expect(greetingTurnCount(0, "manager")).toBe(1));
   it("skips Store Manager (E0001)", () => expect(managerFirstName("Store Manager (E0001)")).toBeNull());
