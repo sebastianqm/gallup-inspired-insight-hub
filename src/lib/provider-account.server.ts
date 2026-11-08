@@ -52,9 +52,32 @@ export async function resolveProviderCredential(config:AgentConfiguration) {
     assertAccountProvider(config.provider,data.provider,data.enabled);
     return decryptProviderKey(data.credential_ciphertext,`${id}:${data.provider}`);
   }
+  if(config.credential==='lovable'&&!(await builtinLovableEnabled()))throw new Error('The built-in Lovable AI connection is disabled.');
   const name=config.credential==='lovable'?'LOVABLE_API_KEY':config.provider==='openai'?'OPENAI_API_KEY':config.provider==='anthropic'?'ANTHROPIC_API_KEY':'GOOGLE_API_KEY';
   const value=process.env[name];if(!value)throw new Error('Selected provider credential is not configured.');return value;
-}export async function deleteProviderAccount(actor:string,id:string) {
+}
+/** Built-in connection state is the latest append-only audit decision; enabled by default. */
+export async function builtinLovableEnabled() {
+  const {data,error}=await db.from('ai_agent_audit').select('detail').eq('action','builtin_connection_status').order('created_at',{ascending:false}).limit(1).maybeSingle();
+  if(error)throw new Error('Could not read the built-in connection status.');
+  return (data?.detail as {enabled?:unknown}|null)?.enabled!==false;
+}
+/** Names of agents whose latest published configuration uses this credential reference. */
+async function publishedUsers(credential:string) {
+  const pubs=await db.from('ai_agent_events').select('agent_id,version_id').eq('kind','publish').order('id',{ascending:false}).limit(5000);
+  if(pubs.error)throw new Error('Could not verify which agents use this connection.');
+  const latest=new Map<string,string>();for(const p of pubs.data ?? []) if(p.version_id&&!latest.has(p.agent_id)) latest.set(p.agent_id,p.version_id);
+  const ids=[...latest.values()];
+  const [versions,agents]=ids.length?await Promise.all([db.from('ai_agent_versions').select('id,agent_id,content').in('id',ids),db.from('ai_agents').select('id,name').in('id',[...latest.keys()])]):[{data:[],error:null},{data:[],error:null}];
+  if(versions.error||agents.error)throw new Error('Could not verify which agents use this connection.');
+  const names=new Map((agents.data ?? []).map(a=>[a.id,a.name]));
+  return (versions.data ?? []).filter(v=>(v.content as {credential?:unknown}|null)?.credential===credential).map(v=>names.get(v.agent_id) ?? 'Agent');
+}
+export async function setBuiltinLovableEnabled(actor:string,enabled:boolean) {
+  if(!enabled){const inUse=await publishedUsers('lovable');if(inUse.length)throw new Error(`Lovable AI is used by the published configuration of: ${inUse.join(', ')}. Switch them to another connection with Change AI first.`);}
+  await audit(actor,null,'builtin_connection_status',{credential:'lovable',enabled});return {saved:true};
+}
+export async function deleteProviderAccount(actor:string,id:string) {
   const {data:row,error}=await db.from('ai_provider_accounts').select('id,provider,label').eq('id',id).single();
   if(error||!row)throw new Error('Account not found.');
   const pubs=await db.from('ai_agent_events').select('agent_id,version_id').eq('kind','publish').order('id',{ascending:false}).limit(5000);

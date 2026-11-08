@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Plus, Pencil, Save, Power, Trash2, Zap, Cloud } from 'lucide-react';
 import { toast } from 'sonner';
-import { saveProviderAccount, setProviderAccountEnabled, deleteProviderAccount, testProviderAccount } from '@/lib/provider-account.functions';
+import { saveProviderAccount, setProviderAccountEnabled, deleteProviderAccount, testProviderAccount, setBuiltinConnectionEnabled } from '@/lib/provider-account.functions';
 import { visibleConnections } from '@/lib/provider-account.rules';
 import type { getAgentsOverview } from '@/lib/agent-management.functions';
 import { Button } from '@/components/ui/button';
@@ -24,8 +24,9 @@ const f=(c:Credential,k:string)=>(c as Record<string,unknown>)[k] as string|bool
 const blank=(provider:ProviderId):Draft=>({provider,label:'',accountType:'business',endpoint:'',deployment:'',apiVersion:''});
 export function ProviderAccounts({credentials,refresh}:{credentials:Credential[];refresh:()=>Promise<void>}) {
   const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[toDelete,setToDelete]=useState<Credential|null>(null),[testing,setTesting]=useState(''),[results,setResults]=useState<Record<string,{ok:boolean;message:string}>>({});
-  const save=useServerFn(saveProviderAccount),toggle=useServerFn(setProviderAccountEnabled),remove=useServerFn(deleteProviderAccount),test=useServerFn(testProviderAccount);
+  const save=useServerFn(saveProviderAccount),toggle=useServerFn(setProviderAccountEnabled),remove=useServerFn(deleteProviderAccount),test=useServerFn(testProviderAccount),toggleBuiltin=useServerFn(setBuiltinConnectionEnabled);
   async function change(id:string,enabled:boolean) {setBusy(true);try{await toggle({data:{id:id.slice(8),enabled}});await refresh();toast.success(enabled?'Connection enabled':'Connection disabled');}catch(e){toast.error(e instanceof Error?e.message:'Could not update');}finally{setBusy(false);}}
+  async function changeBuiltin(enabled:boolean) {setBusy(true);try{await toggleBuiltin({data:{enabled}});await refresh();toast.success(enabled?'Lovable AI enabled':'Lovable AI disabled');}catch(e){toast.error(e instanceof Error?e.message:'Could not update');}finally{setBusy(false);}}
   async function runTest(id:string) {setTesting(id);try{const r=await test({data:{id:id.slice(8)}});setResults(v=>({...v,[id]:r}));r.ok?toast.success(r.message):toast.error(r.message);await refresh();}catch(e){toast.error(e instanceof Error?e.message:'Test failed');}finally{setTesting('');}}
   async function confirmDelete() {if(!toDelete)return;setBusy(true);try{await remove({data:{id:toDelete.id.slice(8)}});setToDelete(null);await refresh();toast.success('Connection deleted');}catch(e){toast.error(e instanceof Error?e.message:'Could not delete');setToDelete(null);}finally{setBusy(false);}}
   const list=visibleConnections(credentials);
@@ -37,11 +38,14 @@ export function ProviderAccounts({credentials,refresh}:{credentials:Credential[]
         {f(c,'endpoint')&&<div className="mt-1 break-all text-xs text-muted-foreground">{String(f(c,'endpoint'))}</div>}
         {f(c,'deployment')&&<div className="text-xs text-muted-foreground">Deployment: {String(f(c,'deployment'))}{f(c,'apiVersion')?` · API ${String(f(c,'apiVersion'))}`:' · API v1'}</div>}
       </div><div className="flex shrink-0 flex-wrap justify-end gap-1">
-        {!c.managed&&<Hint text={c.id==='lovable'?'Included with the workspace. It cannot be edited or deleted.':'Set up in project settings.'}><span><Pill tone="soft">Built-in</Pill></span></Hint>}
-        <Pill tone={c.configured?'ok':'soft'}>{c.managed?(c.configured?'Enabled':'Disabled'):(c.configured?'Ready':'Not set')}</Pill>
+        {!c.managed&&<Hint text={c.id==='lovable'?'Included with the workspace. It can be disabled but not edited or deleted.':'Set up in project settings.'}><span><Pill tone="soft">Built-in</Pill></span></Hint>}
+        <Pill tone={c.configured?'ok':'soft'}>{c.managed?(c.configured?'Enabled':'Disabled'):c.id==='lovable'?(c.configured?'Ready':'Disabled'):(c.configured?'Ready':'Not set')}</Pill>
         {c.managed&&last!==null&&last!==undefined&&<Pill tone={last?'ok':'bad'}>{last?'Test passed':'Test failed'}</Pill>}
       </div></div>
       {r&&<p role="status" className={`mt-3 rounded-lg p-2 text-xs ${r.ok?'bg-mint text-mint-foreground':'bg-peach text-peach-foreground'}`}>{r.message}</p>}
+      {c.id==='lovable'&&<div className="mt-3 flex flex-wrap gap-1 border-t pt-3">
+        <Hint text={c.configured?'Stop agents from choosing Lovable AI. The permanent backup agents keep working.':'Let agents choose Lovable AI again.'}><Button variant="ghost" size="sm" disabled={busy} onClick={()=>void changeBuiltin(!c.configured)}><Power/>{c.configured?'Disable':'Enable'}</Button></Hint>
+      </div>}
       {c.managed&&<div className="mt-3 flex flex-wrap gap-1 border-t pt-3">
         <Button size="sm" variant="outline" disabled={!!testing||!c.configured} onClick={()=>void runTest(c.id)}><Zap/>{testing===c.id?'Testing…':'Test'}</Button>
         <Button variant="ghost" size="sm" aria-label={`Edit ${c.label}`} onClick={()=>setDraft({id:c.id.slice(8),provider:f(c,'provider') as ProviderId,label:c.label.replace(/ · (Personal|Business)$/,''),accountType:f(c,'accountType') as Draft['accountType'],endpoint:String(f(c,'endpoint')??''),deployment:String(f(c,'deployment')??''),apiVersion:String(f(c,'apiVersion')??'')})}><Pencil/>Edit</Button>
