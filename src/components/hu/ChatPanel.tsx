@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
-import { chartFromRows, chartLayoutRequest, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
+import { chartFromRows, chartLayoutRequest, languageFollowUp, withLanguage, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
 import { ResultChart } from "./ResultChart";
 
 type Row = Record<string, string | number | boolean | null>;
@@ -178,9 +178,11 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         return;
       }
     }
+    const language = !force ? languageFollowUp(m) : null;
+    const previous = language ? [...msgs].reverse().find((x) => x.role === "user" && !languageFollowUp(x.content))?.content : undefined;
     setMsgs((x) => [...x, { role: "user", content: m }]);
     setText("");
-    send.mutate({ message: m, ...(force ? { force } : {}) });
+    send.mutate({ message: language && previous ? withLanguage(previous, language) : m, ...(force ? { force } : {}) });
   };
   const sentInitial = useRef(false);
   useEffect(() => {
