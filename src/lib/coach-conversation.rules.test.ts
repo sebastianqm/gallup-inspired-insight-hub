@@ -77,12 +77,14 @@ describe("session notes", () => {
 });
 
 describe("agenda greeting fallback", () => {
-  it("names the plan and the next step, and says when it is overdue", () => {
-    const g = agendaFallback("es", "Lucía", null, { planLabel: "Expectativas claras", stepName: "Priority Clarity Huddle", due: "31 de octubre de 2026", overdue: true, picked: true }, [], false, 0);
-    expect(g).toContain("Priority Clarity Huddle");
-    expect(g).toContain("Expectativas claras");
-    expect(g).toContain("venció");
-    expect(g.endsWith("?")).toBe(true);
+  it("opens with an overview of the plans and never mentions due dates or overdue steps", () => {
+    for (const lang of ["es", "en"] as const) for (let i = 0; i < 6; i++) {
+      const g = agendaFallback(lang, "Lucía", "Emily", { planLabel: "Expectativas claras", stepName: "Priority Clarity Huddle", due: "31 de octubre de 2026", overdue: true, picked: true, plans: ["Expectativas claras", "Reconocimiento"] }, [], false, i / 6);
+      expect(g).toContain("Expectativas claras");
+      expect(g).not.toContain("Priority Clarity Huddle");
+      expect(g).not.toMatch(/venci|due|overdue|octubre|2026/i);
+      expect(g.endsWith("?")).toBe(true);
+    }
   });
   it("allows dates from the context but not invented numbers", () => {
     const ctx = valuesOf({ due: "31 de octubre de 2026" });
