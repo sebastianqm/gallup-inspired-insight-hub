@@ -149,9 +149,9 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     setRestoredKey(storeKey);
   }, [storeKey, sessionId]);
   useEffect(() => {
-    if (loadedKey.current !== storeKey) return;
+    if (loadedKey.current !== storeKey || restoredKey !== storeKey) return;
     try { localStorage.setItem(storeKey, JSON.stringify(msgs)); } catch { /* storage full */ }
-  }, [msgs, storeKey]);
+  }, [msgs, storeKey, restoredKey]);
   useEffect(() => {
     if (!coachMode || !blockId || sessionId === "ssr" || restoredKey !== storeKey || greetingChecked.current === storeKey) return;
     greetingChecked.current = storeKey;

@@ -17,7 +17,13 @@ export function greetingOpening(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, "").trim().split(/\s+/).slice(0, 3).join(" ");
 }
 export function greetingIsFresh(text: string, recent: string[]) {
-  return !recent.slice(0, 5).some(old => old.trim() === text.trim() || greetingOpening(old) === greetingOpening(text));
+  const structure = (value: string) => {
+    const normalized = greetingOpening(value);
+    const families = [/^(hi|hello|hola)\b/, /^(good to|nice to|great to|que gusto|un gusto)\b/, /^(lets|let s|vamos|retomemos)\b/, /^(im|i m|soy)\b/];
+    const family = families.findIndex(pattern => pattern.test(normalized));
+    return family >= 0 ? `family:${family}` : normalized;
+  };
+  return !recent.slice(0, 5).some(old => old.trim() === text.trim() || structure(old) === structure(text));
 }
 export function greetingTurnCount(turn: number, kind: "greeting" | "manager") { return kind === "greeting" ? turn : turn + 1; }
 export function welcomeBackDue(lastAt: string | null, now = Date.now()) { return !!lastAt && now - Date.parse(lastAt) > WELCOME_BACK_MS; }
