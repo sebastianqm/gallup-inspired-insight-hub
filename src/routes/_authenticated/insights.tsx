@@ -254,6 +254,32 @@ function Insights() {
   );
 }
 
+/** Date-only strings are shown as local calendar dates, never shifted by time zones. */
+const fmtDate = (d: string | null | undefined) => {
+  if (!d) return "—";
+  const s = String(d);
+  return new Date(s.length <= 10 ? `${s}T12:00:00` : s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
+
+/** Tooltip for the Over time chart: surveys by date and type; pulses with plan number, score, answers and change. */
+function OverTimeTip({ active, payload }: { active?: boolean; payload?: { payload: Record<string, unknown> }[] }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]!.payload;
+  return (
+    <div className="rounded-lg border bg-card p-2 text-xs shadow">
+      {typeof p.label === "string" ? (
+        <><div className="font-semibold">{p.label}</div><div>Team score {fmt(p.value, 2)}</div></>
+      ) : (
+        <>
+          <div className="font-semibold">Plan #{String(p.number)} follow-up pulse · {fmtDate(String(p.date))}</div>
+          <div>Score {fmt(p.value, 2)} · {String(p.answers)} answers · change {signed(p.change)}</div>
+          {p.simulated ? <div className="text-muted-foreground">Simulated history</div> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 function Kpi({ icon, tone, label, help, value, foot, onClick }: { icon: React.ReactNode; tone: string; label: string; help: string; value: React.ReactNode; foot: React.ReactNode; onClick?: () => void }) {
   return (
     <div role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) onClick(); }} className={cn("rounded-3xl border bg-card p-5 text-left shadow-[var(--shadow-card)] transition", onClick && "cursor-pointer hover:-translate-y-0.5 hover:shadow-md")}>
