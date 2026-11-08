@@ -41,7 +41,7 @@ function Coach() {
   const steps = (plan?.plan_blocks ?? []).filter((x) => x.decision !== "removed").sort((a, b) => a.position - b.position);
   const done = new Set((plan?.events ?? []).filter((e) => e.event_type === "completed").map((e) => e.block_id));
   const b = blockId && steps.some((s) => s.block_id === blockId) ? blocks?.find((x) => x.block_id === blockId) : undefined;
-  const label = (id: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
+  const label = (id: string | null) => items?.find((i) => i.item_id === id)?.short_label ?? id ?? "Plan";
   const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-xs font-semibold transition", on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted");
 
   return (
