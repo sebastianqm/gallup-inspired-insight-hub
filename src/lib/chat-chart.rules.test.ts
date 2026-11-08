@@ -46,3 +46,17 @@ describe("chat charts", () => {
     expect(c?.groups.map(g => g.series)).toEqual([["foo"], ["bar"]]);
   });
 });
+
+import { languageFollowUp } from "./chat-chart.rules";
+describe("languageFollowUp", () => {
+  it("detects short language follow-ups", () => {
+    expect(languageFollowUp("En ingles")).toBe("English");
+    expect(languageFollowUp("dámelo en inglés por favor")).toBe("English");
+    expect(languageFollowUp("in Spanish")).toBe("Spanish");
+    expect(languageFollowUp("traduce al español")).toBe("Spanish");
+  });
+  it("ignores real questions", () => {
+    expect(languageFollowUp("How did Q05 change over the last six months for my team in the English office?")).toBeNull();
+    expect(languageFollowUp("usa dos ejes")).toBeNull();
+  });
+});
