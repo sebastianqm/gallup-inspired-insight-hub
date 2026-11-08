@@ -3,12 +3,14 @@ import { useCopy } from "@/lib/app-config";
 import { ArrowRight, ArrowDownRight, ArrowUpRight, Minus, ShieldCheck, Sparkles, Target, Trophy, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/lib/app-state";
 import { itemsQ, scoresQ, waveShortLabel, wavesQ } from "@/lib/queries";
-import { PageTitle, PrivacyHidden, fmt } from "@/components/hu/kit";
+import { getManagerPlanHistory } from "@/lib/plan-screens.functions";
+import { visibleResult } from "@/lib/plan-screens.rules";
+import { PageTitle, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 import { HelpLabel } from "@/components/hu/Hint";
-import { cn } from "@/lib/utils";
+import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
@@ -36,15 +38,17 @@ type Score = { team_id: string | null; wave_id: string | null; item_id: string |
 
 function Insights() {
   const copy = useCopy();
-  const { teamId } = useApp();
+  const { teamId, role } = useApp();
   const [group, setGroup] = useState("all");
   const [picked, setPicked] = useState<string | null>(null);
   const [fromW, setFromW] = useState<string>("");
   const [toW, setToW] = useState<string>("");
+  const [months, setMonths] = useState<number | null>(null);
   const { data: scores, isLoading } = useQuery(scoresQ(teamId));
   const { data: allScores } = useQuery(scoresQ());
   const { data: items } = useQuery(itemsQ);
   const { data: waves } = useQuery(wavesQ);
+  const history = useQuery({ queryKey: ["manager-history", teamId], queryFn: () => getManagerPlanHistory(), enabled: role === "Manager" });
   const label = (id: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   const s = (scores ?? []) as Score[];
