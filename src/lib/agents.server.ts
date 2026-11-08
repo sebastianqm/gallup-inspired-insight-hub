@@ -9,7 +9,7 @@ import { analystReplyChecks, previousTurnFailed, replyLanguage, systemWord } fro
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze, loadEvidenceSd } from "./huddle.server";
-import { journeyEvent, meterCall, meteredLlm, type UsageContext, type ModelUsage } from "./usage.server";
+import { journeyEvent, meterCall, meteredLlm, type UsageContext} from "./usage.server";
 import { matchesProductionSchema } from './agent-production.rules';
 import {
   COACH_TURN_LIMIT,
@@ -74,8 +74,7 @@ const ROUTE_TOOL = {
   },
 };
 
-type RouterProvider = "anthropic" | "lovable_gateway" | "openai" | "google" | "azure" | "rule";
-class RouterTerminalError extends Error {}
+type RouterProvider = string;
 
 // ======================================================================
 // Agent 1: Orchestrator
@@ -98,7 +97,7 @@ export async function orchestrator(input: {
   const live = await prod.liveAgent('orchestrator');
   if (live) {
     try {
-      const provider = live.config.credential === 'lovable' ? 'lovable_gateway' : live.config.provider;
+      const provider = live.config.provider;
       const r = await meterCall(input.usageContext, 'orchestrator', provider, () => prod.runLive(live,
         `${live.promptSystem}\n\nNON-EDITABLE ROUTING CONTRACT (takes precedence):\n${ROUTER_SYSTEM}\nFor this deployed call, return JSON only, not a tool call. Exact schema: ${JSON.stringify({ ...ROUTE_TOOL.input_schema, additionalProperties: false })}`,
         [{ role: 'user', content: userText }]));

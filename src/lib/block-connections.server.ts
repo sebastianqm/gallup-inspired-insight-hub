@@ -1,4 +1,3 @@
-import { generateResponse, GatewayError } from '@lovable.dev/ai-gateway';
 import { supabaseAdmin as db } from '@/integrations/supabase/client.server';
 import { availableBlock } from './maturity.rules';
 import { annotateEvidence, validateConnections, type ConnectionContext } from './block-connections.rules';
@@ -26,25 +25,18 @@ export async function processConnectionLearning(planId?: string, actorId?: strin
     context = loaded.data as unknown as ConnectionContext;
     context.blocks = context.blocks.filter(b=>availableBlock(b,Date.now()));
     context = annotateEvidence(context, await (await import('./huddle.server')).loadEvidenceSd());
-    const response = await generateResponse({
-      model:'openai/gpt-6-astra', instructions:prompt,
-      input:[{role:'user',content:JSON.stringify(context)}],
-      reasoning:{effort:'low'},max_output_tokens:2400,
-      text:{format:{type:'json_schema',name:'block_connections',strict:true,schema}},
-    });
+    const { callAssigned } = await import('./agent-production.server');
+    const response = await callAssigned('block_connections', [{role:'system',content:prompt},{role:'user',content:JSON.stringify(context)}], {schema,maxTokens:2400});
     responseModel=response.model;
-    providerUsage=json(response.usage ?? null);
-    const messages=response.output.filter(item=>item.type==='message');
-    if (messages.some(m=>m.content.some(c=>c.type==='refusal'))) throw new Error('Provider refused this review');
-    if (response.status!=='completed') throw new Error('Provider response incomplete; not replayed');
-    const text=messages.flatMap(m=>m.content.flatMap(c=>c.type==='output_text'?[c.text]:[])).join('');
+    providerUsage=json(response.usage);
+    const text=response.text;
     const output=validateConnections(JSON.parse(text),context);
     const result=json({...output,context,model:response.model,usage:response.usage,measurement_pending:!context.has_outcome,prompt_version:'connection-learning-v1'});
     const finished=await db.rpc('finish_block_learning',{p_job:job.id,p_token:job.token,p_status:'completed',p_result:result});
     if(finished.error||!finished.data)throw new Error('Could not persist validated learning result');
     if(actorId){
       const {meterCall}=await import('./usage.server');
-      await meterCall({userId:actorId,sessionId:`block-learning:${job.id}`} ,'block_connections','lovable_gateway',async()=>({model:response.model ?? 'openai/gpt-6-astra',usage:{input:response.usage?.input_tokens??null,output:response.usage?.output_tokens??null,cached:response.usage?.input_tokens_details?.cached_tokens??null}}));
+      await meterCall({userId:actorId,sessionId:`block-learning:${job.id}`} ,'block_connections',response.provider,async()=>({model:response.model,usage:response.usage}));
     }
     return {processed:true,jobId:job.id,status:'completed',suggestions:output.suggestions.length};
   }catch(error){

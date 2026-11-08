@@ -105,7 +105,7 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
       const selected = live;
       lastCustom = false;
       return guardedProductionCall<Awaited<ReturnType<typeof builtin>>>(selected ? async () => {
-        const provider = selected.config.credential === 'lovable' ? 'lovable_gateway' : selected.config.provider;
+        const provider = selected.config.provider;
         const r = await meterCall(ctx, key, provider, () => runLive(selected,
           `${selected.promptSystem}\n\nNON-EDITABLE HUDDLEUP PRODUCTION CONTRACT (takes precedence):\n${messages.filter(m => m.role === 'system').map(m => m.content).join('\n')}\nReturn JSON matching this exact schema: ${JSON.stringify(contract?.schema)}`,
           messages.filter((m): m is { role: 'user' | 'assistant'; content: string } => m.role === 'user' || m.role === 'assistant')));
