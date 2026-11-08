@@ -47,7 +47,7 @@ export type ChatResult = {
     analyst?: { name: string; agent: "data" | "evidence"; answer: string; payload: ChatResult["payload"] };
   };
 };
-type Msg = { role: "user" | "assistant"; content: string; at?: string; greetingId?: string; face?: "coach" | "analyst"; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
+type Msg = { role: "user" | "assistant"; content: string; at?: string; greetingId?: string; face?: "coach" | "analyst"; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout; notice?: "join" | "leave"; who?: string };
 
 export const EXAMPLES = [
   "Which Q12 item is lowest for my team?",
@@ -200,8 +200,21 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
         ? [`Buena pregunta. Déjame invitar a ${a?.name} a la conversación, que tiene los datos de tu equipo.`, `Para esto conviene tener los números reales. ${a?.name}, ¿nos acompañas un momento?`, `Voy a sumar a ${a?.name}, nuestro analista; él o ella mira los datos y luego yo te ayudo a llevarlo a la acción.`]
         : [`Good question. Let me bring ${a?.name} into the conversation; they have your team's numbers.`, `This one needs real data. ${a?.name}, could you join us for a moment?`, `I'll pull in ${a?.name}, our analyst, to check the data, and then we'll turn it into action together.`];
       const inviteMsg: Msg[] = a ? [{ role: "assistant", content: invites[Math.floor(Math.random() * invites.length)]!, at, face: "coach" }] : [];
-      const analystMsg: Msg[] = a ? [...inviteMsg, { role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
-      setMsgs((m) => [...m, ...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }]);
+      // Presence: the analyst joins like a person, and leaves casually after two coach turns without being needed.
+      const pick = (xs: string[]) => xs[Math.floor(Math.random() * xs.length)]!;
+      const lastJoin = msgs.map(x => x.notice).lastIndexOf("join"), lastLeave = msgs.map(x => x.notice).lastIndexOf("leave");
+      const present = lastJoin > lastLeave;
+      const name = a?.name ?? [...msgs].reverse().find(x => x.notice === "join")?.who ?? "";
+      const rejoin = a && lastLeave >= 0;
+      const joinMsg: Msg[] = a && !present ? [{ role: "assistant", notice: "join", who: a.name, content: es ? `${a.name} ${rejoin ? "volvió a" : "se unió a"} la conversación` : `${a.name} ${rejoin ? "rejoined" : "joined"} the conversation`, at }] : [];
+      const hello: Msg[] = a && !present ? [{ role: "assistant", face: "analyst", content: es ? pick(rejoin ? ["¡Acá estoy de nuevo! 👋 Déjame ver…", "Hola otra vez, reviso al tiro.", "De vuelta. A ver qué dicen los números…"] : ["¡Hola! 👋 Déjame mirar los datos.", "Hola, aquí estoy. Reviso rapidito.", "¡Hey! Dame un segundo que lo busco."]) : pick(rejoin ? ["Back again! 👋 Let me check…", "Hey again, looking now.", "I'm back. Let's see what the numbers say…"] : ["Hi! 👋 Let me take a look at the data.", "Hey, here I am. Checking quickly.", "Hi there! Give me a sec to pull it up."]), at }] : [];
+      const coachTurnsSinceAnalyst = (() => { let n = 0; for (let k = msgs.length - 1; k > lastJoin; k--) { if (msgs[k]!.face === "analyst") break; if (msgs[k]!.r?.agent === "coach") n++; } return n; })();
+      const leave: Msg[] = !a && present && coachTurnsSinceAnalyst >= 1 ? [
+        { role: "assistant", face: "analyst", content: es ? pick(["Bueno, los dejo conversar 🙂 Cualquier cosa me llaman y me uno de nuevo.", "Me salgo un ratito. Si necesitan datos, me avisan y vuelvo.", "Los dejo tranquilos. ¡Cualquier cosa me uno de nuevo!"]) : pick(["Okay, I'll let you two chat 🙂 Just call me if you need me again.", "I'll step out for now. Need numbers? I'll hop back in.", "Leaving you to it. Ping me anytime and I'll rejoin!"]), at },
+        { role: "assistant", notice: "leave", who: name, content: es ? `${name} salió de la conversación` : `${name} left the conversation`, at },
+      ] : [];
+      const analystMsg: Msg[] = a ? [...inviteMsg, ...joinMsg, ...hello, { role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
+      setMsgs((m) => [...m, ...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave]);
       onReply?.(v.message, [a?.answer ?? "", r.answer].join(" "));
       inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
@@ -279,6 +292,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
         {msgs.map((m, i) => {
           const p = m.r?.payload;
           const locale = chatLocale(m.question ?? m.content);
+          if (m.notice) return <div key={i} className="my-1 flex justify-center"><span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">{m.content}</span></div>;
           return (
             <div key={i} className={cn("min-w-0 rounded-lg px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-1", m.error && "text-destructive")}>
               {m.role === "assistant" && !m.error && <div className="mb-2">{faceFor(m) === "coach" ? <CoachPortrait /> : <AnalystPortrait />}</div>}
