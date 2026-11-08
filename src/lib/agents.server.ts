@@ -5,6 +5,7 @@ import { readAllRows } from "./pagination";
 import { coachIdentity } from "./coach-greeting.server";
 import { cleanNotes, coachFixedText, coachMessageKind, coachTurnAfter, conversationChecks, isFollowUpBlock, mentionsHrPartner, targetLanguage, textLanguage, type CoachLang, type CoachMessageKind } from "./coach-conversation.rules";
 import { buildCoachPlanContext } from "./coach-plan-context.server";
+import { analystReplyChecks, previousTurnFailed, replyLanguage, systemWord } from "./conversation.rules";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze, loadEvidenceSd } from "./huddle.server";
@@ -342,7 +343,6 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
     } catch { nearest = []; }
     return base("no_rows", "No data matched that question for your team.", { sql, model, columns, nearest, checks: { guard, sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
   }
-  if (false) return base("no_rows", "No data matched that question for your team.", { sql, model, columns, checks: { guard, sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
 
   const allowed = [...valuesOf(rows), ...valuesOf(question)];
   let answer = "";
@@ -788,7 +788,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   }
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
-  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
+  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content, trace_id").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
   const { error: saveMessageError } = await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
   if (saveMessageError) throw new Error("Could not save your message. Please try again.");
   const convoText = conversationContext(convo);
@@ -805,7 +805,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       : i.forceAgent === "evidence_plan"
         ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule", provider: "rule" as const }
         : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: convo, usageContext });
-  if (!["refuse", "clarify"].includes(d.route)) await authorizeAgent?.(d.route);
+  if (!["refuse", "clarify", "conversation"].includes(d.route)) await authorizeAgent?.(d.route);
   if (usageContext) await journeyEvent(usageContext, "agents", "route_selected", "orchestrator", "completed", { route: d.route, provider: d.provider, model: d.model });
   const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms, provider: d.provider, model: d.model }];
   await db.from("traces").insert({
@@ -819,16 +819,34 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   });
 
   let answer = "";
-  let agent: string = d.route === "refuse" || d.route === "clarify" ? "orchestrator" : d.route;
+  let agent: string = d.route === "refuse" || d.route === "clarify" || d.route === "conversation" ? "orchestrator" : d.route;
+  const history = convo.map((m) => ({ role: m.role, content: m.content }));
+  const say = async (kind: import("./analyst-voice.server").VoiceKind, code: string, meaning: string, facts?: unknown, previousFailed = false) => {
+    const { analystSay } = await import("./analyst-voice.server");
+    const r = await analystSay({ kind, code, meaning, message: i.message, history, teamId: i.teamId, userId: i.userId, timeZone: i.timeZone ?? null, previousFailed, facts, usageContext });
+    calls.push({ module: "analyst_voice", kind, code, source: r.source, model: r.model, language: r.lang, retry: r.retried, checks: r.checks });
+    return r.text;
+  };
   let validators: Validator[] = [];
   let payload: Json = {};
   let model = d.model;
   const t0 = Date.now();
-  if (d.route === "refuse" || d.route === "clarify") {
-    answer = fixedMessage(d.reason_code);
+  if (d.route === "conversation") {
+    const lastAssistant = [...convo].reverse().find((m) => m.role === "assistant");
+    let prev: { route?: string | null; status?: string | null } | null = null;
+    if (lastAssistant?.trace_id) {
+      const { data: t } = await db.from("traces").select("module_calls").eq("trace_id", lastAssistant.trace_id).maybeSingle();
+      const mc = (t?.module_calls ?? []) as { module?: string; route?: string; status?: string }[];
+      prev = { route: mc.find((c) => c.module === "orchestrator")?.route ?? null, status: mc.find((c) => c.module === "data" || c.module === "evidence" || c.module === "coach")?.status ?? null };
+    }
+    const failed = previousTurnFailed(convo, prev);
+    answer = await say("conversation", "conversation", fixedMessage("clarify"), undefined, failed);
+    payload = { status: "conversation", previousTurnFailed: failed };
+  } else if (d.route === "refuse" || d.route === "clarify") {
+    answer = await say(d.route, d.route === "clarify" ? "clarify" : d.reason_code, fixedMessage(d.reason_code).replace(/ For example:.*$/, ""));
   } else if (d.route === "data") {
-    const r = await dataAgent(i.message, i.teamId, usageContext, convoText, await analystPersona(i.teamId, i.userId ?? null));
-    answer = r.answer;
+    const r = await dataAgent(i.message, i.teamId, usageContext, convoText, await analystPersona(i.teamId, i.userId ?? null), history);
+    answer = r.status === "answered" ? r.answer : await say("data_status", r.status, r.answer, r.status === "no_rows" ? { searched_for: i.message.replace(/\n\n\(Please answer in \w+\.\)$/, ""), nearest: r.nearest ?? [] } : undefined);
     model = r.model;
     payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
     calls.push({ module: "data", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - t0 });
@@ -838,7 +856,8 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     ];
   } else if (d.route === "evidence") {
     const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona: await analystPersona(i.teamId, i.userId ?? null), ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
-    answer = r.answer;
+    answer = r.status === "fallback" ? await say("evidence_fallback", "evidence_fallback", "I couldn't put together an explanation; the linked research is listed below.") : r.status === "answered" ? r.answer : await say("refuse", r.status === "suppressed" ? "individual_data_request" : "block_edit_request", r.answer);
+    if (r.status === "fallback") r.items = r.items.map((it) => ({ ...it, explanation: answer }));
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, mode: r.mode, items: r.items, note: r.note, packetSources: r.packetSources, missing: r.missing, scores: r.scores };
