@@ -58,8 +58,8 @@ export async function processConnectionLearning(planId?: string, actorId?: strin
 
 export async function connectionLearningOverview(){
   const [jobs,events,control]=await Promise.all([
-    db.from('block_learning_jobs').select('id,cause,status,created_at,started_at,finished_at,error,model,result,usage').order('created_at',{ascending:false}).limit(30),
-    db.from('block_connection_events').select('id,kind,from_block_id,to_block_id,reason,evidence_refs,snapshot,created_at').order('created_at',{ascending:false}).limit(100),
+    db.from('block_learning_jobs').select('id,cause,status,created_at,started_at,finished_at,error,model,result,usage,is_simulated').order('created_at',{ascending:false}).limit(30),
+    db.from('block_connection_events').select('id,kind,from_block_id,to_block_id,reason,evidence_refs,snapshot,created_at,is_simulated').order('created_at',{ascending:false}).limit(100),
     db.from('block_learning_control').select('paused,pause_reason').eq('id',true).maybeSingle(),
   ]);
   if(jobs.error||events.error||control.error)throw new Error('Could not read block learning history');
