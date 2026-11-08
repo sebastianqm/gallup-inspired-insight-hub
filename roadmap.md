@@ -1,5 +1,11 @@
 # Roadmap
 
+## Ask HuddleUp analysts
+- [x] Eight fictional analyst portraits, names per area, header/empty state/reply faces and "Ask <name> about your team…".
+- [x] Analyst greeting (real database fact only, no repeats, welcome-back, analyst_greeting trace) and first-person data/evidence voice.
+- [x] Fast greeting model, 7-second limit and typing indicator; live analyst greeting came from the model in about 4 seconds.
+- [ ] Live Coach greeting on the fast model — not exercised in the browser this turn.
+
 ## Named Coach greetings
 - [x] Names, server-trusted persona and portrait labels; coaching safeguards, model selection, stages and limits preserved.
 - [x] Separate authenticated assistant greetings, durable deduplication/last-five history, language/local context, four-second model deadline, 12+ fallback templates per language and 8h welcome-back rule.
