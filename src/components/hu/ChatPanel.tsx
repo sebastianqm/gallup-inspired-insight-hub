@@ -56,7 +56,7 @@ export const EXAMPLES = [
 ];
 export const COACH_EXAMPLES = ["Help me prepare this 1:1.", "What if they just say thanks and go quiet?", "I'm done, how do I log it?"];
 
-export async function askHuddle(input: { message: string; sessionId: string; blockId: string | null; forceAgent?: "coach" | "evidence_plan" }): Promise<ChatResult> {
+export async function askHuddle(input: { message: string; sessionId: string; blockId: string | null; forceAgent?: "coach" | "evidence_plan"; timeZone?: string }): Promise<ChatResult> {
   const r = await chat({ data: { ...input } });
   return JSON.parse(r.json) as ChatResult;
 }
