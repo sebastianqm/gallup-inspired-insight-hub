@@ -1,5 +1,9 @@
 # Roadmap
 
+## Department Coach portraits
+- [ ] Generate and compress eight fictional portraits; central department/default helper.
+- [ ] Replace Coach card, header and chat avatars with ringed portraits and AI coach labels; verify and show portraits.
+
 ## Natural manager chat
 - [x] Full paginated context and natural multilingual team prompts, preserving models, production pins and privacy validators.
 - [x] Human-readable table labels/statuses, line/bar charts and independent scales; 57 targeted tests and real Manager active-plans → team overview → recognition history → English follow-up passed.
