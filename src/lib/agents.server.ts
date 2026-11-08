@@ -3,7 +3,8 @@ import { conversationContext } from "./chat-context.rules";
 import { chatLocale, humanColumn, humanValue, visibleResultColumns } from "./chat-presentation.rules";
 import { readAllRows } from "./pagination";
 import { coachIdentity } from "./coach-greeting.server";
-import { greetingTurnCount } from "./coach-greeting.rules";
+import { cleanNotes, coachFixedText, coachMessageKind, coachTurnAfter, conversationChecks, isFollowUpBlock, mentionsHrPartner, targetLanguage, textLanguage, type CoachLang, type CoachMessageKind } from "./coach-conversation.rules";
+import { buildCoachPlanContext } from "./coach-plan-context.server";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
@@ -531,26 +532,42 @@ export async function evidenceAgent(message: string, opts: { conversation?: stri
 // ======================================================================
 // Agent 4: Conversation Coach (one block, multi-turn, own session)
 // ======================================================================
-const COACH_SYSTEM = `You are the HuddleUp conversation coach. You help one manager prepare, run, and record one approved management action, called a block. The block record is in the context below. It is your only source of content.
-How to help:
-In prepare, give the manager a short opening line, 2 or 3 questions to ask, and 1 or 2 things to avoid, all taken from the instructions and risk_notes fields.
-In run, give short, practical help for what is happening in the conversation right now, staying inside the block instructions.
-In record, help the manager write down what happened using the measurement field.
-Move to the next stage when the manager says they are ready, have finished the conversation, or ask how to record it.
-Rules:
-Only use the block in the context. If the manager asks about another block, another topic, or something the block does not cover, return status = out_of_block.
-Never add a new activity, step, gift, reward, or program that is not in the instructions.
-Never explain the research behind the block and never cite sources. If asked why the block works, return status = out_of_block.
-Only use numbers that appear in the context.
-Never ask for employee names or personal details. Refer to "the employee" or "your team". If the manager writes a name, do not repeat it.
-If the topic involves health, legal issues, harassment, discipline, or firing, return status = escalate_hr.
-Use "associated with", never causal wording like "will increase" or "proven to".
-Keep replies under 120 words, in natural plain language, speaking directly to the manager. Honor their requested language, otherwise their current language. Resolve follow-ups from the full conversation; respond to what they just said rather than restarting preparation each turn.
-List the block fields you used in used_fields (choose from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name).
-Return only JSON with status, stage, reply, and used_fields.`;
+const COACH_SYSTEM_TEMPLATE = `You are {name}, an AI conversation coach inside HuddleUp. You work with one manager on one action plan for their team. Your job is to help them get ready for, hold, and record each step of the plan, through a real conversation.
+
+The context below tells you who the manager is, their team, the local date and time, the plan and its focus area, every step in order with its status and due date, the step you are working on now (objective, instructions, risks, how it is measured, duration, cadence, evidence strength), what was agreed earlier in this session, and the conversation so far.
+
+How you talk:
+- Like an experienced colleague, not a manual. Short sentences, plain words.
+- Always respond to what the manager just said first. If they greet you, greet back. If they say they do not understand, say it more simply and check one thing. If they ask something small, like the time, the date or who you are, answer in one sentence and bring the conversation back to the step.
+- One idea and at most one question per message. Ask before you advise.
+- Offer, do not impose: give one suggestion, then ask if it fits. When asked for more examples, give genuinely different ones.
+- Remember what was agreed and build on it. Never restart the preparation from scratch.
+- No headings or labels like "Opening:" or "Questions:" unless the manager asks for a script or a list.
+- Never show field names, codes or IDs. Say "every week for 4 weeks", not the cadence field; say the step name, not its code.
+- Match the manager's language, and switch when they switch.
+- Usually 30 to 90 words. Longer only for a script they asked for.
+
+How you guide:
+- At the start of a session, say in one or two sentences which plan this is, which step is next and when it is due, and ask if that is what they want to work on.
+- Prepare: first understand when the conversation will happen, who will be there and what worries them. Then build the opening line and 2 or 3 questions with them, from the step instructions and risks, one piece at a time. Offer a quick practice where you play the employee.
+- Run: if they are about to start or just finished, ask how it went and help with what happened.
+- Record: help them capture what the step measures, one question at a time.
+- When the step is done, point to the next step in the plan. The Follow-up at the end of the plan is automatic: explain it if asked, never coach it.
+
+Limits, said in your own words:
+- Content comes only from the plan and steps in the context. Do not invent new activities, rewards or programs. If the manager wants something different, say kindly that the plan uses approved steps and that they can swap a step in the plan builder.
+- Questions about doing this step well are in scope, for example what happens if priorities change mid-week. Answer from the step's objective, instructions and risks.
+- If they ask why it works, give the evidence strength from the context in one line and say the analyst in Ask HuddleUp can show the research.
+- Never ask for or repeat employee names or personal details. Refer to "the employee" or "your team".
+- Health, legal issues, harassment, discipline or firing: say in your own words that this needs their HR partner before acting, offer to keep helping with the step, and set status to escalate_hr.
+- Use only numbers and dates in the context. Say "associated with", never "will increase" or "causes".
+- If asked whether you are a person, say honestly that you are an AI coach.
+
+Return only JSON with status, stage, reply, used_fields and notes (up to 5 short facts agreed in this session, or an empty list).`;
+export const coachSystem = (name: string) => COACH_SYSTEM_TEMPLATE.replaceAll("{name}", name);
 // Fixed output contract appended to any deployed Coach prompt; validators still run in code.
-const COACH_CONTRACT = `Non-editable HuddleUp rules: Only use the block in the context. Never identify employees. If the topic involves health, legal issues, harassment, discipline, or firing, return status = escalate_hr. If the request is outside the block, return status = out_of_block. Only use numbers in the context.
-Return only a JSON object with keys: status ("answer" | "out_of_block" | "escalate_hr"), stage ("prepare" | "run" | "record"), reply (under 120 words), used_fields (array chosen from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name).`;
+const COACH_CONTRACT = `Non-editable HuddleUp rules: Only use the plan and steps in the context. Never identify employees. If the topic involves health, legal issues, harassment, discipline, or firing, return status = escalate_hr. Return status = out_of_block only for a step from a different plan or a request to invent a new activity, with the redirect written in your own words. Only use numbers in the context.
+Return only a JSON object with keys: status ("answer" | "out_of_block" | "escalate_hr"), stage ("prepare" | "run" | "record"), reply (under 120 words), used_fields (array chosen from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name), notes (array of up to 5 short facts agreed in this session, never employee names).`;
 const COACH_SCHEMA = {
   name: "coach_reply",
   schema: {
@@ -560,8 +577,9 @@ const COACH_SCHEMA = {
       stage: { type: "string", enum: ["prepare", "run", "record"] },
       reply: { type: "string" },
       used_fields: { type: "array", items: { type: "string" } },
+      notes: { type: "array", items: { type: "string" } },
     },
-    required: ["status", "stage", "reply", "used_fields"],
+    required: ["status", "stage", "reply", "used_fields", "notes"],
     additionalProperties: false,
   },
 };
@@ -581,6 +599,7 @@ export type CoachOut = {
   validators: Validator[];
   retried: boolean;
   model: string;
+  messageKind: CoachMessageKind;
 };
 
 export async function openCoachSession(sessionId: string, teamId: string, blockId: string, userId: string | null, planId: string | null) {
@@ -601,94 +620,118 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
   return !!data?.length;
 }
 
-export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string; userId: string | null; planId: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
-  const { data: b } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes").eq("block_id", opts.blockId).single();
-  if (!b) throw new Error("Block not found");
-  const sess = await openCoachSession(opts.sessionId, opts.teamId, opts.blockId, opts.userId, opts.planId);
-  const { data: pbs } = opts.planId ? await db.from("plan_blocks").select("block_id, replaced_by_block_id, decision").eq("plan_id", opts.planId) : { data: [] as never[] };
-  const planIds = (pbs ?? []).map((p) => p.replaced_by_block_id ?? p.block_id);
-  const { data: others } = planIds.length ? await db.from("blocks").select("block_id, name").in("block_id", planIds.filter((x) => x !== opts.blockId)) : { data: [] as never[] };
-  const common = { coachSessionId: sess.coach_session_id as string, blockId: b.block_id, blockName: b.name, otherBlocks: others ?? [] };
+export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string | null; userId: string | null; planId: string | null; timeZone?: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
+  // Session language: the manager's latest messages in this browser session, else English.
+  const { data: recentUser } = await db.from("chat_messages").select("content").eq("session_id", opts.sessionId).eq("team_id", opts.teamId).eq("role", "user").order("created_at", { ascending: false }).limit(4);
+  const sessionLang: CoachLang = (recentUser ?? []).map((m) => textLanguage(m.content)).find(Boolean) ?? "en";
+  const lang = targetLanguage(message, sessionLang);
+  const plan = await buildCoachPlanContext({ teamId: opts.teamId, userId: opts.userId, blockId: opts.blockId, timeZone: opts.timeZone ?? null, lang });
+  const b = plan.block;
+  if (!b) throw new Error(lang === "es" ? "No hay un paso del plan para entrenar ahora." : "There is no plan step to coach right now.");
+  const blockId = b.block_id;
+  const sess = await openCoachSession(opts.sessionId, opts.teamId, blockId, opts.userId, plan.planId ?? opts.planId);
+  const { data: others } = plan.planBlockIds.length ? await db.from("blocks").select("block_id, name").in("block_id", plan.planBlockIds.filter((x) => x !== blockId && !isFollowUpBlock(x))) : { data: [] as never[] };
+  const kind = coachMessageKind(message);
+  const common = { coachSessionId: sess.coach_session_id as string, blockId, blockName: b.name, otherBlocks: others ?? [], messageKind: kind };
   const stage = sess.stage as CoachStage;
+  const prevNotes = Array.isArray(sess.notes) ? (sess.notes as unknown[]).filter((n): n is string => typeof n === "string") : [];
 
-  if (sess.turn_count >= COACH_TURN_LIMIT) {
+  if (kind === "coaching" && sess.turn_count >= COACH_TURN_LIMIT) {
     await db.from("coach_sessions").update({ status: "closed", close_reason: "turn_limit", closed_at: new Date().toISOString() }).eq("coach_session_id", sess.coach_session_id);
-    return { ...common, answer: coachFixed("turn_limit", b.name), status: "turn_limit", stage, turn: sess.turn_count, decidedBy: "rule", ruleId: "3d", usedFields: [], validators: [], retried: false, model: "rule" };
+    return { ...common, answer: coachFixedText("turn_limit", lang), status: "turn_limit", stage, turn: sess.turn_count, decidedBy: "rule", ruleId: "3d", usedFields: [], validators: [], retried: false, model: "rule" };
   }
-  const bump = async (newStage: CoachStage) => {
-    const turn = greetingTurnCount(sess.turn_count, "manager");
-    await db.from("coach_sessions").update({ turn_count: turn, stage: newStage, last_turn_at: new Date().toISOString() }).eq("coach_session_id", sess.coach_session_id);
+  const bump = async (newStage: CoachStage, notes = prevNotes) => {
+    const turn = coachTurnAfter(sess.turn_count, kind);
+    await db.from("coach_sessions").update({ turn_count: turn, stage: newStage, notes, last_turn_at: new Date().toISOString() }).eq("coach_session_id", sess.coach_session_id);
     return turn;
   };
-  const rule = coachPreRule(message, opts.blockId);
-  if (rule) {
+  const rule = coachPreRule(message, blockId, plan.planBlockIds);
+  if (rule === "escalate_urgent" || rule === "out_of_block") {
     const turn = await bump(stage);
-    return { ...common, answer: coachFixed(rule, b.name), status: rule, stage, turn, decidedBy: "rule", ruleId: `5${rule === "out_of_block" ? "a" : rule === "escalate_hr" ? "b" : "c"}`, usedFields: [], validators: [], retried: false, model: "rule" };
+    const answer = rule === "escalate_urgent" ? coachFixedText("escalate_urgent", lang) : coachFixed("out_of_block", b.name);
+    return { ...common, answer: rule === "out_of_block" && lang === "es" ? `Ahora solo puedo ayudarte con ${b.name}, que es parte de tu plan. Para otro paso, elígelo en tu plan; si quieres algo distinto, puedes cambiar un paso en el creador de planes.` : answer, status: rule, stage, turn, decidedBy: "rule", ruleId: rule === "out_of_block" ? "5a" : "5c", usedFields: [], validators: [], retried: false, model: "rule" };
   }
+  const hrTopic = rule === "escalate_hr";
 
-  // Context built in code
-  const decision = (pbs ?? []).find((p) => (p.replaced_by_block_id ?? p.block_id) === opts.blockId)?.decision ?? null;
-  const a = await analyze(opts.teamId);
-  const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
   const hist = await readAllRows((from, to) => db
     .from("chat_messages")
     .select("role, content")
     .eq("session_id", opts.sessionId)
-    .eq("block_id", opts.blockId)
+    .eq("block_id", blockId)
     .gte("created_at", sess.started_at)
     .order("created_at").order("id")
     .range(from, to));
   const identity = await coachIdentity(opts.teamId, opts.userId);
   const { data: introductions } = await db.from("chat_messages").select("id").eq("session_id", opts.sessionId).eq("team_id", opts.teamId).eq("role", "assistant").in("agent", ["coach", "coach_greeting"]).limit(1);
   const hasIntroduced = !!introductions?.length;
-  const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself or say hello again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden block coaching scope.`;
-  const context = { ...b, decision, signal, stage, turn_count: sess.turn_count };
-  const contextValues = valuesOf(context);
+  const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden coaching scope.`;
+  const a = await analyze(opts.teamId);
+  const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
+  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}) };
+  // Manager-supplied numbers (e.g. a meeting time they mentioned) may be echoed back.
+  const managerText = [...hist.filter((h) => h.role === "user").map((h) => h.content), message].join(" ");
+  const contextValues = [...valuesOf(context), ...valuesOf({ b, signal }), ...plan.extraNumbers, ...numbersIn(managerText)];
   const history = hist.map((h) => ({ role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant", content: h.content }));
+  const previousReply = [...hist].reverse().find((h) => h.role === "assistant")?.content ?? null;
+  const allowedWords = [b.name, identity.name, plan.agenda.planLabel, ...(plan.context.steps.map((s) => s.name))];
 
   let feedback = "";
   let validators: Validator[] = [];
   let model = "";
   const runtime = await (await import('./agent-production.server')).productionLlm('coach', opts.usageContext);
   for (let attempt = 0; attempt < 2; attempt++) {
+    const hrNote = hrTopic ? "\n\nThis message touches health, legal, harassment, discipline or firing: set status to escalate_hr and, in your own words, say this needs their HR partner before acting." : "";
     const r = await runtime.call(
-      [{ role: "system", content: `${COACH_SYSTEM}\n\n${COACH_CONTRACT}\n\n${persona}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
+      [{ role: "system", content: `${coachSystem(identity.name)}\n\n${COACH_CONTRACT}\n\n${persona}${hrNote}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
       COACH_SCHEMA,
     );
     model = r.model;
-    let out: { status?: string; stage?: string; reply?: string; used_fields?: string[] } = {};
+    let out: { status?: string; stage?: string; reply?: string; used_fields?: string[]; notes?: unknown } = {};
     try {
       out = JSON.parse(r.text);
     } catch {
       out = {};
     }
-    validators = coachValidators(out, { blockId: opts.blockId, contextValues }).map((v) => ({ ...v, agent: "coach" }));
-    if (out.status === "out_of_block" || out.status === "escalate_hr") {
-      const turn = await bump(stage);
-      return { ...common, answer: coachFixed(out.status, b.name), status: out.status, stage, turn, decidedBy: "model", ruleId: null, usedFields: [], validators, retried: attempt > 0, model };
-    }
+    const reply = typeof out.reply === "string" ? out.reply : "";
+    validators = [
+      ...coachValidators(out, { blockId, contextValues }),
+      ...conversationChecks(reply, { managerMessage: message, previousReply, sessionLang }),
+    ].map((v) => ({ ...v, agent: "coach" }));
+    const status = hrTopic ? "escalate_hr" : out.status;
     if (validators.every((v) => v.pass)) {
-      const ns = nextStage(stage, out.stage);
-      const turn = await bump(ns);
-      return { ...common, answer: out.reply ?? '', status: "answer", stage: ns, turn, decidedBy: "model", ruleId: null, usedFields: out.used_fields ?? [], validators, retried: attempt > 0, model };
+      const notes = cleanNotes(out.notes, prevNotes, allowedWords);
+      if (status === "escalate_hr") {
+        const turn = await bump(stage, notes);
+        const ok = mentionsHrPartner(reply);
+        validators.push({ name: "l_hr_partner", pass: ok, agent: "coach" });
+        return { ...common, answer: ok ? reply : coachFixedText("escalate_hr", lang, b.name), status: "escalate_hr", stage, turn, decidedBy: "model", ruleId: hrTopic ? "5b" : null, usedFields: [], validators, retried: attempt > 0, model };
+      }
+      const ns = status === "out_of_block" ? stage : nextStage(stage, out.stage);
+      const turn = await bump(ns, notes);
+      return { ...common, answer: reply, status: status === "out_of_block" ? "out_of_block" : "answer", stage: ns, turn, decidedBy: "model", ruleId: null, usedFields: out.used_fields ?? [], validators, retried: attempt > 0, model };
     }
     await runtime.reject();
-    feedback = `\n\n(Your previous reply failed validators: ${validators.filter((v) => !v.pass).map((v) => v.name).join(", ")}. Fix them.)`;
+    feedback = `\n\n(Your previous reply failed these checks: ${validators.filter((v) => !v.pass).map((v) => `${v.name}${"detail" in v && v.detail ? ` (${v.detail})` : ""}`).join(", ")}. Rewrite it so it passes.)`;
   }
   const turn = await bump(stage);
-  return { ...common, answer: coachFixed("fallback", b.name, b.instructions ?? ""), status: "fallback", stage, turn, decidedBy: "rule", ruleId: "7_fallback", usedFields: ["instructions"], validators, retried: true, model };
+  if (hrTopic) return { ...common, answer: coachFixedText("escalate_hr", lang, b.name), status: "escalate_hr", stage, turn, decidedBy: "rule", ruleId: "5b", usedFields: [], validators, retried: true, model };
+  const fallback = lang === "es"
+    ? `Vamos paso a paso con ${b.name}. La idea es esta: ${b.objective ?? ""} ¿Qué parte te gustaría preparar primero?`
+    : `Let's take ${b.name} one piece at a time. The idea is this: ${b.objective ?? ""} Which part would you like to prepare first?`;
+  return { ...common, answer: fallback, status: "fallback", stage, turn, decidedBy: "rule", ruleId: "7_fallback", usedFields: ["objective"], validators, retried: true, model };
 }
 
-/** Record step: draft a short follow-up note from the block's measurement + this session only. */
+/** Record step: draft a short follow-up note from the step's measurement, agreed session notes and what the manager said. */
 export async function draftFollowupNote(sessionId: string, blockId: string, usageContext?: UsageContext) {
   const llm = meteredLlm(usageContext, "coach");
   const { data: b } = await db.from("blocks").select("name, measurement").eq("block_id", blockId).single();
-  const { data: sess } = await db.from("coach_sessions").select("started_at").eq("session_id", sessionId).eq("block_id", blockId).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: sess } = await db.from("coach_sessions").select("started_at, notes").eq("session_id", sessionId).eq("block_id", blockId).order("started_at", { ascending: false }).limit(1).maybeSingle();
   const { data: hist } = await db.from("chat_messages").select("role, content").eq("session_id", sessionId).eq("block_id", blockId).eq("role", "user").gte("created_at", sess?.started_at ?? "1970-01-01").order("created_at");
+  const notes = Array.isArray(sess?.notes) ? (sess!.notes as unknown[]).filter((n): n is string => typeof n === "string") : [];
   const r = await llm(
     [
-      { role: "system", content: `Draft a follow-up note of at most 80 words for the block "${b?.name}". Base it only on the measurement field ("${b?.measurement}") and what the manager said. No employee names, no new actions, no causal wording. Return JSON {"answer": "..."}.` },
-      { role: "user", content: `Manager messages:\n${(hist ?? []).map((h) => `- ${h.content}`).join("\n") || "(none)"}` },
+      { role: "system", content: `Draft a follow-up note of at most 80 words for the step "${b?.name}". Base it only on what it measures ("${b?.measurement}"), the facts agreed in the session and what the manager said. Write in the manager's language. No employee names, no field names, no new actions, no causal wording. Return JSON {"answer": "..."}.` },
+      { role: "user", content: `Agreed in this session:\n${notes.map((n) => `- ${n}`).join("\n") || "(none)"}\n\nManager messages:\n${(hist ?? []).map((h) => `- ${h.content}`).join("\n") || "(none)"}` },
     ],
     ANSWER_SCHEMA,
   );
@@ -702,13 +745,18 @@ export async function draftFollowupNote(sessionId: string, blockId: string, usag
 // ======================================================================
 // One chat turn: orchestrator -> agent, all under one trace_id made in code
 // ======================================================================
-export type ChatIn = { message: string; sessionId: string; teamId: string; role: string; blockId: string | null; userId: string | null; forceAgent?: "coach" | "evidence_plan" };
+export type ChatIn = { message: string; sessionId: string; teamId: string; role: string; blockId: string | null; userId: string | null; forceAgent?: "coach" | "evidence_plan"; timeZone?: string | null };
 export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => Promise<void>) {
   const traceId = crypto.randomUUID();
   const usageContext = i.userId ? { userId: i.userId, sessionId: i.sessionId, traceId } : undefined;
   if (usageContext) await journeyEvent(usageContext, "agents", "chat_started", "orchestrator", "running");
   try {
   await authorizeAgent?.("orchestrator");
+  // Coach panel without a selected (or with a Follow-up) step: coach the next pending step of the plan.
+  if (i.forceAgent === "coach" && (!i.blockId || isFollowUpBlock(i.blockId))) {
+    const picked = await buildCoachPlanContext({ teamId: i.teamId, userId: i.userId, blockId: i.blockId, timeZone: i.timeZone ?? null, lang: "en" });
+    i = { ...i, blockId: picked.currentId };
+  }
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
   const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
@@ -769,15 +817,15 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, user_id: i.userId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
   } else {
     if (!i.blockId) throw new Error("Select a block before using the coach.");
-    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, usageContext });
+    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, timeZone: i.timeZone ?? null, usageContext });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId };
-    calls.push({ module: "coach", coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
+    calls.push({ module: "coach", message_kind: r.messageKind, coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
   }
   await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: d.model }).eq("trace_id", traceId);
-  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? i.blockId : null });
+  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? (payload as { blockId?: string }).blockId ?? i.blockId : null });
   if (usageContext) await journeyEvent(usageContext, "agents", "chat_finished", agent, "completed", { route: d.route });
   return { answer, agent, traceId, route: d.route, reasonCode: d.reason_code, decidedBy: d.decided_by, ruleId: d.rule_id, payload, validators, calls };
   } catch (e) {
