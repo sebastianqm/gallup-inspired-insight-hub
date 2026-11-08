@@ -15,6 +15,7 @@ type State = {
   blockId: string | null;
   sessionId: string;
   setBlockId: (b: string | null) => void;
+  newSession: () => void;
   canAccess: (resource: string) => boolean;
   accessMap: AccessMap;
   accessEnabled: boolean;
@@ -38,8 +39,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
   });
   useEffect(() => {
-    if (!me.data?.user.id) return;
-    setSessionId(crypto.randomUUID());
+    const uid = me.data?.user.id;
+    if (!uid) return;
+    // Keep the same conversation across reloads for the same user; new user => new session.
+    try {
+      const s = JSON.parse(localStorage.getItem("huddleup") ?? "{}");
+      if (s.userId === uid && s.sessionId) { setSessionId(s.sessionId); return; }
+      const id = crypto.randomUUID();
+      localStorage.setItem("huddleup", JSON.stringify({ ...s, userId: uid, sessionId: id }));
+      setSessionId(id);
+    } catch { setSessionId(crypto.randomUUID()); }
   }, [me.data?.user.id]);
 
   useEffect(() => {
@@ -53,7 +62,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (sessionId === "ssr") return;
-    localStorage.setItem("huddleup", JSON.stringify({ blockId, sessionId }));
+    const prev = JSON.parse(localStorage.getItem("huddleup") ?? "{}"); localStorage.setItem("huddleup", JSON.stringify({ ...prev, blockId, sessionId }));
   }, [blockId, sessionId]);
 
   if (me.isLoading) return <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your workspace…</div>;
@@ -79,6 +88,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         blockId,
         sessionId,
         setBlockId,
+        newSession: () => setSessionId(crypto.randomUUID()),
         canAccess: resource => hasAccess(me.data.permissions.role, resource, me.data.permissions.access as AccessMap, me.data.permissions.enabled),
         accessMap: me.data.permissions.access as AccessMap,
         accessEnabled: me.data.permissions.enabled,

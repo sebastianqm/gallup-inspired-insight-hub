@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, FileText, Send, Square } from "lucide-react";
+import { ChevronDown, FileText, Send, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { chat, coachDraftNote, endCoachSession, saveBlockRecord } from "@/lib/huddle.functions";
 import { useApp } from "@/lib/app-state";
@@ -133,8 +133,20 @@ function TraceLabel({ agent, traceId }: { agent: string; traceId: string }) {
 }
 
 export function ChatPanel({ coachMode = false, className, initial }: { coachMode?: boolean; className?: string; initial?: string }) {
-  const { blockId, setBlockId, sessionId } = useApp();
+  const { blockId, setBlockId, sessionId, newSession } = useApp();
+  const storeKey = `huddleup-chat:${coachMode ? "coach" : "main"}:${sessionId}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const loadedKey = useRef<string | null>(null);
+  // Conversations survive navigation/reload; they are cleared only by "Clear" or sign-out.
+  useEffect(() => {
+    if (sessionId === "ssr") return;
+    try { const raw = localStorage.getItem(storeKey); setMsgs(raw ? (JSON.parse(raw) as Msg[]) : []); } catch { setMsgs([]); }
+    loadedKey.current = storeKey;
+  }, [storeKey, sessionId]);
+  useEffect(() => {
+    if (loadedKey.current !== storeKey) return;
+    try { localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-80))); } catch { /* storage full */ }
+  }, [msgs, storeKey]);
   const [text, setText] = useState("");
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -253,6 +265,11 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         {send.isPending && <div className="mr-4 animate-pulse rounded-xl border bg-card px-3 py-2 text-sm text-muted-foreground">Thinking…</div>}
         <div ref={endRef} />
       </div>
+      {msgs.length > 0 && (
+        <div className="mt-2 flex justify-end">
+          <Button help="Clear this conversation. The agents will start fresh." size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setMsgs([]); localStorage.removeItem(storeKey); newSession(); }}><Trash2 className="size-3" /> Clear conversation</Button>
+        </div>
+      )}
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
         <Textarea
           autoFocus

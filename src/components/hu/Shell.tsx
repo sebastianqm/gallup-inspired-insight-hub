@@ -82,6 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (module) await recordJourney({ data: { sessionId, module, kind: "sign_out" } }).catch(() => undefined);
     await qc.cancelQueries();
     qc.clear();
+    try { Object.keys(localStorage).filter(k => k.startsWith("huddleup-chat:")).forEach(k => localStorage.removeItem(k)); const s = JSON.parse(localStorage.getItem("huddleup") ?? "{}"); localStorage.setItem("huddleup", JSON.stringify({ ...s, sessionId: undefined })); } catch { /* ignore */ }
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
