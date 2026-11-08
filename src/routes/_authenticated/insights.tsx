@@ -196,12 +196,12 @@ function Insights() {
                         <button key={k} onClick={() => preset(m)} className={cn("rounded-full px-2.5 py-1 text-xs font-semibold transition", activePreset === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{m == null ? "All" : `${m}M`}</button>
                       ))}
                     </div>
-                    <select aria-label="From" value={allW[Math.max(0, Math.min(fromIdx, toIdx))]?.wave_id ?? ""} onChange={(e) => setFromW(e.target.value)} className="rounded-full border bg-card px-2 py-1 text-xs">
-                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)}</option>)}
+                    <select aria-label="From" value={allW[Math.max(0, Math.min(fromIdx, toIdx))]?.wave_id ?? ""} onChange={(e) => { setMonths(null); setFromW(e.target.value); }} className="rounded-full border bg-card px-2 py-1 text-xs">
+                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)} · {waveName(w.wave_id)}</option>)}
                     </select>
                     <span className="text-xs text-muted-foreground">to</span>
-                    <select aria-label="To" value={allW[Math.max(fromIdx, toIdx)]?.wave_id ?? ""} onChange={(e) => setToW(e.target.value)} className="rounded-full border bg-card px-2 py-1 text-xs">
-                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)}</option>)}
+                    <select aria-label="To" value={allW[Math.max(fromIdx, toIdx)]?.wave_id ?? ""} onChange={(e) => { setMonths(null); setToW(e.target.value); }} className="rounded-full border bg-card px-2 py-1 text-xs">
+                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)} · {waveName(w.wave_id)}</option>)}
                     </select>
                   </div>
                 </div>
