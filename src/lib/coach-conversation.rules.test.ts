@@ -3,7 +3,7 @@ import { agendaFallback, cleanNotes, coachMessageKind, coachTurnAfter, conversat
 import { coachPreRule, unsupportedNumbers, valuesOf } from "./agents.rules";
 
 const check = (reply: string, managerMessage = "¿Qué le digo?", previousReply: string | null = null) =>
-  Object.fromEntries(conversationChecks(reply, { managerMessage, previousReply, sessionLang: "es" }).map((c) => [c.name, c.pass]));
+  Object.fromEntries(conversationChecks(reply, { managerMessage, previousReply, sessionLang: "es" }).map((c) => [c.name, c.pass])) as Record<"g_no_field_names" | "h_no_headings" | "i_not_repeated" | "j_language" | "k_one_question", boolean>;
 
 describe("conversation checks", () => {
   it("rejects snake_case field names and JSON keys", () => {

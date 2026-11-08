@@ -52,7 +52,7 @@ export function plainStrength(strength: string | null, lang: CoachLang) {
 export function localNow(timeZone: string | null | undefined, lang: CoachLang, now = new Date()) {
   let tz = "UTC";
   try { if (timeZone) { new Intl.DateTimeFormat("en", { timeZone }).format(now); tz = timeZone; } } catch { /* invalid zone */ }
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "long" }).formatToParts(now).map((p) => [p.type, p.value]));
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "long" }).formatToParts(now).map((p) => [p.type, p.value])) as Record<"year" | "month" | "day" | "hour" | "minute", string>;
   const date = `${parts.year}-${parts.month}-${parts.day}`;
   const time = `${parts.hour}:${parts.minute}`;
   const h = Number(parts.hour);
