@@ -46,7 +46,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
   const focus = MAP_AGENTS.slice(1).map(a => ({ a, s: stats(by(a.id)) })).sort((x, y) => Number(y.s.running || y.s.live) - Number(x.s.running || x.s.live) || y.s.calls - x.s.calls)[0];
 
   const card = (a: Agent, s: ReturnType<typeof stats>, dark = false) => {
-    const Icon = ICONS[a.id];
+    const Icon = ICONS[a.id] ?? Workflow;
     const active = s.running || s.live;
     return <HoverCard key={a.id} openDelay={100}>
       <HoverCardTrigger asChild>
@@ -95,7 +95,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
               <circle cx={190} cy={300} r={5} fill="var(--primary)" /><circle cx={330} cy={300} r={5} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} />
               {live && <g><rect x={222} y={262} width={76} height={24} rx={12} fill="var(--mint)" /><text x={260} y={278} textAnchor="middle" fontSize={13} fill="var(--mint-foreground)">Routing</text></g>}
             </g>; })()}
-            {MAP_AGENTS.slice(1).map(a => { const s = stats(by(a.id)); const y = NODE_Y[a.id]; const live = s.live || s.running; const d = `M560,300 C640,300 640,${y} 720,${y}`; return <g key={a.id}>
+            {MAP_AGENTS.slice(1).map(a => { const s = stats(by(a.id)); const y = NODE_Y[a.id] ?? 300; const live = s.live || s.running; const d = `M560,300 C640,300 640,${y} 720,${y}`; return <g key={a.id}>
               <path id={`je-${a.id}`} d={d} fill="none" stroke={live ? "var(--primary)" : s.calls ? "var(--muted-foreground)" : "var(--border)"} strokeOpacity={live ? 1 : 0.5} strokeWidth={live ? 3 : 2} className={live && !paused ? "jflow" : undefined} />
               {live && !paused && <circle r={6} fill="var(--success)" filter="url(#jglow)"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href={`#je-${a.id}`} /></animateMotion></circle>}
               <circle cx={560} cy={300} r={5} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} />
@@ -107,8 +107,8 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
           <div className="absolute" style={{ left: "2%", top: "50%", width: "17%", transform: "translateY(-50%)" }}>
             <div className="rounded-2xl border-2 bg-card p-4 shadow-sm"><div className="flex items-center gap-3"><UsersIcon className="size-7" strokeWidth={1.6} /><div className="border-l pl-3"><b className="font-display">Users</b><div className="text-sm text-muted-foreground">{online} online</div></div></div></div>
           </div>
-          <div className="absolute" style={{ left: "33%", top: "50%", width: "23%", transform: "translateY(-50%)" }}>{card(MAP_AGENTS[0], orch, true)}</div>
-          {MAP_AGENTS.slice(1).map(a => <div key={a.id} className="absolute" style={{ left: "72%", top: `${(NODE_Y[a.id] / 600) * 100}%`, width: "26%", transform: "translateY(-50%)" }}>{card(a, stats(by(a.id)))}</div>)}
+          <div className="absolute" style={{ left: "33%", top: "50%", width: "23%", transform: "translateY(-50%)" }}>{card(MAP_AGENTS[0]!, orch, true)}</div>
+          {MAP_AGENTS.slice(1).map(a => <div key={a.id} className="absolute" style={{ left: "72%", top: `${((NODE_Y[a.id] ?? 300) / 600) * 100}%`, width: "26%", transform: "translateY(-50%)" }}>{card(a, stats(by(a.id)))}</div>)}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t bg-card/80 px-5 py-3 text-sm">
           <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-success" />Running</span>
@@ -124,7 +124,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
           <span className="rounded-xl bg-mint p-2 text-mint-foreground"><Icon className="size-4" /></span>
           <span className="min-w-0"><span className="block text-xs text-muted-foreground">{ago(r.created_at)}</span><b className="block">{a?.label ?? r.agent}</b><span className="block truncate text-sm text-muted-foreground">{r.status === "failed" ? "Call failed" : r.status === "running" ? "Working…" : "Answered"} · {names[r.user_id] ?? "User"}</span></span>
         </button></li>; })}</ul>
-        {focus && (() => { const Icon = ICONS[focus.a.id]; const active = focus.s.running || focus.s.live; return <div className="mt-3 border-t pt-4">
+        {focus && (() => { const Icon = ICONS[focus.a.id] ?? Workflow; const active = focus.s.running || focus.s.live; return <div className="mt-3 border-t pt-4">
           <div className="flex items-center gap-3"><Icon className="size-6" /><b className="font-display text-lg">{focus.a.label}</b><span className={`ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-mint text-mint-foreground" : "bg-muted text-muted-foreground"}`}><span className={`size-2 rounded-full ${active ? "bg-success" : "bg-muted-foreground"}`} />{word(focus.s, focus.a.id)}</span></div>
           <p className="mt-2 pl-9 text-sm text-muted-foreground">{focus.a.sub}<br />{focus.s.calls} calls in this selection</p>
           <button onClick={() => setOpen(focus.a.id)} className="mt-4 flex w-full items-center justify-between rounded-xl border-2 border-primary px-4 py-2.5 font-semibold text-primary hover:bg-mint">View details <ArrowRight className="size-4" /></button>
