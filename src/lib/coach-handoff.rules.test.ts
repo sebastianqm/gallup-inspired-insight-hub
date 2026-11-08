@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { coachHandoff } from "./coach-handoff.rules";
+
+describe("coachHandoff", () => {
+  it("brings the data analyst for team numbers", () => {
+    expect(coachHandoff("¿Cómo salió mi equipo en la última encuesta?")).toBe("data");
+    expect(coachHandoff("How is my team doing on Q04?")).toBe("data");
+    expect(coachHandoff("¿Cuál es el ítem más bajo?")).toBe("data");
+  });
+  it("brings the evidence analyst for research", () => {
+    expect(coachHandoff("¿Qué evidencia hay de que esto funciona?")).toBe("evidence");
+    expect(coachHandoff("Why does this work?")).toBe("evidence");
+  });
+  it("keeps normal coaching with the Coach alone", () => {
+    expect(coachHandoff("Hola")).toBeNull();
+    expect(coachHandoff("Ayúdame a preparar la reunión del martes")).toBeNull();
+    expect(coachHandoff("What should I say first?")).toBeNull();
+  });
+});
