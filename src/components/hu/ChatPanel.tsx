@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
-import { chartFromRows, stripCodeBlocks } from "@/lib/chat-chart.rules";
+import { chartFromRows, chartLayoutRequest, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
 import { ResultChart } from "./ResultChart";
 
 type Row = Record<string, string | number | boolean | null>;
@@ -39,7 +39,7 @@ export type ChatResult = {
     otherBlocks?: { block_id: string; name: string }[];
   };
 };
-type Msg = { role: "user" | "assistant"; content: string; question?: string; r?: ChatResult; error?: boolean };
+type Msg = { role: "user" | "assistant"; content: string; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
 
 export const EXAMPLES = [
   "Which Q12 item is lowest for my team?",
@@ -169,6 +169,15 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   });
   const submit = (m: string, force?: "evidence_plan") => {
     if (!m.trim() || send.isPending) return;
+    const layout = !force && !coachMode ? chartLayoutRequest(m) : null;
+    if (layout) {
+      const index = msgs.findLastIndex((msg) => msg.r?.agent === "data" && msg.r.payload.status === "answered" && chartFromRows(msg.r.payload.columns ?? [], msg.r.payload.rows ?? []));
+      if (index >= 0) {
+        setMsgs((items) => items.map((item, i) => i === index ? { ...item, chartLayout: layout } : item));
+        setText("");
+        return;
+      }
+    }
     setMsgs((x) => [...x, { role: "user", content: m }]);
     setText("");
     send.mutate({ message: m, ...(force ? { force } : {}) });
@@ -215,7 +224,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
               {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={stripCodeBlocks(m.content)} />}
               {m.r?.agent === "data" && p?.status === "answered" && (
                 <>
-                  {(() => { const spec = chartFromRows(p.columns ?? [], p.rows ?? []); return spec ? <ResultChart spec={spec} /> : null; })()}
+                  {(() => { const spec = chartFromRows(p.columns ?? [], p.rows ?? []); return spec ? <ResultChart spec={spec} layout={m.chartLayout ?? "dual"} /> : null; })()}
                   <ResultTable columns={p.columns ?? []} rows={p.rows ?? []} />
                   {p.sql && (
                     <details className="mt-2 text-xs">
