@@ -66,6 +66,6 @@ export async function buildCoachPlanContext(input: { teamId: string; userId: str
   // Numbers the Coach may say: every context value plus date/time parts in plain form.
   const dateParts = [now.date, ...steps.map((s) => s.due_date ?? "")].flatMap((d) => d ? d.slice(0, 10).split("-").map(Number) : []);
   const timeParts = [now.hour, now.hour % 12 || 12, Number(now.time.split(":")[1])];
-  const agenda = { planLabel, stepName: cur?.name ?? null, due: curStep?.due_date ? plainDate(curStep.due_date, lang) : null, overdue: curStep?.overdue ?? false, picked };
+  const agenda = { planLabel, stepName: cur?.name ?? null, due: curStep?.due_date ? plainDate(curStep.due_date, lang) : null, overdue: curStep?.overdue ?? false, picked, plans: all.map((p) => areaName(p.focus_item, lang)) };
   return { context, plansOverview: context.all_active_plans.map((p) => p.focus_area), extraNumbers: [...dateParts, ...timeParts, ...steps.map((s) => s.step), all.length], block: cur, planId: plan?.plan_id ?? null, planBlockIds: ids, currentId, agenda, firstName: managerFirstName(profile?.full_name), now };
 }

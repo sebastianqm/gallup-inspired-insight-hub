@@ -154,49 +154,38 @@ export function coachFixedText(code: "escalate_hr" | "escalate_urgent" | "turn_l
 }
 
 // ---------- agenda greeting ----------
-export type Agenda = { planLabel: string; stepName: string | null; due: string | null; overdue: boolean; picked: boolean };
+export type Agenda = { planLabel: string; stepName: string | null; due: string | null; overdue: boolean; picked: boolean; plans?: string[] };
+// Openings are warm overviews: no due dates, no overdue reminders, no pushing into one step.
 const agendaPools: Record<CoachLang, string[]> = {
   en: [
-    "Hi{manager}, I'm {coach}, your AI coach. Next in your {plan} plan is {step}{due}. Is that what you'd like to work on?",
-    "Good to see you{manager}. I'm {coach}; your {plan} plan has {step} coming up{due}. Shall we get it ready?",
-    "Let's pick up your {plan} plan{manager}. I'm {coach}, and the next step is {step}{due}. Want to start there?",
-    "I'm {coach}, your AI coach{manager}. {step} is the next step in your {plan} plan{due}. Is that the one for today?",
-    "Ready when you are{manager}. I'm {coach}; {step} is next in your {plan} plan{due}. Shall we prepare it together?",
-    "A quick look at your {plan} plan{manager}: I'm {coach}, and {step} is up next{due}. Is that where you want to focus?",
-    "We can keep this practical{manager}. I'm {coach}; the next step in your {plan} plan is {step}{due}. Does that work for today?",
-    "Welcome{manager}, I'm {coach}. Your {plan} plan moves on to {step}{due}. Would you like to work on it now?",
-    "Your {plan} plan is waiting on {step}{due}{manager}. I'm {coach}, your AI coach. Shall we start with that?",
-    "Nice to meet you{manager}, I'm {coach}. In your {plan} plan, {step} comes next{due}. Is that what you want to prepare?",
-    "Here's where things stand{manager}: I'm {coach}, and {step} is next in your {plan} plan{due}. Want to work on it?",
-    "Before we start{manager}, I'm {coach}. {step} is the next step of your {plan} plan{due}. Is that what you have in mind?",
+    "Hi{manager}, I'm {coach}, your AI coach. You have plans going on {plans}. How would you like to start: talk about how the team is doing, or get ready for one of your plans?",
+    "Good to see you{manager}. I'm {coach}, your AI coach. We can just talk about your team, or look at {plans} together. What feels most useful today?",
+    "Hello{manager}, I'm {coach}, your AI coach. I'm here for whatever you need, from how the team feels to your plans on {plans}. Where would you like to begin?",
+    "Hi{manager}, {coach} here, your AI coach. Happy to chat about the team or help you prepare something from {plans}. What's on your mind?",
+    "Welcome{manager}, I'm {coach}, your AI coach. Your team is working on {plans}. Do you want to talk freely first, or pick a plan to prepare?",
+    "Nice to meet you{manager}, I'm {coach}, your AI coach. We can start wherever you like: the team in general, or one of your plans on {plans}. What would help most?",
   ],
   es: [
-    "Hola{manager}, soy {coach}, tu coach de IA. Lo siguiente en tu plan de {plan} es {step}{due}. ¿Quieres que trabajemos en eso?",
-    "Qué gusto verte{manager}. Soy {coach}; en tu plan de {plan} toca {step}{due}. ¿Lo preparamos?",
-    "Retomemos tu plan de {plan}{manager}. Soy {coach} y el siguiente paso es {step}{due}. ¿Empezamos por ahí?",
-    "Soy {coach}, tu coach de IA{manager}. {step} es el siguiente paso de tu plan de {plan}{due}. ¿Es lo que quieres ver hoy?",
-    "Cuando quieras{manager}. Soy {coach}; en tu plan de {plan} sigue {step}{due}. ¿Lo preparamos juntos?",
-    "Un vistazo a tu plan de {plan}{manager}: soy {coach} y ahora toca {step}{due}. ¿Te quieres enfocar en eso?",
-    "Vamos a lo práctico{manager}. Soy {coach}; el siguiente paso de tu plan de {plan} es {step}{due}. ¿Te sirve para hoy?",
-    "Bienvenido{manager}, soy {coach}. Tu plan de {plan} sigue con {step}{due}. ¿Quieres trabajarlo ahora?",
-    "Tu plan de {plan} espera {step}{due}{manager}. Soy {coach}, tu coach de IA. ¿Empezamos con eso?",
-    "Encantado de saludarte{manager}, soy {coach}. En tu plan de {plan} viene {step}{due}. ¿Es lo que quieres preparar?",
-    "Así va todo{manager}: soy {coach} y {step} es lo siguiente en tu plan de {plan}{due}. ¿Lo trabajamos?",
-    "Antes de empezar{manager}, soy {coach}. {step} es el siguiente paso de tu plan de {plan}{due}. ¿Es lo que tienes en mente?",
+    "Hola{manager}, soy {coach}, tu coach de IA. Tienes planes en marcha sobre {plans}. ¿Cómo prefieres empezar: hablar de cómo va el equipo o preparar alguno de tus planes?",
+    "Qué gusto verte{manager}. Soy {coach}, tu coach de IA. Podemos conversar sobre tu equipo o mirar juntos {plans}. ¿Qué te sería más útil hoy?",
+    "Hola{manager}, soy {coach}, tu coach de IA. Estoy aquí para lo que necesites, desde cómo se siente el equipo hasta tus planes sobre {plans}. ¿Por dónde quieres empezar?",
+    "Hola{manager}, aquí {coach}, tu coach de IA. Con gusto hablamos del equipo o te ayudo a preparar algo de {plans}. ¿Qué tienes en mente?",
+    "Bienvenido{manager}, soy {coach}, tu coach de IA. Tu equipo está trabajando en {plans}. ¿Quieres conversar libremente primero o elegir un plan para preparar?",
+    "Encantado de saludarte{manager}, soy {coach}, tu coach de IA. Empezamos donde quieras: el equipo en general o alguno de tus planes sobre {plans}. ¿Qué te ayudaría más?",
   ],
 };
 const backPools: Record<CoachLang, string[]> = {
-  en: ["Welcome back{manager}; {step} is still next{due}. Pick up there?", "Good to have you back{manager}. Shall we continue with {step}{due}?", "Back at it{manager}: {step} is next{due}. Want to continue?", "Nice to see you again{manager}; how is {step} going so far?", "Let's reconnect{manager}. Is {step} still the step for today?", "Here we are again{manager}; shall we go on with {step}{due}?"],
-  es: ["Bienvenido de nuevo{manager}; {step} sigue siendo lo siguiente{due}. ¿Retomamos ahí?", "Qué bueno verte otra vez{manager}. ¿Seguimos con {step}{due}?", "Volvemos a ello{manager}: toca {step}{due}. ¿Continuamos?", "Un gusto verte otra vez{manager}; ¿cómo va {step} hasta ahora?", "Retomemos{manager}. ¿{step} sigue siendo el paso de hoy?", "Aquí estamos de nuevo{manager}; ¿seguimos con {step}{due}?"],
+  en: ["Welcome back{manager}. How are things with the team since we last talked?", "Good to have you back{manager}. Want to keep going where we left off, or talk about something new?", "Nice to see you again{manager}. What would you like to talk about today?", "Here we are again{manager}. How did things go with the team?"],
+  es: ["Bienvenido de nuevo{manager}. ¿Cómo van las cosas con el equipo desde la última vez?", "Qué bueno verte otra vez{manager}. ¿Seguimos donde quedamos o hablamos de algo nuevo?", "Un gusto verte otra vez{manager}. ¿De qué te gustaría hablar hoy?", "Aquí estamos de nuevo{manager}. ¿Cómo te fue con el equipo?"],
 };
-function dueText(a: Agenda, lang: CoachLang) {
-  if (!a.due) return "";
-  if (a.overdue) return lang === "es" ? `, que venció el ${a.due}` : `, which was due ${a.due}`;
-  return lang === "es" ? `, para el ${a.due}` : `, due ${a.due}`;
+function plansText(a: Agenda, lang: CoachLang) {
+  const list = [...new Set((a.plans?.length ? a.plans : [a.planLabel]).filter(Boolean))];
+  if (!list.length) return lang === "es" ? "tu equipo" : "your team";
+  if (list.length === 1) return list[0]!;
+  return `${list.slice(0, -1).join(", ")} ${lang === "es" ? "y" : "and"} ${list.at(-1)}`;
 }
 export function agendaFallback(lang: CoachLang, coach: string, firstName: string | null, agenda: Agenda, recent: string[], welcomeBack = false, random = Math.random(), isFresh: (t: string, r: string[]) => boolean = (t, r) => !r.includes(t)) {
-  const step = agenda.stepName ?? (lang === "es" ? "el siguiente paso" : "the next step");
-  const choices = (welcomeBack ? backPools : agendaPools)[lang].map((t) => t.replaceAll("{coach}", coach).replaceAll("{manager}", firstName ? `, ${firstName}` : "").replaceAll("{plan}", agenda.planLabel).replaceAll("{step}", step).replaceAll("{due}", dueText(agenda, lang)));
+  const choices = (welcomeBack ? backPools : agendaPools)[lang].map((t) => t.replaceAll("{coach}", coach).replaceAll("{manager}", firstName ? `, ${firstName}` : "").replaceAll("{plans}", plansText(agenda, lang)));
   const available = choices.filter((t) => isFresh(t, recent));
   const pick = available[Math.floor(random * available.length) % Math.max(available.length, 1)] ?? choices[0] ?? "";
   return pick.charAt(0).toUpperCase() + pick.slice(1);
