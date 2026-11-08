@@ -58,7 +58,7 @@ export function summarizeHistory(plans: HistoryPlan[]) {
   const first = closed.at(-1) ?? null;
   return {
     total: closed.length,
-    firstDate: first ? String(first.closed_at ?? first.created_at).slice(0, 10) : null,
+    firstDate: first ? String(first.created_at).slice(0, 10) : null,
     lastClosed: closed[0]?.closed_at ? String(closed[0].closed_at).slice(0, 10) : null,
     up, flat, down, hidden,
   };
