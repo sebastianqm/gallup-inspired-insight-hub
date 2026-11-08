@@ -310,7 +310,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       [
         {
           role: "system",
-          content: `Answer the manager's question in 1 to 3 short sentences using ONLY the query result. Copy numbers exactly; do not calculate or round. NULL means hidden because fewer than 5 people answered. Use association wording; never say caused, led to, drove, or resulted in. Refer to items like Q04 (Recent recognition). No advice, no SQL. For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
+          content: `Answer the manager's question in 1 to 3 short sentences using ONLY the query result. Copy numbers exactly; do not calculate or round. NULL means hidden because fewer than 5 people answered. Use association wording; never say caused, led to, drove, or resulted in. Refer to items like Q04 (Recent recognition). No advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
         },
         { role: "user", content: `Question: ${question}\nRows: ${JSON.stringify(rows.slice(0, 50))}${fb}` },
       ],
