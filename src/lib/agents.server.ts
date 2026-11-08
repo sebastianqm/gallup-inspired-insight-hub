@@ -7,7 +7,7 @@ import { cleanNotes, coachFixedText, coachMessageKind, coachTurnAfter, conversat
 import { buildCoachPlanContext } from "./coach-plan-context.server";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
-import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
+import { db, llm, SYSTEM_RULES, analyze, loadEvidenceSd } from "./huddle.server";
 import { journeyEvent, meterCall, meteredLlm, type UsageContext, type ModelUsage } from "./usage.server";
 import { matchesProductionSchema } from './agent-production.rules';
 import {
@@ -484,7 +484,7 @@ export async function evidenceAgent(message: string, opts: { conversation?: stri
       return o && o.delta !== null && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
     });
     packet["team_outcomes"] = out ?? [];
-    packet["block_effects"] = blockEffects(effRows, await (await import("./huddle.server")).loadEvidenceSd()).filter((b) => !blockIds.length || blockIds.includes(b.block_id)).map((b) => (b.reportable ? b : { block_id: b.block_id, cycles: b.cycles, reportable: false, evidence: b.evidence }));
+    packet["block_effects"] = blockEffects(effRows, await loadEvidenceSd()).filter((b) => !blockIds.length || blockIds.includes(b.block_id)).map((b) => (b.reportable ? b : { block_id: b.block_id, cycles: b.cycles, reportable: false, evidence: b.evidence }));
   }
 
   // ---- Explain (model) + checks (code) ----
