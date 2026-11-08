@@ -56,3 +56,39 @@ export function aggregateMemberProgress(rows: { plan_id: string; employee_id: st
   }
   return (planId: string) => ({ viewed: counts.get(planId)?.viewed.size ?? 0, completed: counts.get(planId)?.completed.size ?? 0 });
 }
+type ConnectionEvent = { kind: string; from_block_id: string; to_block_id: string; created_at: string };
+/** Trial links that existed when a plan was made: suggested before `at` and not removed (after that suggestion) before `at`. Catalog edges are excluded. */
+export function trialLinksAt(events: ConnectionEvent[], catalog: Edge[], at: string): Edge[] {
+  const t = Date.parse(at), key = (e: { from_block_id: string; to_block_id: string }) => `${e.from_block_id}>${e.to_block_id}`;
+  const cat = new Set(catalog.map(key)), latest = new Map<string, { s?: number; r?: number; e: ConnectionEvent }>();
+  for (const e of events) {
+    const ms = Date.parse(e.created_at); if (!(ms < t) || cat.has(key(e))) continue;
+    const cur = latest.get(key(e)) ?? { e };
+    if (e.kind === "suggested") cur.s = Math.max(cur.s ?? -Infinity, ms);
+    if (e.kind === "removed") cur.r = Math.max(cur.r ?? -Infinity, ms);
+    latest.set(key(e), cur);
+  }
+  return [...latest.values()].filter(v => v.s !== undefined && !(v.r !== undefined && v.r > v.s)).map(v => ({ from_block_id: v.e.from_block_id, to_block_id: v.e.to_block_id, trial: true }));
+}
+/** System Check 12: catalog edges plus trial links valid at plan creation; at most one step that only a trial link reaches. */
+export function historicalSequenceValid(p: Parameters<typeof simulatedSequenceValid>[0] & { created_at: string }, blocks: Block[], catalog: Edge[], events: ConnectionEvent[]) {
+  const base = catalog.filter(e => !e.trial), all = [...base, ...trialLinksAt(events, base, p.created_at)];
+  if (!simulatedSequenceValid(p, blocks, all)) return false;
+  const seq = [...p.plan_blocks].filter(b => b.decision !== "removed").sort((a, b) => a.position - b.position).map(b => b.replaced_by_block_id ?? b.block_id);
+  return seq.slice(1).filter((id, i) => !reachable(base, seq.slice(0, i + 1), id)).length <= 1;
+}
+/** Simulated pulses match their answers. Returns counts only; individual answers never leave the server. */
+export function pulseAnswerAudit(
+  f: { followup_date: string; n_pulse: number | null; pulse_score: number | null; comparable: boolean },
+  answers: { employee_id: string; score: number; answered_at: string }[],
+  members: { employee_id: string; hire_date: string | null; termination_date: string | null }[],
+) {
+  const day = Date.parse(f.followup_date), end = day + 7 * 86400000;
+  const active = new Set(members.filter(m => (!m.hire_date || Date.parse(m.hire_date) <= day) && (!m.termination_date || Date.parse(m.termination_date) >= day)).map(m => m.employee_id));
+  const outsideTeam = answers.filter(a => !active.has(a.employee_id)).length;
+  const outsideWindow = answers.filter(a => { const t = Date.parse(a.answered_at); return !(t >= day && t < end); }).length;
+  const countOk = answers.length === Number(f.n_pulse ?? 0);
+  const mean = answers.length ? answers.reduce((s, a) => s + a.score, 0) / answers.length : null;
+  const meanOk = !f.comparable || (mean !== null && f.pulse_score !== null && Math.abs(mean - Number(f.pulse_score)) <= 0.005 + 1e-9);
+  return { answers: answers.length, expected: Number(f.n_pulse ?? 0), outsideTeam, outsideWindow, countOk, meanOk, pass: countOk && meanOk && !outsideTeam && !outsideWindow };
+}
