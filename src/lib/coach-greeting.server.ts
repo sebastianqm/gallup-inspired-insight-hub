@@ -17,7 +17,7 @@ export async function coachIdentity(teamId: string, userId: string | null) {
 }
 
 /** Separate assistant event: never opens a coaching session or increments its turns. The greeting is the agenda. */
-export async function generateCoachGreeting(input: { userId: string; teamId: string; sessionId: string; blockId: string | null; language: string; localHour: number; timeZone?: string; kind: "initial" | "welcome_back" }) {
+export async function generateCoachGreeting(input: { userId: string; teamId: string; sessionId: string; blockId: string | null; language: string; localHour: number; timeZone?: string | undefined; kind: "initial" | "welcome_back" }) {
   const [identity, { data: recent }, { data: lastQuestion }] = await Promise.all([
     coachIdentity(input.teamId, input.userId),
     db.from("coach_greetings").select("content").eq("user_id", input.userId).neq("block_id", ANALYST_GREETING_KEY).neq("content", "").order("created_at", { ascending: false }).limit(5),
