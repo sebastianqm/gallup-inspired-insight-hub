@@ -26,7 +26,16 @@ export async function resolveModel(config:AgentConfiguration,keys:ExecutionKeys)
     const {azureSettings}=await import('./provider-account.server');
     const az=await azureSettings(config.credential);
     const t=azureTarget(az.endpoint,az.deployment,az.apiVersion);
-    const azure=createOpenAICompatible({name:'azure',baseURL:t.baseURL,headers:{'api-key':key},queryParams:t.query});
+    // Azure GPT-5 (reasoning) deployments reject max_tokens; they need max_completion_tokens with room for reasoning.
+    const azureFetch:typeof fetch=async(url,init)=>{
+      if(init&&typeof init.body==='string'){
+        try{const b=JSON.parse(init.body) as Record<string,unknown>;
+          if('max_tokens' in b){b['max_completion_tokens']=Math.max(Number(b['max_tokens'])||0,1600);delete b['max_tokens'];delete b['temperature'];init={...init,body:JSON.stringify(b)};}
+        }catch{/* non-JSON body: send unchanged */}
+      }
+      return fetch(url,init);
+    };
+    const azure=createOpenAICompatible({name:'azure',baseURL:t.baseURL,headers:{'api-key':key},queryParams:t.query,fetch:azureFetch});
     return {model:azure.chatModel(config.model||az.deployment),run:{getRunId:()=>null as string|null}};
   }
   return providerModel(config,key);
