@@ -205,24 +205,46 @@ function Insights() {
                     </select>
                   </div>
                 </div>
-                {periodAvg != null && <div className="mt-2 flex gap-4 text-xs text-muted-foreground"><span>Period average <b className="tabular-nums text-foreground">{fmt(periodAvg, 2)}</b></span>{periodChange != null && <span>Change in period <Delta v={periodChange} /></span>}<span>{trend.length} surveys</span></div>}
+                {periodAvg != null && <div className="mt-2 flex gap-4 text-xs text-muted-foreground"><span>Period average <b className="tabular-nums text-foreground">{fmt(periodAvg, 2)}</b></span>{periodChange != null && <span>Change in period <Delta v={periodChange} /></span>}<span>{surveyPts.length} surveys</span></div>}
+                {surveyPts.length === 0 && <p className="mt-2 text-xs text-muted-foreground">No company survey in these dates. Plan follow-up pulses appear when a plan on this item closes.</p>}
                 <div className="mt-2 h-60">
-                  {trend.length > 1 ? (
+                  {surveyPts.length + pulsePts.length > 0 ? (
                     <ResponsiveContainer>
-                      <AreaChart data={trend}>
-                        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.3} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient></defs>
+                      <ComposedChart>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="wave" tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={16} stroke="var(--muted-foreground)" />
+                        <XAxis type="number" dataKey="ts" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(ts) => new Date(Number(ts)).toLocaleDateString("en-US", { month: "short", year: "2-digit" })} tick={{ fontSize: 11 }} minTickGap={24} stroke="var(--muted-foreground)" />
                         <YAxis domain={[1, 5]} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
-                        <Tooltip formatter={(v) => [fmt(v, 2), "Team"]} />
-                        <Area type="monotone" dataKey="team" stroke="var(--primary)" strokeWidth={3} fill="url(#g)" dot={{ r: 5, fill: "var(--primary)" }} />
-                        {sel.company != null && <Line dataKey={() => sel.company} stroke="var(--muted-foreground)" strokeDasharray="4 4" dot={false} />}
-                      </AreaChart>
+                        <Tooltip content={<OverTimeTip />} />
+                        <Line data={surveyPts} dataKey="value" name="Survey" stroke="var(--primary)" strokeWidth={3} dot={{ r: 5, fill: "var(--primary)" }} isAnimationActive={false} />
+                        <Scatter data={pulsePts} dataKey="value" name="Plan follow-up pulse" fill="var(--peach-foreground)" isAnimationActive={false} />
+                      </ComposedChart>
                     </ResponsiveContainer>
                   ) : (
                     <div className="grid h-full place-items-center rounded-2xl bg-muted/50 text-center text-sm text-muted-foreground">No measurements for this item in the selected dates.<br />Try a wider range.</div>
                   )}
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">Last full survey: {fmtDate(lastFull)} · Last recognition check: {fmtDate(lastRec)} · Last plan follow-up pulse on this item: {pulseAll.length ? fmtDate(pulseAll.at(-1)!.date) : "none"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Follow-up pulses ask one question to the team at the end of a plan. They are not full surveys, so they are shown as separate dots, not joined to the survey line.</p>
+                {pulseAll.length > 0 && (
+                  <div className="mt-3 overflow-x-auto">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan follow-up pulses for {sel.id}</div>
+                    <table className="mt-2 w-full text-sm">
+                      <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-1">Closed</th><th>Plan</th><th className="text-right">Pulse score</th><th className="text-right">Answers</th><th className="text-right">Change</th><th></th></tr></thead>
+                      <tbody>
+                        {pulseAll.map((p) => (
+                          <tr key={p.planId} className="border-b last:border-0">
+                            <td className="py-1.5">{fmtDate(p.date)}</td>
+                            <td>Plan #{p.number}</td>
+                            <td className="text-right tabular-nums">{fmt(p.value, 2)}</td>
+                            <td className="text-right tabular-nums">{p.answers}</td>
+                            <td className="text-right tabular-nums">{signed(p.change)}</td>
+                            <td className="text-right">{p.simulated && <Pill>Simulated history</Pill>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </section>
           )}
