@@ -155,3 +155,11 @@
 - [x] Part B done: 5-step guided flow in builder.tsx (Focus area, Recommendation, Adjust, Schedule, Review and accept), step in URL, Back keeps edits, save draft from step 3, accept leads to Coach (?plan=), read-only for accepted+ plans; verified live as T01 manager (Plan #15 Q05 created, steps 1-5 screenshotted)
 - [x] Part C done: Navigation tab in App Customization with per-role group/module reorder, move, hide, drag and drop, live sidebar preview, reset to default; stored in config navigation section with structural + publish validation and "Navigation: <Role>" version diffs
 - [x] 291 tests passed, typecheck clean, build OK. Not verified live: Navigation editor drag-drop in browser (Dev session needed), unsaved-changes dialog
+
+## Ask HuddleUp analyst persona
+- [ ] 8 analyst portraits (src/assets/analyst) + analyst identity helper
+- [ ] Analyst face/name in header, empty state, replies (coach face for coach answers), placeholder
+- [ ] Analyst greeting (reuse coach greeting rules, real DB fact only, analyst_greeting log)
+- [ ] First-person human wording for data/evidence answers (no logic changes)
+- [ ] Typing indicator with portrait + 7s greeting deadline (coach and analyst)
+- [ ] Tests: name per department, reply face, greeting not a question, no invented numbers

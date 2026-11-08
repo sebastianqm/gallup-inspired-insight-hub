@@ -52,7 +52,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
       <HoverCardTrigger asChild>
         <button onClick={() => setOpen(a.id)} aria-label={`${a.label} details`} className={`w-full rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${dark ? "border-primary bg-primary text-primary-foreground" : active ? "border-primary bg-card shadow-[0_0_24px_-6px_var(--primary)]" : "border-border bg-card"}`}>
           <div className="flex items-start gap-3">
-            <div className={`flex items-center border-r pr-3 ${dark ? "border-primary-foreground/30" : ""}`}>{a.id === "coach" ? <CoachPortrait className="size-8" showLabel={false} /> : <Icon className="size-7" strokeWidth={1.6} />}</div>
+            <div className={`flex items-center border-r pr-3 ${dark ? "border-primary-foreground/30" : ""}`}>{a.id === "coach" ? <CoachPortrait className="size-8" label={false} /> : <Icon className="size-7" strokeWidth={1.6} />}</div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b className="font-display text-base">{a.label}</b>{s.failed > 0 && <span className="rounded-full bg-peach px-2 py-0.5 text-[10px] font-semibold text-peach-foreground">Earlier failure</span>}</div>
               <div className="flex items-center gap-1.5 text-sm"><span className={`size-2 rounded-full ${active ? "animate-pulse bg-success" : "bg-muted-foreground/50"}`} />{word(s, a.id)}</div>
