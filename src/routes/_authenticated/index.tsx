@@ -41,7 +41,7 @@ function Home() {
 }
 
 function ManagerHome() {
-  const { teamId, fullName } = useApp();
+  const { teamId, fullName, role } = useApp();
   const scores = useQuery(scoresQ(teamId));
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -338,7 +338,104 @@ function ManagerHome() {
           })}
         </div>
       </section>
+
+      {/* Team history */}
+      {role === "Manager" && <TeamHistory plans={history.data} label={label} blockName={(id) => blocks?.find((b) => b.block_id === id)?.name ?? id} />}
     </div>
+  );
+}
+
+/** Date-only strings are shown as local calendar dates, never shifted by time zones. */
+const fmtDate = (d: string | null | undefined) => {
+  if (!d) return "—";
+  const s = String(d);
+  return new Date(s.length <= 10 ? `${s}T12:00:00` : s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
+
+type HistoryRow = HistoryPlan & {
+  focus_item: string | null;
+  plan_blocks: { block_id: string; replaced_by_block_id: string | null; position: number; decision: string }[];
+  plan_followups: (HistoryPlan["plan_followups"] & { pulse_score: number | null; did_what_we_said: string | null; made_difference: string | null }) | null;
+};
+
+/** "Your team's history": every closed or simulated plan, with a results chart and the most recent plans. */
+function TeamHistory({ plans, label, blockName }: { plans: HistoryRow[] | undefined; label: (id?: string) => string | undefined; blockName: (id: string) => string }) {
+  const [all, setAll] = useState(false);
+  const closed = closedPlans(plans ?? []);
+  const sum = summarizeHistory(plans ?? []);
+  const shown = all ? closed : closed.slice(0, 6);
+  const withResult = closed.filter(visibleResult).slice().reverse();
+  const maxAbs = Math.max(0.5, ...withResult.map((p) => Math.abs(Number(p.plan_followups!.delta))));
+  return (
+    <section>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-xl font-bold">Your team's history</h3>
+        {sum.total > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {sum.total} plans closed since {fmtDate(sum.firstDate)} · {sum.up} up · {sum.flat} flat · {sum.down} down · {sum.hidden} without a visible result
+          </p>
+        )}
+      </div>
+      {plans && closed.length === 0 && <Empty>No closed plans yet.</Empty>}
+      {withResult.length > 0 && (
+        <div className="mb-4 rounded-3xl border bg-card p-5 shadow-[var(--shadow-card)]">
+          <div className="mb-2 text-sm font-semibold">Follow-up results over time</div>
+          <svg viewBox="0 0 600 130" className="h-32 w-full" role="img" aria-label="Follow-up results over time">
+            <line x1="0" x2="600" y1={65} y2={65} stroke="var(--border)" />
+            {withResult.map((p, i) => {
+              const d = Number(p.plan_followups!.delta);
+              const dir = changeDirection(d);
+              const h = (Math.abs(d) / maxAbs) * 55;
+              const w = Math.max(8, (600 / withResult.length) * 0.55);
+              const x = (i + 0.5) * (600 / withResult.length) - w / 2;
+              const fill = dir === "up" ? "var(--success)" : dir === "down" ? "var(--destructive)" : "var(--muted-foreground)";
+              return (
+                <rect key={p.plan_id} x={x} width={w} y={d >= 0 ? 65 - h : 65} height={Math.max(2, h)} rx={2} fill={fill}>
+                  <title>{`Plan #${planNumber(plans, p.plan_id) ?? p.plan_id} · ${p.focus_item} ${label(p.focus_item ?? undefined) ?? ""} · ${d > 0 ? "+" : ""}${d.toFixed(2)}`}</title>
+                </rect>
+              );
+            })}
+          </svg>
+          <div className="flex justify-between text-[11px] text-muted-foreground">
+            <span>{fmtDate(String(withResult[0]!.closed_at ?? withResult[0]!.created_at))}</span>
+            <span>{fmtDate(String(withResult.at(-1)!.closed_at ?? withResult.at(-1)!.created_at))}</span>
+          </div>
+        </div>
+      )}
+      <div className="space-y-3">
+        {shown.map((p) => {
+          const fu = p.plan_followups;
+          const visible = visibleResult(p);
+          const blocksSeq = [...p.plan_blocks].filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position).map((b) => blockName(b.replaced_by_block_id ?? b.block_id));
+          return (
+            <article key={p.plan_id} className="rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans, p.plan_id) ?? p.plan_id}</span>
+                <span className="text-sm font-semibold">{p.focus_item} · {label(p.focus_item ?? undefined)}</span>
+                <span className="text-xs text-muted-foreground">Created {fmtDate(p.created_at)} · Closed {fmtDate(p.closed_at)}</span>
+                <span className="ml-auto flex gap-1.5">
+                  {p.status === "removed" ? (p.decision === "rejected" ? <Pill tone="bad">Rejected</Pill> : <Pill tone="bad">Deleted</Pill>) : <Pill tone="ok">Completed</Pill>}
+                  {p.is_simulated && <Pill>Simulated history</Pill>}
+                </span>
+              </div>
+              {blocksSeq.length > 0 && <p className="mt-2 text-sm text-muted-foreground">{blocksSeq.join(" → ")}</p>}
+              <p className="mt-2 text-sm">
+                {visible
+                  ? <>Follow-up result: pulse {fmt(fu!.pulse_score, 2)} · {fu!.n_pulse} answers · change <b className={changeDirection(fu!.delta) === "up" ? "text-success" : changeDirection(fu!.delta) === "down" ? "text-destructive" : ""}>{signed(fu!.delta)}</b></>
+                  : <span className="text-muted-foreground">Fewer than 5 answers, result hidden</span>}
+              </p>
+              {fu?.did_what_we_said && (
+                <p className="mt-1 text-xs text-muted-foreground">“{FOLLOW_UP_QUESTIONS[0]}” — <strong>{fu.did_what_we_said}</strong> · “{FOLLOW_UP_QUESTIONS[1]}” — <strong>{fu.made_difference === "unsure" ? "Not sure" : fu.made_difference}</strong></p>
+              )}
+              <Link to="/followup" search={{ view: "past" }} className="mt-2 inline-block text-sm font-semibold text-primary hover:underline">Open in Follow-up →</Link>
+            </article>
+          );
+        })}
+      </div>
+      {closed.length > 6 && (
+        <Button variant="outline" size="sm" className="mt-3" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all (${closed.length})`}</Button>
+      )}
+    </section>
   );
 }
 
