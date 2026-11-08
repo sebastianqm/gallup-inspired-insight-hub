@@ -1,3 +1,4 @@
+import { coachHandoff } from "@/lib/coach-handoff.rules";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
@@ -183,6 +184,8 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
+  const [pendingFace, setPendingFace] = useState<"coach" | "analyst" | null>(null);
+  const early = useRef<{ present: boolean; done: Promise<void> } | null>(null);
   const [typingFace, setTypingFace] = useState<"coach" | "analyst" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -194,9 +197,34 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const send = useMutation({
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
       askHuddle({ message: v.message, sessionId, blockId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
+    onMutate: (v) => {
+      // Human pacing: when the Coach will need data, it invites the analyst right away, while the answer is still being prepared.
+      early.current = null;
+      if (!coachMode || !coachHandoff(v.message)) { setPendingFace(coachMode ? "coach" : "analyst"); return; }
+      const at = new Date().toISOString();
+      const nm = analyst.name;
+      const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
+      const pick = (xs: string[]) => xs[Math.floor(Math.random() * xs.length)]!;
+      const lastJoin = msgs.map(x => x.notice).lastIndexOf("join"), lastLeave = msgs.map(x => x.notice).lastIndexOf("leave");
+      const present = lastJoin > lastLeave, rejoin = lastLeave >= 0;
+      const steps: Msg[] = present ? [] : [
+        { role: "assistant", face: "coach", at, content: es ? pick([`Buena pregunta. Déjame invitar a ${nm} a la conversación, que tiene los datos de tu equipo.`, `Para esto conviene tener los números reales. ${nm}, ¿nos acompañas un momento?`]) : pick([`Good question. Let me bring ${nm} into the conversation; they have your team's numbers.`, `This one needs real data. ${nm}, could you join us for a moment?`]) },
+        { role: "assistant", notice: "join", who: nm, at, content: es ? `${nm} ${rejoin ? "volvió a" : "se unió a"} la conversación` : `${nm} ${rejoin ? "rejoined" : "joined"} the conversation` },
+        { role: "assistant", face: "analyst", at, content: es ? pick(rejoin ? ["¡Acá estoy de nuevo! 👋 Déjame ver…", "De vuelta. A ver qué dicen los números…"] : ["¡Hola! 👋 Déjame mirar los datos.", "¡Hey! Dame un segundo que lo busco."]) : pick(rejoin ? ["Back again! 👋 Let me check…", "I'm back. Let's see what the numbers say…"] : ["Hi! 👋 Let me take a look at the data.", "Hi there! Give me a sec to pull it up."]) },
+      ];
+      setPendingFace("coach");
+      early.current = { present: true, done: (async () => { for (let q = 0; q < steps.length; q++) {
+        await new Promise((res) => setTimeout(res, q === 0 ? 900 : steps[q]!.notice ? 500 : 1000));
+        setMsgs((m) => [...m, steps[q]!]);
+        setPendingFace(q === 0 ? null : "analyst");
+      }
+      setPendingFace("analyst"); })() };
+    },
     onSuccess: async (r, v) => {
       const at = new Date().toISOString();
       const a = r.payload.analyst;
+      const wasEarly = early.current;
+      if (wasEarly) await wasEarly.done;
       const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
       const invites = es
         ? [`Buena pregunta. Déjame invitar a ${a?.name} a la conversación, que tiene los datos de tu equipo.`, `Para esto conviene tener los números reales. ${a?.name}, ¿nos acompañas un momento?`, `Voy a sumar a ${a?.name}, nuestro analista; él o ella mira los datos y luego yo te ayudo a llevarlo a la acción.`]
@@ -217,11 +245,13 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
       ] : [];
       const analystMsg: Msg[] = a ? [...inviteMsg, ...joinMsg, ...hello, { role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
       // Reveal one message at a time, with the speaker "typing" before each, like a live chat.
-      const queue: Msg[] = [...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave];
+      const analystAnswer = analystMsg.filter((x) => x.r);
+      const queue: Msg[] = wasEarly ? [...analystAnswer, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave] : [...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave];
+      setPendingFace(null);
       setRevealing(true);
       for (let q = 0; q < queue.length; q++) {
         const next = queue[q]!;
-        if (q > 0) {
+        if (q > 0 || wasEarly) {
           setTypingFace(next.notice ? null : faceFor(next));
           await new Promise((res) => setTimeout(res, next.notice ? 500 : Math.min(2200, 700 + next.content.length * 12)));
         }
@@ -233,6 +263,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
       inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
     },
+    onSettled: () => setPendingFace(null),
     onError: (e) => setMsgs((m) => [...m, { role: "assistant", content: e instanceof Error ? e.message : "Something went wrong.", error: true }]),
   });
   const end = useMutation({
@@ -338,8 +369,8 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
           );
         })}
         {greetingPending && <TypingWithFace face={coachMode ? <CoachPortrait /> : <AnalystPortrait />} />}
-        {!send.isPending && typingFace && <TypingWithFace face={typingFace === "coach" ? <CoachPortrait /> : <AnalystPortrait />} />}
-        {send.isPending && <TypingWithFace face={coachMode ? <CoachPortrait /> : <AnalystPortrait />} />}
+        {typingFace && <TypingWithFace face={typingFace === "coach" ? <CoachPortrait /> : <AnalystPortrait />} />}
+        {send.isPending && pendingFace && !typingFace && <TypingWithFace face={pendingFace === "coach" ? <CoachPortrait /> : <AnalystPortrait />} />}
         <div ref={endRef} />
       </div>
       {msgs.length > 0 && (
