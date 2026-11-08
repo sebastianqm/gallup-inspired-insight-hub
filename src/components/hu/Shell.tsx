@@ -10,6 +10,7 @@ import { teamsQ } from "@/lib/queries";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "./ChatPanel";
+import { AnalystPortrait } from "./AnalystPortrait";
 import { CoachPortrait } from "./CoachPortrait";
 import { cn } from "@/lib/utils";
 import { Hint } from "./Hint";
@@ -160,7 +161,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {chatOpen && (
             <div className="fixed bottom-24 right-4 z-40 flex h-[560px] max-h-[75vh] w-[min(420px,calc(100vw-2rem))] flex-col rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
               <div className="mb-2 flex items-center justify-between">
-                <div className="font-display font-bold">HuddleUp copilot</div>
+                <div className="flex items-center gap-2"><AnalystPortrait /><span className="font-display text-sm font-bold text-muted-foreground">Ask HuddleUp</span></div>
                 <Button variant="ghost" size="icon" onClick={() => setChatOpen(false)} aria-label="Close chat"><X /></Button>
               </div>
               <ChatPanel key={ask?.n ?? 0} className="flex-1" {...(ask ? { initial: ask.q } : {})} />

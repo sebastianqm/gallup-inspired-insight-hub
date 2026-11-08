@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { CoachPortrait } from "./CoachPortrait";
-import { coachGreeting } from "@/lib/coach-greeting.functions";
+import { analystGreeting, coachGreeting } from "@/lib/coach-greeting.functions";
+import { AnalystPortrait, TypingWithFace, useAnalyst } from "./AnalystPortrait";
+import { replyFace } from "@/lib/analyst-portrait";
 import { welcomeBackDue } from "@/lib/coach-greeting.rules";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
@@ -44,7 +46,7 @@ export type ChatResult = {
     otherBlocks?: { block_id: string; name: string }[];
   };
 };
-type Msg = { role: "user" | "assistant"; content: string; at?: string; greetingId?: string; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
+type Msg = { role: "user" | "assistant"; content: string; at?: string; greetingId?: string; face?: "coach" | "analyst"; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
 
 export const EXAMPLES = [
   "Which Q12 item is lowest for my team?",
@@ -153,16 +155,17 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     try { localStorage.setItem(storeKey, JSON.stringify(msgs)); } catch { /* storage full */ }
   }, [msgs, storeKey, restoredKey]);
   useEffect(() => {
-    if (!coachMode || !blockId || sessionId === "ssr" || restoredKey !== storeKey || greetingChecked.current === storeKey) return;
+    if ((coachMode && !blockId) || initial || sessionId === "ssr" || restoredKey !== storeKey || greetingChecked.current === storeKey) return;
     greetingChecked.current = storeKey;
     const last = msgs[msgs.length - 1];
     if (last && !welcomeBackDue(last.at ?? null)) return;
     let disposed = false;
     setGreetingPending(true);
-    void coachGreeting({ data: { sessionId, blockId, language: navigator.language, localHour: new Date().getHours(), kind: last ? "welcome_back" : "initial" } }).then(result => {
+    const base = { sessionId, language: navigator.language, localHour: new Date().getHours(), kind: last ? "welcome_back" as const : "initial" as const };
+    void (coachMode ? coachGreeting({ data: { ...base, blockId: blockId! } }) : analystGreeting({ data: base })).then(result => {
       if (disposed || !result.greeting) return;
       const greeting = result.greeting;
-      setMsgs(current => current.some(m => m.greetingId === greeting.traceId) ? current : [...current, { role: "assistant", content: greeting.content, at: greeting.at, greetingId: greeting.traceId }]);
+      setMsgs(current => current.some(m => m.greetingId === greeting.traceId) ? current : [...current, { role: "assistant", content: greeting.content, at: greeting.at, greetingId: greeting.traceId, face: coachMode ? "coach" : "analyst" }]);
     }).catch(() => { /* Keep manager input available on authorization/network errors. */ }).finally(() => { if (!disposed) setGreetingPending(false); });
     return () => { disposed = true; };
   }, [coachMode, blockId, sessionId, restoredKey, storeKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -223,6 +226,8 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   }, [initial]);
 
   const showCoach = coachMode || coach;
+  const analyst = useAnalyst();
+  const faceFor = (m: Msg) => m.face ?? (coachMode ? "coach" : replyFace(m.r?.agent));
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       {showCoach && coach && (
@@ -250,13 +255,14 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         </div>
       )}
       <div className="flex-1 space-y-3 overflow-y-auto p-1">
-        {!msgs.length && <p className="text-sm text-muted-foreground">{coachMode ? greetingPending ? "Your coach is joining…" : "" : "Ask about your team's scores, why a block was recommended, or how to run a block."}</p>}
+        {!msgs.length && <p className="text-sm text-muted-foreground">{coachMode ? "" : greetingPending ? "" : `${analyst.name} can answer questions about your team's scores, why a block was recommended, or how to run a block.`}</p>}
+        {!msgs.length && !coachMode && !greetingPending && <div className="flex items-center gap-3 rounded-xl bg-mint p-3 text-mint-foreground"><AnalystPortrait className="size-12" label={false} /><div><b className="block font-display">{analyst.name} · AI analyst</b><span className="text-xs">Ask me anything about your team.</span></div></div>}
         {msgs.map((m, i) => {
           const p = m.r?.payload;
           const locale = chatLocale(m.question ?? m.content);
           return (
             <div key={i} className={cn("min-w-0 rounded-lg px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-1", m.error && "text-destructive")}>
-              {m.role === "assistant" && (coachMode || m.r?.agent === "coach") && <div className="mb-2"><CoachPortrait /></div>}
+              {m.role === "assistant" && !m.error && <div className="mb-2">{faceFor(m) === "coach" ? <CoachPortrait /> : <AnalystPortrait />}</div>}
               {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={stripCodeBlocks(m.content)} />}
               {m.r?.agent === "data" && p?.status === "answered" && (
                 <>
@@ -284,7 +290,8 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
             </div>
           );
         })}
-        {send.isPending && <div className="mr-4 animate-pulse rounded-xl border bg-card px-3 py-2 text-sm text-muted-foreground">Thinking…</div>}
+        {greetingPending && <TypingWithFace face={coachMode ? <CoachPortrait /> : <AnalystPortrait />} />}
+        {send.isPending && <TypingWithFace face={coachMode ? <CoachPortrait /> : <AnalystPortrait />} />}
         <div ref={endRef} />
       </div>
       {msgs.length > 0 && (
@@ -300,7 +307,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); } }}
-          placeholder={coachMode ? "Ask the coach about this block…" : "Ask HuddleUp…"}
+          placeholder={coachMode ? "Ask the coach about this block…" : `Ask ${analyst.name} about your team…`}
           rows={2}
           maxLength={1000}
           className="min-h-0 resize-none"
