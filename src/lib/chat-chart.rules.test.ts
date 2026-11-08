@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chartFromRows, formatChartValue, stripCodeBlocks } from "./chat-chart.rules";
+import { chartFromRows, chartLayoutRequest, formatChartValue, stripCodeBlocks } from "./chat-chart.rules";
 
 describe("chat charts", () => {
+  it("interprets the user's two-axis request as a chart adjustment", () => {
+    expect(chartLayoutRequest("Usa dos ejes porque las dimensiones so diferentes")).toBe("dual");
+    expect(chartLayoutRequest("Use two axes")).toBe("dual");
+    expect(chartLayoutRequest("Show separate charts")).toBe("separate");
+    expect(chartLayoutRequest("Which Q12 item is lowest?")).toBeNull();
+  });
   it("charts a Q05 score over six monthly waves", () => {
     const rows = ["2025-09-01", "2025-10-01", "2025-11-01", "2025-12-01", "2026-01-01", "2026-02-02"].map((d, i) => ({ wave_date: d, avg_score: 3 + i / 10 }));
     const c = chartFromRows(["wave_date", "avg_score"], rows);

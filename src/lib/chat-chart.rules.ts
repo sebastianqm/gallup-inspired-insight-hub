@@ -3,6 +3,15 @@ export type ChartRow = Record<string, string | number | boolean | null>;
 export type ChartUnit = "score" | "percent" | "currency" | "count" | "hours" | "number";
 export type ChartGroup = { unit: ChartUnit; label: string; series: string[]; domain: [number | "auto", number | "auto"] };
 export type ChartSpec = { x: string; series: string[]; groups: ChartGroup[]; data: Record<string, string | number | null>[] };
+export type ChartLayout = "separate" | "dual";
+
+/** Presentation requests reuse the previous result; they are not new data questions. */
+export function chartLayoutRequest(message: string): ChartLayout | null {
+  const text = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/\b(dos ejes|doble eje|two axes|dual axis|dual axes)\b/.test(text)) return "dual";
+  if (/\b(graficas separadas|graficos separados|separate charts|separate plots)\b/.test(text)) return "separate";
+  return null;
+}
 
 /** Column semantics, never scale guessing from values (e.g. 4 dollars is not a score). */
 function metric(column: string): Omit<ChartGroup, "series"> {
