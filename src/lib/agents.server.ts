@@ -1,4 +1,7 @@
 import { languageFollowUp, withLanguage } from "./chat-chart.rules";
+import { conversationContext } from "./chat-context.rules";
+import { chatLocale, humanColumn, humanValue, visibleResultColumns } from "./chat-presentation.rules";
+import { readAllRows } from "./pagination";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
@@ -46,6 +49,7 @@ data_question, financial_question, evidence_question, coach_help, out_of_scope, 
 financial_question: questions about money, ROI, cost, savings, or impact in dollars. Route these to data.
 
 Rules:
+Interpret ordinary manager language in any language, including incomplete follow-ups. "How is my team doing? / ¿Cómo va mi equipo?" is data; "What needs attention? / ¿Dónde estamos más flojos?" is data about lowest scores, not a request to invent actions. "And recognition? / ¿Y reconocimiento?" inherits the preceding comparison/time window. Translation, simplification, table and graph requests inherit the preceding topic and agent. Never require technical Q12 or block IDs. Ask for clarification only when the full conversation cannot resolve a genuinely missing detail. Safety refusals still take precedence.
 If the message mixes a number question and a why question, choose data. The user can ask the why question next.
 If the message asks who answered something or wants individual scores, route = refuse and reason_code = individual_data_request.
 Set confidence below 0.6 when you are not sure.`;
@@ -142,13 +146,6 @@ async function claudeRoute(userText: string, gatewayOnly = false, usageContext?:
 
 // ======================================================================
 // Agent 1: Orchestrator
-/** Bounded transcript of the whole chat session so agents resolve follow-ups in context. */
-function conversationContext(msgs: { role: string; content: string }[]): string {
-  if (!msgs.length) return "";
-  let out = msgs.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 400)}`).join("\n");
-  if (out.length > 8000) out = out.slice(-8000);
-  return `Conversation so far (oldest first, context only; resolve references like "the same", "and Q10?", "in English" from it):\n${out}\n\n`;
-}
 // ======================================================================
 export async function orchestrator(input: {
   message: string;
@@ -161,7 +158,7 @@ export async function orchestrator(input: {
   const t0 = Date.now();
   const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
   if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
-  const ctx = input.lastMessages.length ? `Full conversation so far (oldest first; use it to understand follow-ups like "and in English?" or "same for Q10"):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 400)}`).join("\n")}\n\n` : "";
+  const ctx = conversationContext(input.lastMessages);
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
   const userText = `${ctx}${sel}\nNew message: ${input.message}`;
   const prod = await import('./agent-production.server');
@@ -220,6 +217,9 @@ const DATA_RULES = `Rules:
 - For change over time use outcomes.delta.
 - The manager may only see their own team plus company averages. For company comparisons aggregate across teams (avg over non-suppressed rows) without returning other teams' rows or team_id values.
 - Always return the columns that explain the answer (team_id, item_id, wave_id, respondents).
+- For a broad team check-in return the latest available non-suppressed score for each Q12 item, ordered by score, rather than asking the manager for technical IDs. A follow-up inherits topic and dates unless explicitly changed. "Recognition" maps to Q04; "expectations" to Q01; "resources" to Q02.
+- For trends return a real survey date or wave_id and explicit numeric aliases such as mean_score, respondents, impact_usd or roi_pct. For area comparisons return item_id and mean_score so the app can draw labeled bars. For active plans return names and status, not a meaningless chart of identifiers.
+- Include suppression metadata when applicable. NULL dates/decisions are missing information, not automatically suppressed survey answers.
 - ORDER BY + LIMIT for top/lowest/highest. Never more than 50 rows.
 - type private_data when asked about individual people or who answered what.
 - type not_a_data_question when asked why, what to do, for evidence, or to create/change a block.`;
@@ -324,9 +324,9 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       [
         {
           role: "system",
-          content: `Answer the manager's question in 1 to 3 short sentences using ONLY the query result. Copy numbers exactly; do not calculate or round. NULL means hidden because fewer than 5 people answered. Use association wording; never say caused, led to, drove, or resulted in. Refer to items like Q04 (Recent recognition). No advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
+          content: `Answer the manager directly and warmly in 1 to 3 short sentences using ONLY the query result as facts. Use the conversation to resolve topic, references and requested language; honor an explicit language request, otherwise use the manager's language. Sound like a helpful colleague, not a database report. Explain the key finding before the table/chart, use activity names and everyday status words (in progress, accepted but not started), never dump field names or UUIDs. Copy numbers exactly; do not calculate or round or count rows yourself. NULL means unavailable unless suppression metadata establishes privacy suppression. Use association wording; never say caused, led to, drove, or resulted in. Refer to Q12 areas by readable names with optional codes. No invented advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
         },
-        { role: "user", content: `Question: ${question}\nRows: ${JSON.stringify(rows.slice(0, 50))}${fb}` },
+        { role: "user", content: `${conversation}Question: ${question}\nVerified rows (sole factual source): ${JSON.stringify(rows.slice(0, 50))}${fb}` },
       ],
       ANSWER_SCHEMA,
     );
@@ -341,8 +341,9 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
     await runtime.reject();
     fb = `\nYour previous answer was rejected (${bad.length ? `numbers not in rows: ${bad.join(", ")}` : "causal wording or empty"}). Rewrite it.`;
   }
-  const first = rows[0]!;
-  const template = `Here is what the database returned: ${Object.entries(first).map(([k, v]) => `${k} ${v ?? "hidden (under 5 responses)"}`).join(", ")}${rows.length > 1 ? `, plus ${rows.length - 1} more rows in the table below` : ""}.`;
+  const first = rows[0];
+  const locale = chatLocale(question);
+  const template = first ? visibleResultColumns(columns).map(k => `${humanColumn(k, locale)}: ${humanValue(k, first[k], locale, first)}`).join(" · ") : "";
   return { status: "answered", answer: template, sql, columns, rows, model, checks: { guard, sql_attempts: attempts, number_check: "fail_used_template", unsupported_numbers: bad } };
 }
 
@@ -360,7 +361,7 @@ Rules:
 - If a block effect is not reportable (fewer than 10 cycles), say there is not enough data yet. Do not report its delta.
 - Do not suggest new actions or blocks. If asked for a different action, say only approved blocks can be used and point to the Replace option in the plan builder.
 - No medical, legal, or HR disciplinary advice.
-- Plain, short English. No more than 2 sentences per part.
+- Speak naturally to the manager in their requested language, otherwise their current language. Use the conversation to resolve follow-ups, but only the evidence packet establishes facts. No more than 2 sentences per part.
 For mode "plan", return one item per block in plan order. Return JSON only.`;
 const EVIDENCE_SCHEMA = {
   name: "evidence",
@@ -535,7 +536,7 @@ Only use numbers that appear in the context.
 Never ask for employee names or personal details. Refer to "the employee" or "your team". If the manager writes a name, do not repeat it.
 If the topic involves health, legal issues, harassment, discipline, or firing, return status = escalate_hr.
 Use "associated with", never causal wording like "will increase" or "proven to".
-Keep replies under 120 words, in plain English, speaking directly to the manager.
+Keep replies under 120 words, in natural plain language, speaking directly to the manager. Honor their requested language, otherwise their current language. Resolve follow-ups from the full conversation; respond to what they just said rather than restarting preparation each turn.
 List the block fields you used in used_fields (choose from: instructions, risk_notes, measurement, objective, duration_minutes, actor, cadence, signal, decision, name).
 Return only JSON with status, stage, reply, and used_fields.`;
 // Fixed output contract appended to any deployed Coach prompt; validators still run in code.
@@ -620,18 +621,17 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const decision = (pbs ?? []).find((p) => (p.replaced_by_block_id ?? p.block_id) === opts.blockId)?.decision ?? null;
   const a = await analyze(opts.teamId);
   const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
-  const { data: hist } = await db
+  const hist = await readAllRows((from, to) => db
     .from("chat_messages")
     .select("role, content")
     .eq("session_id", opts.sessionId)
     .eq("block_id", opts.blockId)
-    .eq("agent", "coach")
     .gte("created_at", sess.started_at)
-    .order("created_at", { ascending: false })
-    .limit(8);
+    .order("created_at").order("message_id")
+    .range(from, to));
   const context = { ...b, decision, signal, stage, turn_count: sess.turn_count };
   const contextValues = valuesOf(context);
-  const history = [...(hist ?? [])].reverse().map((h) => ({ role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant", content: h.content }));
+  const history = hist.map((h) => ({ role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant", content: h.content }));
 
   let feedback = "";
   let validators: Validator[] = [];
@@ -698,13 +698,13 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   await authorizeAgent?.("orchestrator");
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
-  await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
-  const { data: last } = await db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).order("created_at", { ascending: false }).range(1, 40);
-  const convo = [...(last ?? [])].reverse();
+  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("message_id").range(from, to));
+  const { error: saveMessageError } = await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
+  if (saveMessageError) throw new Error("Could not save your message. Please try again.");
   const convoText = conversationContext(convo);
   const lang = i.forceAgent ? null : languageFollowUp(i.message);
   if (lang) {
-    const prevQ = (last ?? []).find((x) => x.role === "user" && !languageFollowUp(x.content))?.content;
+    const prevQ = [...convo].reverse().find((x) => x.role === "user" && !languageFollowUp(x.content))?.content;
     if (prevQ) i = { ...i, message: withLanguage(prevQ.replace(/\n\n\(Please answer in \w+\.\)$/, ""), lang) };
   }
   const coachSessionOpen = await hasOpenCoachSession(i.sessionId, i.blockId);
