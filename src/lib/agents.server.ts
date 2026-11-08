@@ -570,7 +570,7 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
   return !!data?.length;
 }
 
-export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string | null; userId: string | null; planId: string | null; timeZone?: string | null; usageContext?: UsageContext | undefined }): Promise<CoachOut> {
+export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string | null; userId: string | null; planId: string | null; timeZone?: string | null; usageContext?: UsageContext | undefined; analyst?: { name: string; text: string } | null }): Promise<CoachOut> {
   // Session language: the manager's latest messages in this browser session, else English.
   const { data: recentUser } = await db.from("chat_messages").select("content").eq("session_id", opts.sessionId).eq("team_id", opts.teamId).eq("role", "user").order("created_at", { ascending: false }).limit(4);
   const sessionLang: CoachLang = (recentUser ?? []).map((m) => textLanguage(m.content)).find(Boolean) ?? "en";
@@ -617,13 +617,14 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden coaching scope.`;
   const a = await analyze(opts.teamId);
   const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
-  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}) };
+  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}), ...(opts.analyst ? { analyst_just_said: { analyst: opts.analyst.name, text: opts.analyst.text, how_to_use: "Your colleague, the AI analyst, just answered the manager in this chat with verified team information. Do not repeat it; build on it in one or two sentences to help plan or run the current step, then ask one question." } } : {}) };
   // Manager-supplied numbers (e.g. a meeting time they mentioned) may be echoed back.
   const managerText = [...hist.filter((h) => h.role === "user").map((h) => h.content), message].join(" ");
   const contextValues = [...valuesOf(context), ...valuesOf({ b, signal }), ...plan.extraNumbers, ...numbersIn(managerText)];
   const history = hist.map((h) => ({ role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant", content: h.content }));
   const previousReply = [...hist].reverse().find((h) => h.role === "assistant")?.content ?? null;
-  const allowedWords = [b.name, identity.name, plan.agenda.planLabel, ...(plan.context.steps.map((s) => s.name))];
+  if (opts.analyst) contextValues.push(...numbersIn(opts.analyst.text));
+  const allowedWords = [b.name, identity.name, ...(opts.analyst ? [opts.analyst.name] : []), plan.agenda.planLabel, ...(plan.context.steps.map((s) => s.name))];
 
   let feedback = "";
   let validators: Validator[] = [];
@@ -786,11 +787,33 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, user_id: i.userId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
   } else {
     if (!i.blockId) throw new Error("Select a block before using the coach.");
-    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, timeZone: i.timeZone ?? null, usageContext });
+    // The Coach invites the Ask HuddleUp analyst into the chat when the manager needs team data or research.
+    let analyst: { name: string; text: string; agent: "data" | "evidence"; payload: Json } | null = null;
+    const handoff = i.forceAgent === "coach" ? (await import("./coach-handoff.rules")).coachHandoff(i.message) : null;
+    if (handoff) {
+      try {
+        await authorizeAgent?.(handoff);
+        const { analystIdentity } = await import("./analyst-greeting.server");
+        const who = await analystIdentity(i.teamId, i.userId ?? null);
+        const persona = await analystPersona(i.teamId, i.userId ?? null);
+        const ta = Date.now();
+        if (handoff === "data") {
+          const r = await dataAgent(i.message, i.teamId, usageContext, convoText, persona, history);
+          calls.push({ module: "data", via: "coach_handoff", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - ta });
+          if (r.status === "answered") analyst = { name: who.name, text: r.answer, agent: "data", payload: { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) } };
+        } else {
+          const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona });
+          calls.push({ module: "evidence", via: "coach_handoff", status: r.status, mode: r.mode, model: r.model, latency_ms: Date.now() - ta });
+          if (r.status === "answered") analyst = { name: who.name, text: r.answer, agent: "evidence", payload: { status: r.status, mode: r.mode, items: r.items, note: r.note } };
+        }
+      } catch { analyst = null; /* No access or failure: the Coach continues alone. */ }
+      if (analyst) await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent: analyst.agent, content: analyst.text, trace_id: traceId, block_id: i.blockId });
+    }
+    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, timeZone: i.timeZone ?? null, usageContext, analyst: analyst ? { name: analyst.name, text: analyst.text } : null });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
-    payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId };
+    payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId, ...(analyst ? { analyst: { name: analyst.name, agent: analyst.agent, answer: analyst.text, payload: analyst.payload } } : {}) };
     calls.push({ module: "coach", message_kind: r.messageKind, coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
   }
   await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: d.model }).eq("trace_id", traceId);
