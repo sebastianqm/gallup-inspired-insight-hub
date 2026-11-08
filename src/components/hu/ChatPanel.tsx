@@ -133,7 +133,7 @@ function TraceLabel({ agent, traceId }: { agent: string; traceId: string }) {
 }
 
 export function ChatPanel({ coachMode = false, className, initial }: { coachMode?: boolean; className?: string; initial?: string }) {
-  const { blockId, setBlockId, sessionId } = useApp();
+  const { blockId, setBlockId, sessionId, newSession } = useApp();
   const storeKey = `huddleup-chat:${coachMode ? "coach" : "main"}:${sessionId}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const loadedKey = useRef<string | null>(null);
@@ -267,7 +267,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
       </div>
       {msgs.length > 0 && (
         <div className="mt-2 flex justify-end">
-          <Button help="Clear this conversation. The agents will start fresh." size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setMsgs([]); localStorage.removeItem(storeKey); }}><Trash2 className="size-3" /> Clear conversation</Button>
+          <Button help="Clear this conversation. The agents will start fresh." size="sm" variant="ghost" className="h-7 text-xs" onClick={() => { setMsgs([]); localStorage.removeItem(storeKey); newSession(); }}><Trash2 className="size-3" /> Clear conversation</Button>
         </div>
       )}
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
