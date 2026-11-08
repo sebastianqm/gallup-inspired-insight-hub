@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Natural manager chat
-- [ ] Improve context-aware team conversation and grounded human-language responses without changing provider models or privacy rules.
-- [ ] Make result tables and charts use readable labels, statuses and units; verify real manager follow-ups and targeted tests.
+- [x] Full paginated context and natural multilingual team prompts, preserving models, production pins and privacy validators.
+- [x] Human-readable table labels/statuses, line/bar charts and independent scales; 57 targeted tests and real Manager active-plans → team overview → recognition history → English follow-up passed.
 
 ## Prompt 3B corrections (no application data changes)
 - [x] Supplied migration 0051 applied verbatim and read back; tested rejection versus deletion and read-only history.

@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
-import { chartFromRows, chartLayoutRequest, languageFollowUp, withLanguage, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
+import { chartFromRows, chartLayoutRequest, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
 import { ResultChart } from "./ResultChart";
 import ReactMarkdown from "react-markdown";
 import { chatLocale, humanColumn, humanValue, visibleResultColumns, type ChatLocale } from "@/lib/chat-presentation.rules";
@@ -149,6 +149,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     // Browser extensions/polyfills may return a value; never register it as an effect cleanup.
     scrollChatEnd(endRef.current);
@@ -159,6 +160,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
       askHuddle({ message: v.message, sessionId, blockId, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
     onSuccess: (r, v) => {
       setMsgs((m) => [...m, { role: "assistant", content: r.answer, question: v.message, r }]);
+      inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
     },
     onError: (e) => setMsgs((m) => [...m, { role: "assistant", content: e instanceof Error ? e.message : "Something went wrong.", error: true }]),
@@ -190,6 +192,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     }
     setMsgs((x) => [...x, { role: "user", content: m }]);
     setText("");
+    inputRef.current?.focus();
     send.mutate({ message: m, ...(force ? { force } : {}) });
   };
   const sentInitial = useRef(false);
@@ -231,7 +234,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
           const p = m.r?.payload;
           const locale = chatLocale(m.question ?? m.content);
           return (
-            <div key={i} className={cn("rounded-xl px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-4 border bg-card", m.error && "border-destructive")}>
+            <div key={i} className={cn("min-w-0 rounded-lg px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-1", m.error && "text-destructive")}>
               {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={stripCodeBlocks(m.content)} />}
               {m.r?.agent === "data" && p?.status === "answered" && (
                 <>
@@ -269,6 +272,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
       )}
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
         <Textarea
+          ref={inputRef}
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -280,11 +284,11 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         />
         <Button type="submit" size="icon" disabled={send.isPending} aria-label="Send"><Send /></Button>
       </form>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      {!msgs.length && <div className="mt-2 flex flex-wrap gap-1.5">
         {(coachMode ? COACH_EXAMPLES : EXAMPLES).map((e) => (
-          <button key={e} type="button" onClick={() => submit(e)} className="rounded-full border bg-card px-2.5 py-1 text-left text-xs hover:bg-secondary">{e}</button>
+          <Button key={e} type="button" variant="outline" onClick={() => submit(e)} className="h-auto whitespace-normal px-2.5 py-1 text-left text-xs">{e}</Button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

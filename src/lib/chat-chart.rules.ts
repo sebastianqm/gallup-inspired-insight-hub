@@ -43,8 +43,9 @@ function num(v: unknown): number | null {
 /** Time series become lines; named categories become bars, never charts of internal IDs. */
 export function chartFromRows(columns: string[], rows: ChartRow[], locale: ChatLocale = "en"): ChartSpec | null {
   if (rows.length < 2 || columns.length < 2) return null;
-  const time = columns.find((c) => rows.every((r) => typeof r[c] === "string" && DATE_LIKE.test(String(r[c]))))
-    ?? columns.find((c) => X_NAME.test(c) && rows.every((r) => r[c] !== null && num(r[c]) === null));
+  const unique = (c: string) => new Set(rows.map(r => r[c])).size === rows.length;
+  const time = columns.find((c) => unique(c) && rows.every((r) => typeof r[c] === "string" && DATE_LIKE.test(String(r[c]))))
+    ?? columns.find((c) => unique(c) && X_NAME.test(c) && rows.every((r) => r[c] !== null && num(r[c]) === null));
   const x = time ?? columns.find(c => /^(item|item_id|focus_item|name|block_name|activity|category|status)$/.test(c) && rows.every(r => typeof r[c] === "string") && new Set(rows.map(r => r[c])).size === rows.length);
   if (!x) return null;
   const series = columns.filter((c) => c !== x && !/(^id$|_id$)/i.test(c) && rows.some((r) => num(r[c]) !== null) && rows.every((r) => r[c] === null || num(r[c]) !== null)).slice(0, 4);
