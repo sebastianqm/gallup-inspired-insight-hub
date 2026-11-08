@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const coachGreeting = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ sessionId: z.string().min(1).max(100), blockId: z.string().max(100), language: z.string().max(20), localHour: z.number().int().min(0).max(23), kind: z.enum(["initial", "welcome_back"]) }))
+  .inputValidator(z.object({ sessionId: z.string().min(1).max(100), blockId: z.string().max(100).nullable(), language: z.string().max(20), localHour: z.number().int().min(0).max(23), timeZone: z.string().max(64).optional(), kind: z.enum(["initial", "welcome_back"]) }))
   .handler(async ({ data, context }) => {
     const { requireAccess } = await import("./access.server");
     await requireAccess(context, "module:coach");
