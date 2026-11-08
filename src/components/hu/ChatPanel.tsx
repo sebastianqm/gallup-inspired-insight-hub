@@ -56,7 +56,7 @@ export const EXAMPLES = [
 ];
 export const COACH_EXAMPLES = ["Help me prepare this 1:1.", "What if they just say thanks and go quiet?", "I'm done, how do I log it?"];
 
-export async function askHuddle(input: { message: string; sessionId: string; blockId: string | null; forceAgent?: "coach" | "evidence_plan" }): Promise<ChatResult> {
+export async function askHuddle(input: { message: string; sessionId: string; blockId: string | null; forceAgent?: "coach" | "evidence_plan"; timeZone?: string }): Promise<ChatResult> {
   const r = await chat({ data: { ...input } });
   return JSON.parse(r.json) as ChatResult;
 }
@@ -155,14 +155,14 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     try { localStorage.setItem(storeKey, JSON.stringify(msgs)); } catch { /* storage full */ }
   }, [msgs, storeKey, restoredKey]);
   useEffect(() => {
-    if ((coachMode && !blockId) || initial || sessionId === "ssr" || restoredKey !== storeKey || greetingChecked.current === storeKey) return;
+    if (initial || sessionId === "ssr" || restoredKey !== storeKey || greetingChecked.current === storeKey) return;
     greetingChecked.current = storeKey;
     const last = msgs[msgs.length - 1];
     if (last && !welcomeBackDue(last.at ?? null)) return;
     let disposed = false;
     setGreetingPending(true);
-    const base = { sessionId, language: navigator.language, localHour: new Date().getHours(), kind: last ? "welcome_back" as const : "initial" as const };
-    void (coachMode ? coachGreeting({ data: { ...base, blockId: blockId! } }) : analystGreeting({ data: base })).then(result => {
+    const base = { sessionId, language: navigator.language, localHour: new Date().getHours(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, kind: last ? "welcome_back" as const : "initial" as const };
+    void (coachMode ? coachGreeting({ data: { ...base, blockId: blockId ?? null } }) : analystGreeting({ data: base })).then(result => {
       if (disposed || !result.greeting) return;
       const greeting = result.greeting;
       setMsgs(current => current.some(m => m.greetingId === greeting.traceId) ? current : [...current, { role: "assistant", content: greeting.content, at: greeting.at, greetingId: greeting.traceId, face: coachMode ? "coach" : "analyst" }]);
@@ -181,7 +181,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
 
   const send = useMutation({
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
-      askHuddle({ message: v.message, sessionId, blockId, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
+      askHuddle({ message: v.message, sessionId, blockId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
     onSuccess: (r, v) => {
       setMsgs((m) => [...m, { role: "assistant", content: r.answer, at: new Date().toISOString(), question: v.message, r }]);
       inputRef.current?.focus();

@@ -421,6 +421,7 @@ export const chat = createServerFn({ method: "POST" })
       role,
       blockId: z.string().nullable(),
       forceAgent: z.enum(["coach", "evidence_plan"]).optional(),
+      timeZone: z.string().max(64).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -431,7 +432,7 @@ export const chat = createServerFn({ method: "POST" })
     // Bind histories to the authenticated identity, not a browser-supplied session alone.
     const sessionId = `${context.userId}:${data.sessionId}`;
     const { handleChat } = await import("./agents.server");
-    const r = await handleChat({ message: data.message, sessionId, teamId: team, role: "Manager", blockId: data.blockId, userId: context.userId, ...(data.forceAgent ? { forceAgent: data.forceAgent } : {}) }, async agent => { await requireAccess(context, `agent:${agent}`); });
+    const r = await handleChat({ message: data.message, sessionId, teamId: team, role: "Manager", blockId: data.blockId, userId: context.userId, timeZone: data.timeZone ?? null, ...(data.forceAgent ? { forceAgent: data.forceAgent } : {}) }, async agent => { await requireAccess(context, `agent:${agent}`); });
     return { json: JSON.stringify(r) };
   });
 

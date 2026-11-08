@@ -1,5 +1,8 @@
 # Roadmap
 
+## Human, plan-guided Coach
+- [x] Plan context, agenda greeting, new instructions, session notes, human small talk/repair, new reply checks, uncounted small talk, tests and live Spanish run.
+
 ## Ask HuddleUp analysts
 - [x] Eight fictional analyst portraits, names per area, header/empty state/reply faces and "Ask <name> about your team…".
 - [x] Analyst greeting (real database fact only, no repeats, welcome-back, analyst_greeting trace) and first-person data/evidence voice.

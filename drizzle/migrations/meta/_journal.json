@@ -386,6 +386,13 @@
       "when": 1794103119178,
       "tag": "0054_coach_greetings",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1794148576879,
+      "tag": "0055_coach_session_notes",
+      "breakpoints": true
     }
   ]
 }
