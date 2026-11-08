@@ -15,7 +15,7 @@ describe("evidenceLevel", () => {
     expect(evidenceLevel(10, 0.1, 0.24).level).toBe("consistent");
     expect(evidenceLevel(10, 0.09, 0.24).level).toBe("early_signal");
   });
-  it("never uses an sd below 0.15", () => expect(evidenceLevel(3, 0.12, 0.01).level).toBe("early_signal"));
+  it("never uses an sd below 0.15", () => expect(evidenceLevel(3, 0.1, 0.01).level).toBe("early_signal"));
   it("pill shows the number of results", () => expect(evidencePill(evidenceLevel(3, 0.3, 0.24))).toBe("Consistent, improving · 3 results"));
 });
 
