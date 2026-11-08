@@ -137,7 +137,7 @@ export const savePlan = createServerFn({ method: "POST" })
       inputs: { team_id: team, user_id: context.userId, steps: data.steps },
       module_calls: [{ module: "manager_edit", output: seq }] as never,
       validator_results: checks as never,
-      model_version: "rec-v1 (deterministic)",
+      model_version: "rec-v2 (deterministic)",
     });
     return { ok: true, checks };
   });
@@ -206,7 +206,7 @@ export const recommendPlan = createServerFn({ method: "POST" })
       const planBlocks = r.catalog.blocks.filter((b) => r.seq.includes(b.block_id));
       const { data: plan, error: planError } = await s.db
         .from("plans")
-        .insert({ team_id: data.teamId, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > "), follow_up_date: r.seq.length ? followUpDate([], planBlocks) : null })
+        .insert({ team_id: data.teamId, recommender_version: s.RECOMMENDER_VERSION, signal_id: sig?.signal_id ?? null, status: "proposed", focus_item: r.analysis.focusItem, block_sequence: r.seq.join(" > "), follow_up_date: r.seq.length ? followUpDate([], planBlocks) : null })
         .select("plan_id")
         .single();
       if (!plan) throw new Error(planError?.message ?? "Could not create a plan.");
@@ -257,7 +257,7 @@ export const recommendPlan = createServerFn({ method: "POST" })
         inputs: { team_id: data.teamId, role: data.role, focus_item: r.ctx.focusItem },
         module_calls: r.calls as never,
         validator_results: r.validators as never,
-        model_version: "rec-v1 (deterministic)",
+        model_version: "rec-v2 (deterministic)",
       })
       .select("trace_id")
       .single();
@@ -376,6 +376,8 @@ export const getBlockEffects = createServerFn({ method: "POST" }).middleware([re
   await (await import("./access.server")).requireAccess(context, "module:followup");
   const s = await srv();
   const { data, error } = await s.db.from("block_learning_stats").select("block_id, outcomes, avg_change");
+  const sd = await s.loadEvidenceSd();
+  const { evidenceLevel } = await import("./evidence.rules");
   if (error) throw new Error(error.message);
   const byId = new Map<string, { cycles: number; weighted: number }>();
   for (const r of data ?? []) {
@@ -391,7 +393,8 @@ export const getBlockEffects = createServerFn({ method: "POST" }).middleware([re
       block_id,
       cycles: v.cycles,
       mean_delta: Math.round((v.cycles ? v.weighted / v.cycles : 0) * 100) / 100,
-      reportable: v.cycles >= 10,
+      reportable: v.cycles >= 3,
+      evidence: evidenceLevel(v.cycles, v.cycles ? v.weighted / v.cycles : null, sd).label,
     }))
     .sort((a, b) => a.block_id.localeCompare(b.block_id));
 });
@@ -407,8 +410,11 @@ export const rebuildFromTrace = createServerFn({ method: "POST" })
     const inputs = t.inputs as { team_id: string; role?: string; focus_item?: string };
     const calls = (t.module_calls as { module: string; output: unknown }[]) ?? [];
     const original = (calls.find((c) => c.module === "recommend")?.output as string[]) ?? [];
+    // A trace is only compared with the recommender version that produced it.
+    const version = String(t.model_version ?? "").split(" ")[0] || "rec-v1";
+    if (version !== s.RECOMMENDER_VERSION) return { original, rebuilt: [] as string[], match: null, skipped: `Made by ${version}; the current recommender is ${s.RECOMMENDER_VERSION}, so it is not compared.`, validators: [] };
     const r = await s.recommendCore(inputs.team_id, inputs.role ?? "Manager", inputs.focus_item);
-    return { original, rebuilt: r.seq, match: JSON.stringify(original) === JSON.stringify(r.seq), validators: r.validators };
+    return { original, rebuilt: r.seq, match: JSON.stringify(original) === JSON.stringify(r.seq), skipped: null, validators: r.validators };
   });
 
 export const chat = createServerFn({ method: "POST" })
