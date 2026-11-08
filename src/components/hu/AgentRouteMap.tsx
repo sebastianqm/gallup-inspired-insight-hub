@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { Activity, ArrowRight, ArrowUpRight, Clock3, MessageSquare } from "lucide-react";
 
 type Call = { module?: string; route?: string; latency_ms?: number; provider?: string };
 const AGENTS = [
@@ -66,11 +67,24 @@ export function LiveNowStrip({ userId }: { userId?: string }) {
   const o = ((Array.isArray(t.module_calls) ? t.module_calls : []) as Call[]).find(c => c.module === "orchestrator");
   const fresh = Date.now() - new Date(t.created_at).getTime() < 120000;
   const msg = String((t.inputs as { message?: string })?.message ?? "");
-  return <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-4 py-3 text-sm">
-    <span className={`size-2.5 rounded-full ${fresh ? "animate-pulse bg-success" : "bg-muted-foreground/50"}`} />
-    <span className="text-muted-foreground">{fresh ? "Live now:" : "Latest:"}</span>
-    <span className="text-xs text-muted-foreground">{new Date(t.created_at).toLocaleTimeString()}</span>
-    <span className="max-w-md truncate">"{msg.split("\n\n(Please answer")[0]}"</span>
-    <span>→ <b>{AGENTS.find(a => a.id === o?.route)?.label ?? o?.route ?? "—"}</b></span>
-  </div>;
+  return <section aria-label="Recent agent activity" className="mb-5 border-y border-border py-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex items-center gap-2 font-display text-sm font-bold">
+        <Activity className="size-4 text-primary" />{fresh ? "Live activity" : "Most recent conversation"}
+        {fresh && <span className="size-2 animate-pulse rounded-full bg-success motion-reduce:animate-none" aria-label="Recent activity" />}
+      </h2>
+      <time dateTime={t.created_at} className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 className="size-3.5" />{new Date(t.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+    </div>
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-mint text-mint-foreground"><MessageSquare className="size-4" /></span>
+        <p className="min-w-0 break-words pt-1.5 text-base font-semibold leading-relaxed">{msg.split("\n\n(Please answer")[0]}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-3 pl-12 sm:pl-0">
+        <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
+        <div><p className="text-[11px] text-muted-foreground">Assigned to</p><p className="text-sm font-semibold">{AGENTS.find(a => a.id === o?.route)?.label ?? o?.route ?? "—"}</p></div>
+        <Link to="/audit" search={{ q: t.trace_id }} aria-label="Open activity trace" title="Open activity trace" className="ml-2 grid size-8 place-items-center rounded-lg text-primary hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowUpRight className="size-4" /></Link>
+      </div>
+    </div>
+  </section>;
 }
