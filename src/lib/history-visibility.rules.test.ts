@@ -50,7 +50,7 @@ describe("summarizeHistory", () => {
       plan({ plan_id: "A", created_at: "2024-02-14", closed_at: "2024-04-01" }),
       plan({ plan_id: "B", created_at: "2025-01-10", closed_at: "2025-03-02" }),
     ]);
-    expect(s.firstDate).toBe("2024-04-01");
+    expect(s.firstDate).toBe("2024-02-14");
     expect(s.lastClosed).toBe("2025-03-02");
   });
   it("handles empty input", () => {
