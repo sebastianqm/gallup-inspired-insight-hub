@@ -90,11 +90,11 @@ export async function testProviderAccount(actor:string,id:string) {
     const {resolveModel}=await import('./agent-execution.server');
     const {generateText}=await import('ai');
     const {model}=await resolveModel(config,{});
-    const r=await generateText({model,prompt:'Reply with the single word: ok',maxOutputTokens:16,maxRetries:0,abortSignal:AbortSignal.timeout(20000)});
+    const r=await generateText({model,prompt:'Reply with the single word: ok',maxOutputTokens:data.provider==='azure'?1600:16,maxRetries:0,abortSignal:AbortSignal.timeout(30000)});
     ok=!!r.text.trim();message=ok?'Connected. The provider answered.':'The provider answered with no text.';
   }catch(e){
     const status=e&&typeof e==='object'&&'statusCode' in e?Number((e as {statusCode:unknown}).statusCode):0;
-    message=status===401||status===403?'The key was rejected (401/403). Check the key and that it belongs to this resource.':status===404?'Endpoint or deployment not found (404). Check the endpoint, deployment name and API version.':status===429?'Rate limit reached (429). The connection works but the shared quota is busy; try again later.':e instanceof Error&&/endpoint|deployment|disabled/i.test(e.message)?e.message:'Could not reach the provider. Check the endpoint and network.';
+    message=status===401||status===403?'The key was rejected (401/403). Check the key and that it belongs to this resource.':status===404?'Endpoint or deployment not found (404). Check the endpoint, deployment name and API version.':status===400?'The provider rejected the request format (400). Check the deployment name and API version.':status===429?'Rate limit reached (429). The connection works but the shared quota is busy; try again later.':e instanceof Error&&/endpoint|deployment|disabled/i.test(e.message)?e.message:'Could not reach the provider. Check the endpoint and network.';
     if(status===429)ok=true;
   }
   await db.from('ai_provider_accounts').update({last_test_ok:ok,last_test_at:new Date().toISOString()}).eq('id',id);
