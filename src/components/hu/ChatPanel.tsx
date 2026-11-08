@@ -136,7 +136,7 @@ function TraceLabel({ agent, traceId }: { agent: string; traceId: string }) {
   );
 }
 
-export function ChatPanel({ coachMode = false, className, initial }: { coachMode?: boolean; className?: string; initial?: string }) {
+export function ChatPanel({ coachMode = false, className, initial, onReply }: { coachMode?: boolean; className?: string; initial?: string; onReply?: (question: string, answer: string) => void }) {
   const { blockId, setBlockId, sessionId, newSession } = useApp();
   const storeKey = `huddleup-chat:${coachMode ? "coach" : "main"}:${sessionId}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -163,11 +163,20 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     let disposed = false;
     setGreetingPending(true);
     const base = { sessionId, language: navigator.language, localHour: new Date().getHours(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, kind: last ? "welcome_back" as const : "initial" as const };
+    // Agents always speak first: if the greeting service fails, show a short local greeting.
+    const localGreeting = () => {
+      const es = navigator.language.toLowerCase().startsWith("es");
+      return coachMode
+        ? (es ? "¡Hola! Soy tu coach de IA. ¿Quieres que hablemos de cómo va tu equipo o prefieres preparar un plan o un paso concreto?" : "Hi! I'm your AI coach. Would you like to talk about how your team is doing, or get ready for a specific plan or step?")
+        : (es ? "¡Hola! Soy tu analista de IA. ¿Qué te gustaría saber de tu equipo hoy?" : "Hi! I'm your AI analyst. What would you like to know about your team today?");
+    };
+    const addLocal = () => { if (!disposed && !last) setMsgs(current => current.length ? current : [{ role: "assistant", content: localGreeting(), at: new Date().toISOString(), greetingId: "local", face: coachMode ? "coach" : "analyst" }]); };
     void (coachMode ? coachGreeting({ data: { ...base, blockId: blockId ?? null } }) : analystGreeting({ data: base })).then(result => {
-      if (disposed || !result.greeting) return;
+      if (disposed) return;
+      if (!result.greeting) { addLocal(); return; }
       const greeting = result.greeting;
       setMsgs(current => current.some(m => m.greetingId === greeting.traceId) ? current : [...current, { role: "assistant", content: greeting.content, at: greeting.at, greetingId: greeting.traceId, face: coachMode ? "coach" : "analyst" }]);
-    }).catch(() => { /* Keep manager input available on authorization/network errors. */ }).finally(() => { if (!disposed) setGreetingPending(false); });
+    }).catch(() => { addLocal(); }).finally(() => { if (!disposed) setGreetingPending(false); });
     return () => { disposed = true; };
   }, [coachMode, blockId, sessionId, restoredKey, storeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [text, setText] = useState("");
@@ -188,6 +197,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
       const a = r.payload.analyst;
       const analystMsg: Msg[] = a ? [{ role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
       setMsgs((m) => [...m, ...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }]);
+      onReply?.(v.message, [a?.answer ?? "", r.answer].join(" "));
       inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
     },
@@ -234,7 +244,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   const faceFor = (m: Msg) => m.face ?? (coachMode ? "coach" : replyFace(m.r?.agent));
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      {showCoach && coach && (
+      {showCoach && coach && (!coachMode || blockId) && (
         <div className="mb-2 rounded-lg border bg-secondary p-2.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold">Coaching: {blockId} {coach.name}</span>

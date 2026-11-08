@@ -36,12 +36,26 @@ function Coach() {
   const { plan: planParam } = Route.useSearch();
   const [planId, setPlanId] = useState<string | null>(planParam ?? null);
   // The coach starts as an open conversation: nothing is preselected.
-  useEffect(() => { if (!planParam) setBlockId(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (!planParam) setBlockId(null); setReady(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = active.find((p) => p.plan_id === planId);
   const steps = (plan?.plan_blocks ?? []).filter((x) => x.decision !== "removed").sort((a, b) => a.position - b.position);
   const done = new Set((plan?.events ?? []).filter((e) => e.event_type === "completed").map((e) => e.block_id));
   const b = blockId && steps.some((s) => s.block_id === blockId) ? blocks?.find((x) => x.block_id === blockId) : undefined;
   const label = (id: string | null) => items?.find((i) => i.item_id === id)?.short_label ?? id ?? "Plan";
+  // Follow the conversation: when the talk turns to one plan (or one of its steps), show that plan's steps.
+  const followTalk = (question: string, answer: string) => {
+    const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const q = norm(question), all = norm(`${question} ${answer}`);
+    const stepsOf = (p: (typeof active)[number]) => (p.plan_blocks ?? []).filter((x) => x.decision !== "removed");
+    const nameOf = (id: string) => norm(blocks?.find((x) => x.block_id === id)?.name ?? "\u0000");
+    for (const text of [q, all]) {
+      const byStep = active.flatMap((p) => stepsOf(p).filter((s) => text.includes(nameOf(s.block_id))).map((s) => ({ p, s })));
+      if (byStep.length === 1) { setPlanId(byStep[0]!.p.plan_id); setBlockId(byStep[0]!.s.block_id); return; }
+      const byPlan = active.filter((p) => text.includes(norm(label(p.focus_item))) || (p.focus_item && new RegExp(`\\b${p.focus_item.toLowerCase()}\\b`).test(text)));
+      if (byPlan.length === 1) { if (byPlan[0]!.plan_id !== planId) { setPlanId(byPlan[0]!.plan_id); setBlockId(null); } return; }
+    }
+  };
   const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-xs font-semibold transition", on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted");
 
   return (
@@ -61,27 +75,30 @@ function Coach() {
               {b && <Link to="/blocks/$blockId" params={{ blockId: b.block_id }} className="shrink-0 rounded-full border bg-card px-3 py-1.5 text-xs font-semibold hover:bg-muted">Details</Link>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Focus (optional):</span>
-              <button className={chip(!plan)} onClick={() => { setPlanId(null); setBlockId(null); }}>Open conversation</button>
-              {active.map((p) => (
-                <button key={p.plan_id} className={chip(p.plan_id === plan?.plan_id)} onClick={() => { setPlanId(p.plan_id); setBlockId(null); }}>{label(p.focus_item)}</button>
-              ))}
+              {!plan ? (
+                <>
+                  <span className="text-xs text-muted-foreground">Optional — your plans in progress:</span>
+                  {active.map((p) => (
+                    <button key={p.plan_id} className={chip(false)} onClick={() => { setPlanId(p.plan_id); setBlockId(null); }}>{label(p.focus_item)}</button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <button className={chip(false)} onClick={() => { setPlanId(null); setBlockId(null); }}>← All plans</button>
+                  <span className="text-xs text-muted-foreground">Steps (optional):</span>
+                  {steps.map((s) => {
+                    const blk = blocks?.find((x) => x.block_id === s.block_id);
+                    return (
+                      <button key={s.block_id} className={chip(s.block_id === blockId)} onClick={() => setBlockId(s.block_id === blockId ? null : s.block_id)}>
+                        {done.has(s.block_id) && <Check className="mr-1 inline size-3" />}{blk?.name ?? "Step"}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </div>
-            {plan && steps.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">Step:</span>
-                {steps.map((s) => {
-                  const blk = blocks?.find((x) => x.block_id === s.block_id);
-                  return (
-                    <button key={s.block_id} className={chip(s.block_id === blockId)} onClick={() => setBlockId(s.block_id === blockId ? null : s.block_id)}>
-                      {done.has(s.block_id) && <Check className="mr-1 inline size-3" />}{blk?.name ?? "Step"}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </header>
-          <ChatPanel coachMode className="min-h-0 flex-1 p-4" />
+          {ready && <ChatPanel coachMode onReply={followTalk} className="min-h-0 flex-1 p-4" />}
         </section>
       )}
     </div>
