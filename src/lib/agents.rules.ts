@@ -1,6 +1,7 @@
 // Pure rules for the four AI agents. No I/O. Everything here is tested in agents.rules.test.ts.
 
-export type Route = "data" | "evidence" | "coach" | "refuse" | "clarify";
+export type Route = "data" | "evidence" | "coach" | "refuse" | "clarify" | "conversation";
+import { conversationIntent } from "./conversation.rules";
 export type ReasonCode =
   | "data_question"
   | "financial_question"
@@ -14,7 +15,8 @@ export type ReasonCode =
   | "role_not_allowed"
   | "model_output_invalid"
   | "low_confidence"
-  | "coach_without_block";
+  | "coach_without_block"
+  | "conversation";
 export type RouteDecision = { route: Route; reason_code: ReasonCode; confidence: number | null; decided_by: "rule" | "model"; rule_id: string | null };
 
 /** The only text the orchestrator itself may show. */
@@ -41,13 +43,14 @@ export function preRoute(message: string, role: string, ctx: { blockId?: string 
   if (m && m.length <= 1000 && ctx.coachSessionOpen && ctx.blockId && /\b[A-Z]{2,4}_\d{2}\b/i.test(m) && !BLOCK_EDIT.test(m) && role !== "Auditor")
     return { route: "coach", reason_code: "coach_help", confidence: null, decided_by: "rule", rule_id: "coach_block_mention" };
   if (!m || m.length > 1000) return { route: "clarify", reason_code: "invalid_input", confidence: null, decided_by: "rule", rule_id: "3a" };
+  if (conversationIntent(m)) return { route: "conversation", reason_code: "conversation", confidence: null, decided_by: "rule", rule_id: "conversation" };
   if (BLOCK_EDIT.test(m)) return { route: "refuse", reason_code: "block_edit_request", confidence: null, decided_by: "rule", rule_id: "3b" };
   if (role === "Auditor" && COACHING.test(m)) return { route: "refuse", reason_code: "role_not_allowed", confidence: null, decided_by: "rule", rule_id: "3c" };
   return null;
 }
 
-const ROUTES: Route[] = ["data", "evidence", "coach", "refuse", "clarify"];
-const MODEL_CODES: ReasonCode[] = ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"];
+const ROUTES: Route[] = ["data", "evidence", "coach", "refuse", "clarify", "conversation"];
+const MODEL_CODES: ReasonCode[] = ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear", "conversation"];
 
 /** Step 5 (+ coach rule 5e): rules after the model. */
 export function postRoute(raw: unknown, ctx: { blockId: string | null; role: string; coachSessionOpen: boolean; message?: string }): RouteDecision {

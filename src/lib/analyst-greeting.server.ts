@@ -2,6 +2,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { analystPortrait } from "./analyst-portrait";
 import { greetingIsFresh, greetingLanguage, managerFirstName, GREETING_TIMEOUT_MS, welcomeBackDue } from "./coach-greeting.rules";
 import { ANALYST_GREETING_KEY, analystFallbackGreeting, factSentence, greetingNumbersSupported } from "./analyst-greeting.rules";
+import { latestWave } from "./conversation.rules";
 import { fastGreeting } from "./greeting-model.server";
 
 export async function analystIdentity(teamId: string, userId: string | null) {
@@ -22,14 +23,14 @@ export async function generateAnalystGreeting(input: { userId: string; teamId: s
     db.from("chat_messages").select("content").like("session_id", `${input.userId}:%`).eq("team_id", input.teamId).eq("role", "user").is("block_id", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("chat_messages").select("id,created_at").eq("session_id", input.sessionId).eq("team_id", input.teamId).is("block_id", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("plans").select("plan_id", { count: "exact", head: true }).eq("team_id", input.teamId).eq("status", "in_progress").eq("is_simulated", false),
-    db.from("team_q12_scores").select("wave_id").eq("team_id", input.teamId).like("wave_id", "H%").order("wave_id", { ascending: false }).limit(1).maybeSingle(),
+    db.from("team_q12_scores").select("wave_id,item_id").eq("team_id", input.teamId).limit(1000),
   ]);
   if (input.kind === "welcome_back" && !welcomeBackDue(latest?.created_at ?? null)) return { greeting: null };
   const requestKey = input.kind === "initial" ? "initial" : `back:${latest?.id ?? "empty"}`;
   const language = greetingLanguage(lastQuestion?.content ?? null, input.language);
   const firstName = managerFirstName(profile?.full_name);
   const previous = (recent ?? []).map(r => r.content);
-  const fact = input.kind === "initial" ? factSentence(language, { plansInProgress: plans.error ? null : plans.count, latestWave: wave?.wave_id ?? null }) : null;
+  const fact = input.kind === "initial" ? factSentence(language, { plansInProgress: plans.error ? null : plans.count, latestWave: null, wave: latestWave((wave ?? []) as { wave_id: string; item_id: string }[]) }) : null;
   const traceId = crypto.randomUUID();
   const claim = await db.from("coach_greetings").insert({ user_id: input.userId, session_id: input.sessionId, block_id: ANALYST_GREETING_KEY, request_key: requestKey, kind: input.kind, language, trace_id: traceId }).select("id").single();
   if (claim.error) {

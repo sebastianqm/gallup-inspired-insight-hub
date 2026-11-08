@@ -5,6 +5,7 @@ import { readAllRows } from "./pagination";
 import { coachIdentity } from "./coach-greeting.server";
 import { cleanNotes, coachFixedText, coachMessageKind, coachTurnAfter, conversationChecks, isFollowUpBlock, mentionsHrPartner, targetLanguage, textLanguage, type CoachLang, type CoachMessageKind } from "./coach-conversation.rules";
 import { buildCoachPlanContext } from "./coach-plan-context.server";
+import { analystReplyChecks, previousTurnFailed, replyLanguage, systemWord } from "./conversation.rules";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze, loadEvidenceSd } from "./huddle.server";
@@ -47,9 +48,10 @@ evidence: questions about why a block was recommended, what research supports it
 coach: requests for help preparing or running the selected block, such as what to say, which questions to ask, or how to record it.
 refuse: requests for medical, legal, or HR disciplinary advice, requests to see individual answers or identify people, requests to create or edit blocks, and anything unrelated to team engagement.
 clarify: the message is too vague to pick a route.
+conversation: greetings, thanks, goodbyes, small talk, who are you / what can you do, confusion ("I don't understand"), or questions about the conversation itself ("what happened?", "why didn't you answer?"). Use reason_code conversation.
 
 Reason codes:
-data_question, financial_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear.
+data_question, financial_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear, conversation.
 financial_question: questions about money, ROI, cost, savings, or impact in dollars. Route these to data.
 
 Rules:
@@ -64,8 +66,8 @@ const ROUTE_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      route: { type: "string", enum: ["data", "evidence", "coach", "refuse", "clarify"] },
-      reason_code: { type: "string", enum: ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"] },
+      route: { type: "string", enum: ["data", "evidence", "coach", "refuse", "clarify", "conversation"] },
+      reason_code: { type: "string", enum: ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear", "conversation"] },
       confidence: { type: "number", minimum: 0, maximum: 1 },
     },
     required: ["route", "reason_code", "confidence"],
@@ -241,6 +243,7 @@ const ANSWER_SCHEMA = { name: "answer", schema: { type: "object", properties: { 
 
 export type DataOut = {
   status: "answered" | "no_rows" | "not_a_data_question" | "private_data" | "failed";
+  nearest?: Json[];
   answer: string;
   sql: string | null;
   columns: string[];
@@ -262,7 +265,8 @@ async function analystPersona(teamId: string, userId: string | null) {
   return `Your name is ${id.name}, an AI analyst. Speak in first person, warm and plain, without introducing yourself again. Give the answer first; the app shows any chart and table after your words. Add one short takeaway or follow-up question only when it is genuinely useful. If asked whether you are a person, say honestly that you are an AI analyst. `;
 }
 
-export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext, conversation = "", persona = ""): Promise<DataOut> {
+export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext, conversation = "", persona = "", history: { role: string; content: string }[] = []): Promise<DataOut> {
+  const lastReply = [...history].reverse().find((m) => m.role === "assistant")?.content ?? null;
   const runtime = await (await import('./agent-production.server')).productionLlm('data', usageContext);
   const llm = runtime.call;
   const base = (s: DataOut["status"], answer: string, extra: Partial<DataOut> = {}): DataOut => ({
@@ -324,7 +328,21 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
   }
   if (guard !== "pass") return base("failed", "I could not answer that safely with a read-only query. Try asking about one Q12 item for your team.", { sql, model, checks: { guard, sql_attempts: attempts - 1, number_check: "not_needed", unsupported_numbers: [] } });
   const columns = rows[0] ? Object.keys(rows[0]) : [];
-  if (!rows.length) return base("no_rows", "No data matched that question for your team.", { sql, model, columns, checks: { guard, sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
+  if (!rows.length) {
+    // One broader read-only query to find the closest data that exists (same guards).
+    let nearest: Json[] = [];
+    try {
+      const g = await llm([{ role: "system", content: sys }, { role: "user", content: `${conversation}Question: ${question}\nYour query returned no rows: ${sql}\nWrite ONE broader read-only query that finds the closest data that does exist for this team (for example the latest available wave, all statuses, or the nearest area). Return type sql.` }], DATA_SQL_SCHEMA);
+      const o = JSON.parse(g.text) as { type?: string; sql?: string };
+      const wide = String(o.sql ?? "").trim().replace(/;+\s*$/, "");
+      if (o.type === "sql" && wide && !scopeGuard(wide, teamId)) {
+        const { data, error } = await db.rpc("run_readonly_query", { sql: wide });
+        const got = ((data as Json[]) ?? []).slice(0, 10);
+        if (!error && !got.some((r) => typeof r["team_id"] === "string" && r["team_id"] !== teamId)) nearest = got;
+      }
+    } catch { nearest = []; }
+    return base("no_rows", "No data matched that question for your team.", { sql, model, columns, nearest, checks: { guard, sql_attempts: attempts, number_check: "not_needed", unsupported_numbers: [] } });
+  }
 
   const allowed = [...valuesOf(rows), ...valuesOf(question)];
   let answer = "";
@@ -335,7 +353,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       [
         {
           role: "system",
-          content: `${persona}Answer the manager directly and warmly in 1 to 3 short sentences using ONLY the query result as facts. Use the conversation to resolve topic, references and requested language; honor an explicit language request, otherwise use the manager's language. Sound like a helpful colleague, not a database report. Explain the key finding before the table/chart, use activity names and everyday status words (in progress, accepted but not started), never dump field names or UUIDs. Copy numbers exactly; do not calculate or round or count rows yourself. NULL means unavailable unless suppression metadata establishes privacy suppression. Use association wording; never say caused, led to, drove, or resulted in. Refer to Q12 areas by readable names with optional codes. No invented advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
+          content: `${persona}Open with a few words acknowledging the question, then give the answer, then one relevant next question only when it adds value (never more than one question). Answer warmly in 1 to 3 short sentences using ONLY the query result as facts. Use the conversation to resolve topic, references and requested language; honor an explicit language request, otherwise use the manager's language. Sound like a helpful colleague, not a database report. Explain the key finding before the table/chart, use activity names and everyday status words (in progress, accepted but not started), never dump field names or UUIDs. Copy numbers exactly; do not calculate or round or count rows yourself. NULL means unavailable unless suppression metadata establishes privacy suppression. Use association wording; never say caused, led to, drove, or resulted in. Refer to Q12 areas by readable names with optional codes. No invented advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
         },
         { role: "user", content: `${conversation}Question: ${question}\nVerified rows (sole factual source): ${JSON.stringify(rows.slice(0, 50))}${fb}` },
       ],
@@ -348,6 +366,12 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       answer = "";
     }
     bad = unsupportedNumbers(answer, allowed);
+    const style = analystReplyChecks(answer, { managerMessage: question, previousReply: lastReply, lang: replyLanguage(question, history) }).filter((c) => !c.pass && c.name !== "o_numbers_from_context");
+    if (answer && !bad.length && !CAUSAL.test(answer) && style.length && i === 0) {
+      await runtime.reject();
+      fb = `\nYour previous answer was rejected (${style.map((c) => `${c.name} ${c.detail ?? ""}`).join("; ")}). Rewrite it.`;
+      continue;
+    }
     if (answer && !bad.length && !CAUSAL.test(answer)) return { status: "answered", answer, sql, columns, rows, model, checks: { guard, sql_attempts: attempts, number_check: "pass", unsupported_numbers: [] } };
     await runtime.reject();
     fb = `\nYour previous answer was rejected (${bad.length ? `numbers not in rows: ${bad.join(", ")}` : "causal wording or empty"}). Rewrite it.`;
@@ -368,7 +392,8 @@ Rules:
 - Every number you mention must appear in the packet. Do not calculate new numbers.
 - Use association language: "is associated with", "is linked to", "research reports". Never say a block causes, drives, guarantees, proves, or will improve a result.
 - If a source has read_in_full = false, say the claim comes from the source summary.
-- If no source in the packet supports the claim, set coverage to "none" and say so plainly.
+- If no source in the packet supports the claim, set coverage to "none" and say plainly "I don't have research linked to that" (in the manager's language).
+- Never write the words packet, paquete, coverage, cobertura, or raw field values like "none" in explanation, insight, evidence or note.
 - If a block effect is not reportable (fewer than 3 results, "Too early"), say there is not enough data yet. Do not report its delta. When you report one, give its evidence level and say it is an association, not proof.
 - Do not suggest new actions or blocks. If asked for a different action, say only approved blocks can be used and point to the Replace option in the plan builder.
 - No medical, legal, or HR disciplinary advice.
@@ -509,6 +534,9 @@ export async function evidenceAgent(message: string, opts: { conversation?: stri
       out = {};
     }
     validators = evidenceChecks(out, { packetSourceIds: packetIds, tableSourceIds: tableIds, packetValues, mode, planOrder }).map((v) => ({ ...v, agent: "evidence" }));
+    const visibleText = [out.note ?? "", ...(out.items ?? []).flatMap((it) => [it.explanation, it.insight, it.evidence])].join(" ");
+    const sysWord = systemWord(visibleText);
+    validators.push({ name: "no_system_words", pass: !sysWord, detail: sysWord ?? "", agent: "evidence" });
     if (validators.every((v) => v.pass)) {
       const items = (out.items ?? []).map((i) => ({ ...i, sources: i.source_ids.map((id) => allSources!.find((s) => s.source_id === id)!).filter(Boolean) }));
       const note = [out.note, missing.length ? `Missing sources (not used): ${missing.join(", ")}` : ""].filter(Boolean).join(" ");
@@ -523,11 +551,11 @@ export async function evidenceAgent(message: string, opts: { conversation?: stri
     insight: b.name,
     evidence: "",
     source_ids: (b.evidence_source_ids ?? []).filter((id) => tableIds.includes(id)),
-    explanation: "An explanation could not be generated. The sources are listed above.",
+    explanation: "",
     coverage: "none" as const,
     sources: (b.evidence_source_ids ?? []).map((id) => allSources!.find((s) => s.source_id === id)!).filter(Boolean),
   }));
-  return { status: "fallback", mode, items, note: missing.length ? `Missing sources: ${missing.join(", ")}` : "", answer: "An explanation could not be generated. The sources are listed above.", packetSources, missing, scores, validators, retried: true, model };
+  return { status: "fallback", mode, items, note: missing.length ? `Missing sources: ${missing.join(", ")}` : "", answer: "", packetSources, missing, scores, validators, retried: true, model };
 }
 
 // ======================================================================
@@ -760,7 +788,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   }
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
-  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
+  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content, trace_id").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
   const { error: saveMessageError } = await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
   if (saveMessageError) throw new Error("Could not save your message. Please try again.");
   const convoText = conversationContext(convo);
@@ -777,7 +805,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       : i.forceAgent === "evidence_plan"
         ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule", provider: "rule" as const }
         : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: convo, usageContext });
-  if (!["refuse", "clarify"].includes(d.route)) await authorizeAgent?.(d.route);
+  if (!["refuse", "clarify", "conversation"].includes(d.route)) await authorizeAgent?.(d.route);
   if (usageContext) await journeyEvent(usageContext, "agents", "route_selected", "orchestrator", "completed", { route: d.route, provider: d.provider, model: d.model });
   const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms, provider: d.provider, model: d.model }];
   await db.from("traces").insert({
@@ -791,16 +819,34 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   });
 
   let answer = "";
-  let agent: string = d.route === "refuse" || d.route === "clarify" ? "orchestrator" : d.route;
+  let agent: string = d.route === "refuse" || d.route === "clarify" || d.route === "conversation" ? "orchestrator" : d.route;
+  const history = convo.map((m) => ({ role: m.role, content: m.content }));
+  const say = async (kind: import("./analyst-voice.server").VoiceKind, code: string, meaning: string, facts?: unknown, previousFailed = false) => {
+    const { analystSay } = await import("./analyst-voice.server");
+    const r = await analystSay({ kind, code, meaning, message: i.message, history, teamId: i.teamId, userId: i.userId, timeZone: i.timeZone ?? null, previousFailed, facts, usageContext });
+    calls.push({ module: "analyst_voice", kind, code, source: r.source, model: r.model, language: r.lang, retry: r.retried, checks: r.checks });
+    return r.text;
+  };
   let validators: Validator[] = [];
   let payload: Json = {};
   let model = d.model;
   const t0 = Date.now();
-  if (d.route === "refuse" || d.route === "clarify") {
-    answer = fixedMessage(d.reason_code);
+  if (d.route === "conversation") {
+    const lastAssistant = [...convo].reverse().find((m) => m.role === "assistant");
+    let prev: { route?: string | null; status?: string | null } | null = null;
+    if (lastAssistant?.trace_id) {
+      const { data: t } = await db.from("traces").select("module_calls").eq("trace_id", lastAssistant.trace_id).maybeSingle();
+      const mc = (t?.module_calls ?? []) as { module?: string; route?: string; status?: string }[];
+      prev = { route: mc.find((c) => c.module === "orchestrator")?.route ?? null, status: mc.find((c) => c.module === "data" || c.module === "evidence" || c.module === "coach")?.status ?? null };
+    }
+    const failed = previousTurnFailed(convo, prev);
+    answer = await say("conversation", "conversation", fixedMessage("unclear"), undefined, failed);
+    payload = { status: "conversation", previousTurnFailed: failed };
+  } else if (d.route === "refuse" || d.route === "clarify") {
+    answer = await say(d.route, d.route === "clarify" ? "clarify" : d.reason_code, fixedMessage(d.reason_code).replace(/ For example:.*$/, ""));
   } else if (d.route === "data") {
-    const r = await dataAgent(i.message, i.teamId, usageContext, convoText, await analystPersona(i.teamId, i.userId ?? null));
-    answer = r.answer;
+    const r = await dataAgent(i.message, i.teamId, usageContext, convoText, await analystPersona(i.teamId, i.userId ?? null), history);
+    answer = r.status === "answered" ? r.answer : await say("data_status", r.status, r.answer, r.status === "no_rows" ? { searched_for: i.message.replace(/\n\n\(Please answer in \w+\.\)$/, ""), nearest: r.nearest ?? [] } : undefined);
     model = r.model;
     payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
     calls.push({ module: "data", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - t0 });
@@ -810,7 +856,8 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     ];
   } else if (d.route === "evidence") {
     const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona: await analystPersona(i.teamId, i.userId ?? null), ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
-    answer = r.answer;
+    answer = r.status === "fallback" ? await say("evidence_fallback", "evidence_fallback", "I couldn't put together an explanation; the linked research is listed below.") : r.status === "answered" ? r.answer : await say("refuse", r.status === "suppressed" ? "suppressed" : "new_action", r.answer);
+    if (r.status === "fallback") r.items = r.items.map((it) => ({ ...it, explanation: answer }));
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, mode: r.mode, items: r.items, note: r.note, packetSources: r.packetSources, missing: r.missing, scores: r.scores };

@@ -1,9 +1,22 @@
+import { humanValue } from "./chat-presentation.rules";
+import type { WaveFact } from "./conversation.rules";
 import { greetingIsFresh, type GreetingLanguage } from "./coach-greeting.rules";
 
 /** Pseudo block key: analyst greetings share the greeting ledger but keep their own last-five history. */
 export const ANALYST_GREETING_KEY = "__analyst__";
 
-export type AnalystFacts = { plansInProgress: number | null; latestWave: string | null };
+export type AnalystFacts = { plansInProgress: number | null; latestWave: string | null; wave?: WaveFact | null };
+
+/** Real date of the latest wave, full survey vs short pulse, and the area a pulse covered. */
+export function waveSentence(wave: WaveFact, language: GreetingLanguage) {
+  const [y, m, d] = wave.date.split("-").map(Number) as [number, number, number];
+  const month = MONTHS[language][m - 1];
+  const monthly = wave.wave_id.startsWith("H");
+  const when = monthly ? (language === "es" ? `de ${month} ${y}` : `from ${month} ${y}`) : language === "es" ? `del ${d} de ${month} de ${y}` : `from ${month} ${d}, ${y}`;
+  if (wave.kind === "full") return language === "es" ? `Ya tengo los resultados de la encuesta completa ${when}.` : `I have the results of your full survey ${when}.`;
+  const areas = wave.areas.map((a) => humanValue("item_id", a, language).replace(/^Q\d{2} · /, "")).join(language === "es" ? " y " : " and ");
+  return language === "es" ? `Ya tengo los resultados del pulso corto ${when}, que midió ${areas.toLowerCase()}.` : `I have the results of your short pulse ${when}, which covered ${areas.toLowerCase()}.`;
+}
 
 const MONTHS = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -22,7 +35,8 @@ export function factSentence(language: GreetingLanguage, facts: AnalystFacts, pi
   const options: string[] = [];
   const n = facts.plansInProgress;
   if (typeof n === "number" && n > 0) options.push(language === "es" ? (n === 1 ? "Tu equipo tiene 1 plan en curso." : `Tu equipo tiene ${n} planes en curso.`) : (n === 1 ? "Your team has 1 plan in progress." : `Your team has ${n} plans in progress.`));
-  const period = wavePeriod(facts.latestWave, language);
+  const period = facts.wave ? null : wavePeriod(facts.latestWave, language);
+  if (facts.wave) options.push(waveSentence(facts.wave, language));
   if (period) options.push(language === "es" ? `Ya tengo los resultados de la encuesta de ${period}.` : `I have your survey results from ${period}.`);
   if (!options.length || pick < 0.25) return null;
   return options[Math.floor(pick * options.length) % options.length] ?? null;
