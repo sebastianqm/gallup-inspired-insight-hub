@@ -16,7 +16,7 @@ export const Route=createFileRoute("/_authenticated/hr-plans")({
 });
 function HRPlans(){
   const {data}=useSuspenseQuery(hrPlansQ);const qc=useQueryClient();
-  const [tab,setTab]=useState("plans");const [team,setTeam]=useState("");const [note,setNote]=useState("");
+  const [tab,setTab]=useState("plans");const [team,setTeam]=useState("");const [note,setNote]=useState("");const [showSim,setShowSim]=useState(true);
   const action=useMutation({mutationFn:(v:Parameters<typeof recordHRPlanAction>[0]["data"])=>recordHRPlanAction({data:v}),onSuccess:()=>{void qc.invalidateQueries({queryKey:["hr-plans"]});setNote("");toast.success("HR action saved");},onError:e=>toast.error(e.message)});
   return <div><PageTitle title="Team plans" sub="Team-level progress, outcomes and support." />
     <div className="mb-5 flex flex-wrap items-center gap-2">{["plans","connections","escalations"].map(t=><Button key={t} variant={tab===t?"default":"outline"} onClick={()=>setTab(t)}>{t.charAt(0).toUpperCase()+t.slice(1)}</Button>)}<select aria-label="Team filter" className="ml-auto rounded border bg-background p-2 text-sm" value={team} onChange={e=>setTeam(e.target.value)}><option value="">All teams</option>{data.teams.map(t=><option key={t.team_id} value={t.team_id}>{t.name}</option>)}</select></div>
