@@ -57,3 +57,20 @@ function Node({ x, y, w, title, sub, strong }: { x: number; y: number; w: number
     <text x={x + 14} y={y + 45} fontSize={11} fill="var(--muted-foreground)">{sub}</text>
   </g>;
 }
+
+/** Compact "Live now" ticker: the latest routed question and which agent took it. */
+export function LiveNowStrip({ userId }: { userId?: string }) {
+  const { data } = useQuery({ queryKey: ["live-now", userId ?? "all"], refetchInterval: 4000, queryFn: async () => { let q = supabase.from("traces").select("trace_id, created_at, inputs, module_calls").eq("request_type", "chat_route").order("created_at", { ascending: false }).limit(1); if (userId) q = q.eq("inputs->>user_id", userId); const r = await q; if (r.error) throw new Error(r.error.message); return r.data; } });
+  const t = data?.[0];
+  if (!t) return <div className="mb-4 rounded-2xl border bg-card px-4 py-3 text-sm text-muted-foreground">No agent activity yet.</div>;
+  const o = ((Array.isArray(t.module_calls) ? t.module_calls : []) as Call[]).find(c => c.module === "orchestrator");
+  const fresh = Date.now() - new Date(t.created_at).getTime() < 120000;
+  const msg = String((t.inputs as { message?: string })?.message ?? "");
+  return <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-4 py-3 text-sm">
+    <span className={`size-2.5 rounded-full ${fresh ? "animate-pulse bg-success" : "bg-muted-foreground/50"}`} />
+    <span className="text-muted-foreground">{fresh ? "Live now:" : "Latest:"}</span>
+    <span className="text-xs text-muted-foreground">{new Date(t.created_at).toLocaleTimeString()}</span>
+    <span className="max-w-md truncate">"{msg.split("\n\n(Please answer")[0]}"</span>
+    <span>→ <b>{AGENTS.find(a => a.id === o?.route)?.label ?? o?.route ?? "—"}</b></span>
+  </div>;
+}
