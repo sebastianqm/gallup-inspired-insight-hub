@@ -20,7 +20,7 @@ export const CONTENT_REGISTRY: CopyEntry[] = [
   { key: "insights.sub", page: "Insight Explorer", label: "Page description", fallback: "Your whole team's engagement in one view. Team members only; groups under 5 people stay hidden.", max: 200 },
   { key: "builder.title", page: "Action Plan Builder", label: "Page title", fallback: "Action Plan Builder", max: 60 },
   { key: "coach.title", page: "Conversation Coach", label: "Page title", fallback: "Conversation Coach", max: 60 },
-  { key: "coach.sub", page: "Conversation Coach", label: "Page description", fallback: "Choose one of your active plans, then the step you want help with.", max: 200 },
+  { key: "coach.sub", page: "Conversation Coach", label: "Page description", fallback: "Talk freely about your team, or pick a plan or step to prepare.", max: 200 },
   { key: "followup.title", page: "Follow-up", label: "Page title", fallback: "Follow-up and Learning", max: 60 },
   { key: "myplan.title", page: "My team plan", label: "Page title", fallback: "My team plan", max: 60 },
 ];

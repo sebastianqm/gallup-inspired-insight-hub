@@ -2,12 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Check, Clock, User } from "lucide-react";
+import { Check } from "lucide-react";
 import { CoachPortrait } from "@/components/hu/CoachPortrait";
 import { useApp } from "@/lib/app-state";
 import { blocksQ, plansQ, itemsQ } from "@/lib/queries";
 import { planStage } from "@/lib/lifecycle.rules";
-import { cn, planNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { ChatPanel } from "@/components/hu/ChatPanel";
 import { PageTitle, Empty } from "@/components/hu/kit";
 
@@ -34,17 +34,15 @@ function Coach() {
   const plans = useQuery(plansQ(teamId));
   const active = (plans.data ?? []).filter((p) => ["accepted", "in_progress"].includes(planStage(p)));
   const { plan: planParam } = Route.useSearch();
-  const [planId, setPlanId] = useState<string | null>(null);
-  const plan = active.find((p) => p.plan_id === (planParam ?? planId)) ?? active[0];
+  const [planId, setPlanId] = useState<string | null>(planParam ?? null);
+  // The coach starts as an open conversation: nothing is preselected.
+  useEffect(() => { if (!planParam) setBlockId(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = active.find((p) => p.plan_id === planId);
   const steps = (plan?.plan_blocks ?? []).filter((x) => x.decision !== "removed").sort((a, b) => a.position - b.position);
   const done = new Set((plan?.events ?? []).filter((e) => e.event_type === "completed").map((e) => e.block_id));
-  const inPlan = steps.some((s) => s.block_id === blockId);
-
-  useEffect(() => {
-    if (plan && !inPlan && steps[0]) setBlockId(steps.find((s) => !done.has(s.block_id))?.block_id ?? steps[0].block_id);
-  }, [plan?.plan_id, inPlan]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const b = inPlan ? blocks?.find((x) => x.block_id === blockId) : undefined;
+  const b = blockId && steps.some((s) => s.block_id === blockId) ? blocks?.find((x) => x.block_id === blockId) : undefined;
+  const label = (id: string | null) => items?.find((i) => i.item_id === id)?.short_label ?? id ?? "Plan";
+  const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-xs font-semibold transition", on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted");
 
   return (
     <div>
@@ -52,65 +50,39 @@ function Coach() {
       {plans.isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-muted" /> : !active.length ? (
         <Empty>No accepted or in-progress plans yet. <Link to="/builder" className="font-semibold text-primary hover:underline">Accept a plan</Link> to start coaching.</Empty>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-          <aside className="space-y-5">
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">1 · Plan</div>
-              <div className="space-y-2">
-                {active.map((p) => {
-                  const on = p.plan_id === plan?.plan_id;
+        <section className="flex h-[720px] flex-col overflow-hidden rounded-3xl border bg-card shadow-[var(--shadow-card)]">
+          <header className="space-y-3 border-b bg-mint/40 p-5">
+            <div className="flex items-center gap-3">
+              <CoachPortrait className="size-11" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-muted-foreground">Talking about</div>
+                <div className="font-display text-lg font-bold leading-tight">{b ? b.name : plan ? label(plan.focus_item) : "Your team and plans"}</div>
+              </div>
+              {b && <Link to="/blocks/$blockId" params={{ blockId: b.block_id }} className="shrink-0 rounded-full border bg-card px-3 py-1.5 text-xs font-semibold hover:bg-muted">Details</Link>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Focus (optional):</span>
+              <button className={chip(!plan)} onClick={() => { setPlanId(null); setBlockId(null); }}>Open conversation</button>
+              {active.map((p) => (
+                <button key={p.plan_id} className={chip(p.plan_id === plan?.plan_id)} onClick={() => { setPlanId(p.plan_id); setBlockId(null); }}>{label(p.focus_item)}</button>
+              ))}
+            </div>
+            {plan && steps.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">Step:</span>
+                {steps.map((s) => {
+                  const blk = blocks?.find((x) => x.block_id === s.block_id);
                   return (
-                    <button key={p.plan_id} onClick={() => setPlanId(p.plan_id)} className={cn("w-full rounded-2xl border p-3 text-left transition", on ? "border-primary bg-mint/50 ring-2 ring-primary/20" : "bg-card hover:bg-muted/60")}>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
-                        <span className={cn("rounded-full px-2 py-0.5 font-semibold capitalize", planStage(p) === "in_progress" ? "bg-mint text-mint-foreground" : "bg-lavender text-lavender-foreground")}>{planStage(p).replace("_", " ")}</span>
-                      </div>
-                      <div className="mt-1 font-semibold">{p.focus_item} · {items?.find((i) => i.item_id === p.focus_item)?.short_label}</div>
+                    <button key={s.block_id} className={chip(s.block_id === blockId)} onClick={() => setBlockId(s.block_id === blockId ? null : s.block_id)}>
+                      {done.has(s.block_id) && <Check className="mr-1 inline size-3" />}{blk?.name ?? "Step"}
                     </button>
                   );
                 })}
               </div>
-            </div>
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">2 · Step</div>
-              <ol className="relative space-y-2 before:absolute before:bottom-4 before:left-[19px] before:top-4 before:w-px before:bg-border">
-                {steps.map((s, i) => {
-                  const blk = blocks?.find((x) => x.block_id === s.block_id);
-                  const on = s.block_id === blockId;
-                  const isDone = done.has(s.block_id);
-                  return (
-                    <li key={s.block_id} className="relative">
-                      <button onClick={() => setBlockId(s.block_id)} className={cn("flex w-full items-start gap-3 rounded-2xl p-2 text-left transition", on ? "bg-card shadow-[var(--shadow-card)] ring-1 ring-primary/30" : "hover:bg-muted/60")}>
-                        <span className={cn("relative z-10 grid size-6 shrink-0 place-items-center rounded-full border-2 bg-background text-[11px] font-bold", isDone ? "border-primary bg-primary text-primary-foreground" : on ? "border-primary text-primary" : "text-muted-foreground")}>{isDone ? <Check className="size-3" /> : i + 1}</span>
-                        <span className="min-w-0">
-                          <span className="block text-sm font-semibold leading-tight">{blk?.name ?? s.block_id}</span>
-                          <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><User className="size-3" />{blk?.actor}<Clock className="size-3" />{blk?.duration_minutes} min</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          </aside>
-
-          <section className="flex h-[680px] flex-col overflow-hidden rounded-3xl border bg-card shadow-[var(--shadow-card)]">
-            {b ? (
-              <>
-                <header className="flex flex-wrap items-start gap-3 border-b bg-mint/40 p-5">
-                  <CoachPortrait className="size-11" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-muted-foreground">Coaching you on</div>
-                    <div className="font-display text-lg font-bold leading-tight">{b.name}</div>
-                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{b.objective}</p>
-                  </div>
-                  <Link to="/blocks/$blockId" params={{ blockId: b.block_id }} className="shrink-0 rounded-full border bg-card px-3 py-1.5 text-xs font-semibold hover:bg-muted">Details</Link>
-                </header>
-                <ChatPanel key={b.block_id} coachMode className="min-h-0 flex-1 p-4" />
-              </>
-            ) : <div className="grid flex-1 place-items-center text-sm text-muted-foreground">Choose a step to start.</div>}
-          </section>
-        </div>
+            )}
+          </header>
+          <ChatPanel coachMode className="min-h-0 flex-1 p-4" />
+        </section>
       )}
     </div>
   );

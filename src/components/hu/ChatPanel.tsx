@@ -311,7 +311,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); } }}
-          placeholder={coachMode ? "Ask the coach about this block…" : `Ask ${analyst.name} about your team…`}
+          placeholder={coachMode ? "Talk with the coach…" : `Ask ${analyst.name} about your team…`}
           rows={2}
           maxLength={1000}
           className="min-h-0 resize-none"
