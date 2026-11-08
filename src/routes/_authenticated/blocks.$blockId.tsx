@@ -59,7 +59,7 @@ function BlockDetail() {
           <div className="flex items-center gap-2">
             <Pill tone={b.status === "active" ? "ok" : "warn"}>{b.status}</Pill>
             {b.status === "active" && (
-              <Button onClick={() => { setBlockId(b.block_id); nav({ to: "/coach" }); }}><CoachPortrait className="size-4" label={false} /> Open AI coach for this block</Button>
+              <Button className="h-auto flex-wrap py-2" onClick={() => { setBlockId(b.block_id); nav({ to: "/coach" }); }}><CoachPortrait className="size-4" /> Open coach for this block</Button>
             )}
           </div>
         }

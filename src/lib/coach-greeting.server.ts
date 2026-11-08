@@ -55,7 +55,7 @@ export async function generateCoachGreeting(input: { userId: string; teamId: str
     const timeout = new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("greeting_deadline")), { once: true }));
     const result = await Promise.race([work, timeout]);
     const candidate = result.text.trim();
-    if (candidate.length <= 650 && candidate.endsWith("?") && greetingIsFresh(candidate, previous) && !/\d/.test(candidate)) {
+    if (candidate.length <= 650 && candidate.endsWith("?") && greetingIsFresh(candidate, previous) && !/\d/.test(candidate) && !/\b(real person|human colleague|i have worked|i worked|soy una persona|he trabajado)\b/i.test(candidate)) {
       content = candidate; model = result.model; source = "model";
     }
   } catch { /* Deadline or provider failure: one fallback, never replay inference. */ }

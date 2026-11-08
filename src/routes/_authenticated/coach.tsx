@@ -97,7 +97,7 @@ function Coach() {
           <section className="flex h-[680px] flex-col overflow-hidden rounded-3xl border bg-card shadow-[var(--shadow-card)]">
             {b ? (
               <>
-                <header className="flex items-start gap-3 border-b bg-mint/40 p-5">
+                <header className="flex flex-wrap items-start gap-3 border-b bg-mint/40 p-5">
                   <CoachPortrait className="size-11" />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold text-muted-foreground">Coaching you on</div>

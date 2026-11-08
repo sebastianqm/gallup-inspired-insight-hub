@@ -3,6 +3,7 @@ import { conversationContext } from "./chat-context.rules";
 import { chatLocale, humanColumn, humanValue, visibleResultColumns } from "./chat-presentation.rules";
 import { readAllRows } from "./pagination";
 import { coachIdentity } from "./coach-greeting.server";
+import { greetingTurnCount } from "./coach-greeting.rules";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
@@ -608,7 +609,7 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
     return { ...common, answer: coachFixed("turn_limit", b.name), status: "turn_limit", stage, turn: sess.turn_count, decidedBy: "rule", ruleId: "3d", usedFields: [], validators: [], retried: false, model: "rule" };
   }
   const bump = async (newStage: CoachStage) => {
-    const turn = sess.turn_count + 1;
+    const turn = greetingTurnCount(sess.turn_count, "manager");
     await db.from("coach_sessions").update({ turn_count: turn, stage: newStage, last_turn_at: new Date().toISOString() }).eq("coach_session_id", sess.coach_session_id);
     return turn;
   };
@@ -631,7 +632,8 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
     .order("created_at").order("id")
     .range(from, to));
   const identity = await coachIdentity(opts.teamId, opts.userId);
-  const hasIntroduced = hist.some(h => h.role === "assistant");
+  const { data: introductions } = await db.from("chat_messages").select("id").eq("session_id", opts.sessionId).eq("team_id", opts.teamId).eq("role", "assistant").in("agent", ["coach", "coach_greeting"]).limit(1);
+  const hasIntroduced = !!introductions?.length;
   const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself or say hello again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden block coaching scope.`;
   const context = { ...b, decision, signal, stage, turn_count: sess.turn_count };
   const contextValues = valuesOf(context);
