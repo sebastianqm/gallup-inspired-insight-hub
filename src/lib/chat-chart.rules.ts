@@ -69,3 +69,18 @@ export function chartFromRows(columns: string[], rows: ChartRow[]): ChartSpec | 
 export function stripCodeBlocks(text: string): string {
   return text.replace(/```[\s\S]*?(```|$)/g, "").replace(/\n{3,}/g, "\n\n").trim();
 }
+
+export type AnswerLanguage = "English" | "Spanish" | "Portuguese";
+/** Short "in English / en español / traduce" follow-ups re-ask the previous question in that language instead of being treated as a new question. */
+export function languageFollowUp(message: string): AnswerLanguage | null {
+  const text = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (text.split(" ").length > 8) return null;
+  const lang: [AnswerLanguage, RegExp][] = [["English", /\b(ingles|english)\b/], ["Spanish", /\b(espanol|spanish|castellano)\b/], ["Portuguese", /\b(portugues|portuguese)\b/]];
+  const found = lang.find(([, re]) => re.test(text));
+  if (!found) return null;
+  if (!/\b(en|in|al|to|into|traduce|traducir|traducelo|translate|responde|respondeme|dilo|dimelo|damelo|answer|reply|say|please|por favor|lo|it|ahora|now)\b/.test(text) && text.split(" ").length > 1) return null;
+  return found[0];
+}
+export function withLanguage(question: string, language: AnswerLanguage): string {
+  return `${question}\n\n(Please answer in ${language}.)`;
+}
