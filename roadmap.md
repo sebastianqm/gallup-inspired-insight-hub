@@ -1,9 +1,15 @@
 # Roadmap
 
+## Named Coach greetings
+- [x] Names, server-trusted persona and portrait labels; coaching safeguards, model selection, stages and limits preserved.
+- [x] Separate authenticated assistant greetings, durable deduplication/last-five history, language/local context, four-second model deadline, 12+ fallback templates per language and 8h welcome-back rule.
+- [x] Real signed-in manager: initial greeting, navigation preserves saved messages, clear produces a different greeting, first manager answer remains Turn 1 of 12; targeted tests and build pass.
+- [ ] Live 8h welcome-back and model-generated greeting acceptance — elapsed-time behavior covered by pure tests; current live greetings used fallback after model deadline.
+
 ## Department Coach portraits
 - [x] Eight fictional 512px JPG portraits compressed (30–46KB), existing departments verified, shared helper with 10 passing department/default tests.
 - [x] Coach card, header, assistant replies, navigation, CTAs and journey map/popups use portraits and AI labels; real Dev card/map/popup verified, build OK, portrait sheet supplied.
-- [ ] Manager Coach header/reply browser acceptance — current managed session cannot access Coach; no roles, permissions or agent/data changes made.
+- [x] Real requesting manager session verified department portrait, named header and Coach reply; no roles or permissions changed.
 
 ## Natural manager chat
 - [x] Full paginated context and natural multilingual team prompts, preserving models, production pins and privacy validators.

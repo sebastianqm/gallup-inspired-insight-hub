@@ -1,4 +1,5 @@
 # Agent management boundaries
+- Coach greetings use authenticated user-scoped durable deduplication and last-five history, separate from manager messages and Coach turn mutations; production identity never overrides block safeguards.
 - Provider accounts use a service-role-only AES-GCM vault with account/provider-bound authentication and a separately provisioned encryption secret; Dev RPCs return explicit metadata only, and versions/exports carry opaque account references rather than credentials.
 - Financial time costs use blockTimeCost and totalTimeCost with per-plan driver snapshots; manager cost reads derive run/team scope from the RLS-filtered impact view and return only explicit identity/hours/cost fields, preventing rates from crossing the server boundary.
 - `/agents` operations verify enabled developer and module:agents access before privileged imports; history/memory are owner-scoped because configuration management does not authorize private employee content.

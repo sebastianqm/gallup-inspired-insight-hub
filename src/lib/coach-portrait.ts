@@ -12,12 +12,17 @@ const portraits: Record<string, string> = {
   Merchandising: merchandising, "Supply Chain": supplyChain,
   Finance: finance, Digital: digital, Technology: technology,
 };
+export const coachNames: Record<string, string> = {
+  "Store Operations": "Lucía", "Customer Service": "Marcus", Merchandising: "Grace",
+  "Supply Chain": "Raj", Finance: "Denise", Digital: "Ethan", Technology: "Layla", Default: "Daniel",
+};
 
 /** Visual identity only; never influences Coach behavior. */
 export function coachPortrait(department?: string | null, role?: string) {
   const area = department?.trim();
   if (role === "HR" || role === "Developer" || role === "Dev" || !area || !portraits[area]) {
-    return { src: defaultPortrait, alt: "AI coach", department: "Default" };
+    return { src: defaultPortrait, alt: "Daniel, AI coach", name: "Daniel", department: "Default" };
   }
-  return { src: portraits[area], alt: `Coach for ${area}`, department: area };
+  const name = coachNames[area] ?? "Daniel";
+  return { src: portraits[area], alt: `${name}, AI coach for ${area}`, name, department: area };
 }

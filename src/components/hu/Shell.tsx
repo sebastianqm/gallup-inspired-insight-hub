@@ -109,7 +109,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 const label = isHr && id === "home" ? "Organization overview" : navKey[mod.path] ? copy(navKey[mod.path]!) : mod.label;
                 return (
                   <Hint key={id} text={navHelp[mod.path] ?? mod.label}><Link to={mod.path} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
-                    {id === "coach" ? <CoachPortrait className="size-4" label={false} /> : <Icon className="size-4" />} <span>{label}{id === "coach" && <span className="block text-[10px] opacity-75">AI coach</span>}</span>
+                    {id === "coach" ? <CoachPortrait className="size-4" /> : <><Icon className="size-4" /><span>{label}</span></>}
                   </Link></Hint>
                 );
               })}

@@ -421,7 +421,7 @@ function Builder() {
           <h2 className="mt-2 font-display text-xl font-bold">Plan #{planNumber(plans.data, plan.plan_id) ?? plan.plan_id} accepted</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Your team sees the plan in My team plan within 24 hours — or as soon as the first member opens it. The Follow-up pulse is scheduled for {followUpPreview}.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            <Link to="/coach" search={{ plan: plan.plan_id }}><Button><CoachPortrait className="size-5" label={false} /> Next: prepare the conversation · AI coach</Button></Link>
+            <Link to="/coach" search={{ plan: plan.plan_id }}><Button className="h-auto flex-wrap py-2"><CoachPortrait className="size-5" /> Next: prepare the conversation</Button></Link>
             <Link to="/"><Button variant="outline"><Home /> Back to Home</Button></Link>
           </div>
         </Panel>

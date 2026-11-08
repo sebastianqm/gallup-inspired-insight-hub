@@ -1044,6 +1044,53 @@ export type Database = {
         }
         Relationships: []
       }
+      coach_greetings: {
+        Row: {
+          block_id: string
+          content: string
+          created_at: string
+          id: string
+          kind: string
+          language: string
+          request_key: string
+          session_id: string
+          trace_id: string
+          user_id: string
+        }
+        Insert: {
+          block_id: string
+          content?: string
+          created_at?: string
+          id?: string
+          kind: string
+          language: string
+          request_key: string
+          session_id: string
+          trace_id?: string
+          user_id: string
+        }
+        Update: {
+          block_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          language?: string
+          request_key?: string
+          session_id?: string
+          trace_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_greetings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_sessions: {
         Row: {
           block_id: string
