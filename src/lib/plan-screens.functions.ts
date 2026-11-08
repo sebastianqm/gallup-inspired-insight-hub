@@ -97,11 +97,14 @@ export const getHRTeamPlans = createServerFn({method:"POST"}).middleware([requir
     readAllRows((from,to)=>db.from("hr_plan_actions").select("id,plan_id,team_id,block_id,action,detail,actor_label,created_at").order("created_at").order("id").range(from,to)),
     readAllRows((from,to)=>db.from("block_connection_stats").select("from_block_id,to_block_id,focus_item,catalog_link,times_used,both_completed,outcomes,avg_change").order("avg_change",{ascending:false,nullsFirst:false}).order("from_block_id").order("to_block_id").order("focus_item").range(from,to)),
   ]);
+  const suggested = await readAllRows((from,to)=>db.from("block_connection_events").select("from_block_id,to_block_id,is_simulated").eq("kind","suggested").order("id").range(from,to));
+  const realPairs = new Set(suggested.filter(e=>!e.is_simulated).map(e=>`${e.from_block_id}>${e.to_block_id}`));
+  const simPairs = new Set(suggested.filter(e=>e.is_simulated).map(e=>`${e.from_block_id}>${e.to_block_id}`));
   const progress = aggregateMemberProgress(activity);
   const {loadEvidenceSd} = await import("./huddle.server");
   const {evidenceLevel,evidencePill} = await import("./evidence.rules");
   const sd = await loadEvidenceSd();
-  const rated = connections.map(c=>{const e=evidenceLevel(Number(c.outcomes??0),c.avg_change===null?null:Number(c.avg_change),sd);return {...c,evidence_level:e.level,evidence_pill:evidencePill(e)};});
+  const rated = connections.map(c=>{const e=evidenceLevel(Number(c.outcomes??0),c.avg_change===null?null:Number(c.avg_change),sd);const pair=`${c.from_block_id}>${c.to_block_id}`;return {...c,evidence_level:e.level,evidence_pill:evidencePill(e),simulated_trial:!c.catalog_link&&simPairs.has(pair)&&!realPairs.has(pair)};});
   return {teams,actions:actions.filter(a=>!a.action.startsWith("escalation_")),escalations:escalationSummaries(actions).map(a=>({...a,isSimulated:plans.find(p=>p.plan_id===a.plan_id)?.is_simulated??false})),connections:rated,plans:plans.map(p=>{
     const steps = p.plan_blocks.filter(b=>b.decision!=="removed").sort((a,b)=>a.position-b.position).map(b=>({...b,name:blocks.find(x=>x.block_id===(b.replaced_by_block_id??b.block_id))?.name??b.block_id}));
     return {...p,plan_blocks:steps,plan_followups:visibleFollowup(p.plan_followups),memberProgress:progress(p.plan_id)};
