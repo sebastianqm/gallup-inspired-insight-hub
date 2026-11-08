@@ -182,6 +182,8 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const [text, setText] = useState("");
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [typingFace, setTypingFace] = useState<"coach" | "analyst" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -192,7 +194,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const send = useMutation({
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
       askHuddle({ message: v.message, sessionId, blockId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
-    onSuccess: (r, v) => {
+    onSuccess: async (r, v) => {
       const at = new Date().toISOString();
       const a = r.payload.analyst;
       const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
@@ -214,7 +216,19 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
         { role: "assistant", notice: "leave", who: name, content: es ? `${name} salió de la conversación` : `${name} left the conversation`, at },
       ] : [];
       const analystMsg: Msg[] = a ? [...inviteMsg, ...joinMsg, ...hello, { role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
-      setMsgs((m) => [...m, ...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave]);
+      // Reveal one message at a time, with the speaker "typing" before each, like a live chat.
+      const queue: Msg[] = [...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave];
+      setRevealing(true);
+      for (let q = 0; q < queue.length; q++) {
+        const next = queue[q]!;
+        if (q > 0) {
+          setTypingFace(next.notice ? null : faceFor(next));
+          await new Promise((res) => setTimeout(res, next.notice ? 500 : Math.min(2200, 700 + next.content.length * 12)));
+        }
+        setMsgs((m) => [...m, next]);
+      }
+      setTypingFace(null);
+      setRevealing(false);
       onReply?.(v.message, [a?.answer ?? "", r.answer].join(" "));
       inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
@@ -236,7 +250,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
     onError: (e) => toast.error(e.message),
   });
   const submit = (m: string, force?: "evidence_plan") => {
-    if (!m.trim() || send.isPending || greetingPending) return;
+    if (!m.trim() || send.isPending || greetingPending || revealing) return;
     const layout = !force && !coachMode ? chartLayoutRequest(m) : null;
     if (layout) {
       const index = msgs.reduce((last, msg, i) => msg.r?.agent === "data" && msg.r.payload.status === "answered" && chartFromRows(msg.r.payload.columns ?? [], msg.r.payload.rows ?? []) ? i : last, -1);
@@ -324,6 +338,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
           );
         })}
         {greetingPending && <TypingWithFace face={coachMode ? <CoachPortrait /> : <AnalystPortrait />} />}
+        {!send.isPending && typingFace && <TypingWithFace face={typingFace === "coach" ? <CoachPortrait /> : <AnalystPortrait />} />}
         {send.isPending && <TypingWithFace face={coachMode ? <CoachPortrait /> : <AnalystPortrait />} />}
         <div ref={endRef} />
       </div>
@@ -345,7 +360,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
           maxLength={1000}
           className="min-h-0 resize-none"
         />
-        <Button type="submit" size="icon" disabled={send.isPending || greetingPending} aria-label="Send"><Send /></Button>
+        <Button type="submit" size="icon" disabled={send.isPending || greetingPending || revealing} aria-label="Send"><Send /></Button>
       </form>
       {!msgs.length && <div className="mt-2 flex flex-wrap gap-1.5">
         {(coachMode ? COACH_EXAMPLES : EXAMPLES).map((e) => (
