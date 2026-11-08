@@ -11,6 +11,9 @@ import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { analyzeTeam } from "@/lib/huddle.functions";
 import { getMyFinancialImpact } from "@/lib/financial.functions";
+import { getManagerPlanHistory } from "@/lib/plan-screens.functions";
+import { changeDirection, closedPlans, summarizeHistory, visibleResult, type HistoryPlan } from "@/lib/plan-screens.rules";
+import { FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
 import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ, waveShortLabel } from "@/lib/queries";
 import { HelpLabel } from "@/components/hu/Hint";
 import { Button } from "@/components/ui/button";
@@ -49,6 +52,7 @@ function ManagerHome() {
   const [area, setArea] = useState<string | null>(null);
   const signal = useQuery({ queryKey: ["analyze", teamId, area ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(area ? { focusItem: area } : {}) } }), placeholderData: (p) => p });
   const plans = useQuery(plansQ(teamId));
+  const history = useQuery({ queryKey: ["manager-history", teamId], queryFn: () => getManagerPlanHistory(), enabled: role === "Manager" });
   const team = teams?.find((t) => t.team_id === teamId);
   const openPlans = (plans.data ?? []).filter((p) => !["removed", "completed"].includes(p.status));
   const plan = openPlans[0];
