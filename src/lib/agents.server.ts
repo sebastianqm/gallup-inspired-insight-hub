@@ -195,14 +195,20 @@ export async function orchestrator(input: {
 const DATA_SCHEMA = `You can query ONLY these tables/views:
 team_q12_scores(team_id text 'T01'..'T12', wave_id text ('W0' baseline 2026-02-02 has all 12 items; 'W1' 6-week pulse 2026-03-30 and 'W2' 12-week pulse 2026-05-11 only have Q04; 'H202402'..'H202601' are monthly pre-HuddleUp history with all 12 items, wave_id = 'H' + YYYYMM), item_id text 'Q01'..'Q12', respondents int, mean_score numeric 1-5 (NULL when suppressed), favorable_pct numeric 0-100, suppressed boolean). Team members only; managers excluded. "This quarter" means W0. "Latest" means the latest wave that has the item.
 signals(signal_id, team_id, metric_id, baseline_value, current_value, company_value, delta, respondents, confidence, computed_at)
-plans(plan_id, team_id, focus_item, block_sequence, status, decision, created_at)
-plan_blocks(plan_id, position, block_id, decision, replaced_by_block_id, due_date)
-blocks(block_id, name, q12_item, actor, duration_minutes, status)
+plans(plan_id, team_id, focus_item (Q12 item id), block_sequence, status ('proposed' = new recommendation or draft not yet accepted, 'accepted' = accepted but not started, 'in_progress' = running now, 'completed' = finished, 'removed' = removed/cancelled), decision (NULL, 'accepted','changed','rejected','removed_by_manager'), created_at)
+plan_blocks(plan_id, position, block_id, decision ('pending','accepted','removed'), replaced_by_block_id, due_date)
+blocks(block_id, name, q12_item, actor, duration_minutes, status ('active','draft','suspended'))
+Plain-language vocabulary (managers speak naturally, in any language; map their words to these values, never invent other values):
+- "active / activos / current / ongoing / running / en curso / vigentes" plans -> plans.status IN ('accepted','in_progress').
+- "pending / pendientes / to review / nuevos / recommendations" -> status = 'proposed'. "finished / terminados / done / cerrados" -> 'completed'. "cancelled / eliminados" -> 'removed'.
+- "my plans / mis planes" -> all plans of the own team. "blocks / actividades / bloques / acciones" -> plan_blocks joined with blocks for names.
+- "engagement / compromiso / score / puntuación / resultados" -> team_q12_scores.mean_score; "favorable / %" -> favorable_pct.
 events(event_id, plan_id, block_id, step, event_type ('completed','not_completed','accepted','removed'), event_date)
 outcomes(team_id, plan_id, metric_id, window_label ('6 weeks','12 weeks'), baseline, followup, delta, n_baseline, n_followup, comparable_flag)
 agent_team_financial_impact(team_id, followup_wave, grand_mean_change, ad_pct_change, total_impact, implementation_cost, net_impact, roi, illustrative, suppressed, created_at, attribution jsonb array of {block_id, impact, share}). Latest estimated financial impact run per team; dollar figures are estimates associated with engagement change, never salaries. Always filter to the manager's own team_id.
 Few-shot examples (return the exact rounded numbers the answer will quote):
 Q: "How much did my team recover this cycle?" -> select round(total_impact) as impact_usd, round(implementation_cost) as cost_usd, round(net_impact) as net_usd, round(roi*100) as roi_pct, illustrative from agent_team_financial_impact where team_id = '<own team>'
+Q: "Que planes tengo activos?" / "list my active plans" -> select p.plan_id, p.focus_item as item_id, p.status, p.created_at, string_agg(b.name, ' → ' order by pb.position) as blocks from plans p left join plan_blocks pb on pb.plan_id = p.plan_id and pb.decision <> 'removed' left join blocks b on b.block_id = pb.block_id where p.team_id = '<own team>' and p.status in ('accepted','in_progress') group by p.plan_id, p.focus_item, p.status, p.created_at order by p.created_at desc limit 50
 Q: "Which of my blocks had the most estimated impact?" -> select b->>'block_id' as block_id, round((b->>'impact')::numeric) as impact_usd from agent_team_financial_impact, lateral jsonb_array_elements(attribution) b where team_id = '<own team>' order by 2 desc
 Team names: T01 Downtown Store Floor, T02 Uptown Store Floor, T03 Customer Care East, T04 Customer Care West, T05 Merchandising, T06 Distribution Center A, T07 Pricing Analytics, T08 Distribution Center B, T09 E-commerce Ops, T10 Store Systems IT, T11 Loss Prevention, T12 Finance Operations.
 Q12 labels: Q01 Knows what is expected, Q02 Materials and equipment, Q03 Does what they do best, Q04 Recent recognition, Q05 Someone cares, Q06 Encourages development, Q07 Opinions count, Q08 Mission important, Q09 Committed to quality, Q10 Close friend, Q11 Talked about progress, Q12 Learn and grow.`;
@@ -258,7 +264,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
     model: "rule",
     ...extra,
   });
-  const sys = `You are the HuddleUp data agent. You turn a question about Q12 engagement scores into one read-only PostgreSQL query. You never compute numbers yourself.\n${DATA_SCHEMA}\n${DATA_RULES}\nThe user manages team_id '${teamId}'. "My team" means team_id = '${teamId}'.`;
+  const sys = `You are the HuddleUp data agent. You turn any plain-language question (any language, casual wording, follow-ups) about the manager's team — Q12 scores, plans, blocks, events, outcomes, financial impact — into one read-only PostgreSQL query. Interpret intent generously using the vocabulary below; only say not_a_data_question when the user asks why/what to do/evidence. You never compute numbers yourself.\n${DATA_SCHEMA}\n${DATA_RULES}\nThe user manages team_id '${teamId}'. "My team" means team_id = '${teamId}'.`;
   let feedback = "";
   let sql = "";
   let rows: Json[] = [];
