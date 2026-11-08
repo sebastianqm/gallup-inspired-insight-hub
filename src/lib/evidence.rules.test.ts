@@ -50,12 +50,12 @@ describe("connection strength in buildSequence", () => {
   it("with no stats the recommendation is exactly as today", () => {
     const today = buildSequence(scored, edges, blocks, ctx);
     expect(plan([])).toEqual(today);
-    expect(today).toEqual(["C_01", "S_01", "A_01"].filter(() => false).length ? [] : today);
+    expect(today).toEqual(["S_01", "A_01", "B_01"]);
   });
   it("a strong connection can change the order between two valid next blocks", () => {
     const base = plan([]);
     const strong = plan([{ from_block_id: "S_01", to_block_id: "B_01", focus_item: "Q04", outcomes: 15, avg_change: 0.4 }]);
-    expect(base.indexOf("A_01")).toBeLessThan(base.indexOf("B_01") === -1 ? 99 : base.indexOf("B_01"));
+    expect(base[1]).toBe("A_01");
     expect(strong[1]).toBe("B_01");
   });
   it("a connection with 1 or 2 results never changes anything", () => {
