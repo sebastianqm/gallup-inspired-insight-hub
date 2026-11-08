@@ -382,14 +382,6 @@ function Builder() {
             })}
           </div>
         </div>
-        {(() => {
-          const activeN = allPlans.filter(p => !["completed", "removed"].includes(p.status)).length;
-          const completedN = allPlans.filter(p => planStage(p) === "completed").length;
-          const deletedN = allPlans.filter(p => planStage(p) === "removed").length;
-          return activeN === 0 && completedN + deletedN > 0 && planTab === "unfinished" ? (
-            <p className="mt-3 text-sm text-muted-foreground">No active plans. <button className="font-semibold text-primary underline-offset-2 hover:underline" onClick={() => setPlanTab("completed")}>See {completedN} completed plan{completedN === 1 ? "" : "s"}.</button></p>
-          ) : null;
-        })()}
         {periodNote !== null && <form className="mt-3 space-y-2" onSubmit={e=>{e.preventDefault();noPlan.mutate();}}><Textarea required aria-label="No plan note" placeholder="Why no plan this period?" value={periodNote} onChange={e=>setPeriodNote(e.target.value)} /><Button type="submit" size="sm" disabled={!periodNote.trim() || noPlan.isPending}>Save period review</Button><Button type="button" variant="ghost" size="sm" onClick={()=>setPeriodNote(null)}>Cancel</Button></form>}
         {openPlans.length > 0 && (
           <div className="mt-4 flex gap-3 overflow-x-auto pb-1">

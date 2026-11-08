@@ -20,50 +20,6 @@ export function simulatedSequenceValid(p: { focus_item: string | null; size_exce
     });
 }
 
-export type HistoryPlan = {
-  plan_id: string;
-  status: string;
-  decision?: string | null;
-  is_simulated?: boolean | null;
-  created_at: string;
-  closed_at: string | null;
-  plan_followups: { comparable: boolean; delta: number | null; n_pulse: number | null; pulse_score?: number | null } | null;
-};
-/** Change direction: round to 2 decimals first (half away from zero); above 0.00 is Up, 0.00 is Flat, below is Down. */
-export function changeDirection(delta: number | null): "up" | "flat" | "down" | null {
-  if (delta === null || delta === undefined) return null;
-  const r = (Math.sign(delta) * Math.round(Math.abs(delta) * 100)) / 100;
-  return r > 0 ? "up" : r < 0 ? "down" : "flat";
-}
-/** Closed history: completed or removed plans, plus every simulated plan; newest closing date first (closed_at, else created_at). */
-export function closedPlans<T extends HistoryPlan>(plans: T[]): T[] {
-  return plans
-    .filter((p) => ["completed", "removed"].includes(p.status) || !!p.is_simulated)
-    .sort((a, b) => String(b.closed_at ?? b.created_at).localeCompare(String(a.closed_at ?? a.created_at)));
-}
-/** A follow-up result is visible only when comparable with at least 5 pulse answers. */
-export function visibleResult(p: HistoryPlan) {
-  const fu = p.plan_followups;
-  return !!fu && fu.comparable && Number(fu.n_pulse ?? 0) >= 5 && fu.delta !== null;
-}
-/** Team history summary. Plans without a visible result (deleted, rejected, or fewer than 5 answers) are counted apart. */
-export function summarizeHistory(plans: HistoryPlan[]) {
-  const closed = closedPlans(plans);
-  let up = 0, flat = 0, down = 0, hidden = 0;
-  for (const p of closed) {
-    if (!visibleResult(p)) { hidden++; continue; }
-    const d = changeDirection(p.plan_followups!.delta);
-    if (d === "up") up++; else if (d === "down") down++; else flat++;
-  }
-  const first = closed.at(-1) ?? null;
-  const lastClosed = closed.map((p) => p.closed_at).filter((d): d is string => !!d).sort().at(-1) ?? null;
-  return {
-    total: closed.length,
-    firstDate: first ? String(first.created_at).slice(0, 10) : null,
-    lastClosed: lastClosed ? lastClosed.slice(0, 10) : null,
-    up, flat, down, hidden,
-  };
-}
 export function teamRanPlan(p: { status: string; accepted_at: string | null }) {
   return ["accepted", "in_progress", "completed"].includes(p.status) || (p.status === "removed" && p.accepted_at !== null);
 }

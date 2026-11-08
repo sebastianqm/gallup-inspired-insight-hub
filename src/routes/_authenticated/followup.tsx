@@ -1,6 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { zodValidator } from "@tanstack/zod-adapter";
-import { followupSearchSchema } from "@/lib/followup-search";
+import { createFileRoute } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Lock, MinusCircle, Send, XCircle } from "lucide-react";
@@ -21,7 +19,6 @@ import { FinancialImpactPanel } from "@/components/hu/FinancialImpactPanel";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/followup")({
-  validateSearch: zodValidator(followupSearchSchema),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -39,10 +36,7 @@ function FollowUp() {
   const copy = useCopy();
   const { teamId, role } = useApp();
   const qc = useQueryClient();
-  const { view } = Route.useSearch();
-  const nav = useNavigate({ from: "/followup" });
-  const past = view === "past";
-  const setPast = (v: boolean) => void nav({ search: (prev) => ({ ...prev, view: v ? "past" : "current" }) });
+  const [past,setPast] = useState(false);
   const plans = useQuery({queryKey:["manager-history",teamId],queryFn:()=>getManagerPlanHistory(),enabled:role==="Manager"});
   const escalations=useQuery({queryKey:["manager-escalations"],queryFn:()=>getManagerEscalations(),enabled:role==="Manager"});
   const { data: blocks } = useQuery(blocksQ);
@@ -74,20 +68,10 @@ function FollowUp() {
       <PageTitle title={copy("followup.title")} sub="Results are associations from synthetic data. They do not show that a block caused a change." />
       {role !== "HR" && (
         <>
-        {(() => {
-          const isClosed = (p: NonNullable<typeof plans.data>[number]) => p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_")) || ["completed","removed"].includes(p.status);
-          const all = plans.data ?? [];
-          const currentN = all.filter(p=>!isClosed(p)).length;
-          const pastN = all.filter(isClosed).length;
-          return <>
-        <div className="mb-4 flex gap-2"><Button variant={!past?"default":"outline"} onClick={()=>setPast(false)}>Current plans ({currentN})</Button><Button variant={past?"default":"outline"} onClick={()=>setPast(true)}>Past plans ({pastN})</Button></div>
+        <div className="mb-4 flex gap-2"><Button variant={!past?"default":"outline"} onClick={()=>setPast(false)}>Current plans</Button><Button variant={past?"default":"outline"} onClick={()=>setPast(true)}>Past plans</Button></div>
         <div className="space-y-5">
           {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
-          {plans.data && plans.data.length > 0 && !past && currentN === 0 && (
-            <Empty>No current plans. Your team has {pastN} past plan{pastN === 1 ? "" : "s"}.{pastN > 0 && <> <Button size="sm" variant="outline" className="ml-2" onClick={()=>setPast(true)}>See past plans</Button></>}</Empty>
-          )}
-          {plans.data && plans.data.length > 0 && past && pastN === 0 && <Empty>No past plans yet.</Empty>}
-          {plans.data?.filter(p=>{ const closed = isClosed(p); return past ? closed : !closed; }).map((p) => {
+          {plans.data?.filter(p=>{ const legacy = p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_")); const closed = ["completed","removed"].includes(p.status) || legacy; return past ? closed : !closed; }).map((p) => {
             const legacy = p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_"));
             const o = p.outcomes[0];
             const live = p.plan_blocks.filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position);
@@ -132,8 +116,6 @@ function FollowUp() {
             );
           })}
         </div>
-          </>;
-        })()}
         </>
       )}
       {role === "Manager" && <FinancialImpactPanel />}
