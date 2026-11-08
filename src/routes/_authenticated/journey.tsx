@@ -1,35 +1,65 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ArrowRight, Activity, Clock, Coins, GitBranch, CheckCircle2, XCircle, CircleDot } from "lucide-react";
+import { Activity, Users, Coins, Zap, CheckCircle2, XCircle, CircleDot, Clock } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, AreaChart } from "recharts";
 import { journeyQ } from "@/lib/admin.queries";
-import { MODULES, sumKnownCosts } from "@/lib/access.rules";
+import { MODULES } from "@/lib/access.rules";
 import { PageTitle, Pill, Empty } from "@/components/hu/kit";
-import { HelpLabel } from "@/components/hu/Hint";
-import { Button } from "@/components/ui/button";
 import { useLiveUpdates } from "@/components/hu/LiveUpdates";
-import { AgentRouteMap } from "@/components/hu/AgentRouteMap";
-export const Route = createFileRoute("/_authenticated/journey")({ loader: ({ context }) => context.queryClient.ensureQueryData(journeyQ), head: () => ({ meta: [{ title: "Live user journeys — HuddleUp" }, { name: "description", content: "Live user flows, agent transitions and measured token consumption for developers." }, { property: "og:title", content: "Live user journeys — HuddleUp" }, { property: "og:description", content: "Follow HuddleUp user activity and agent consumption in real time." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Journey });
-const agentLabels: Record<string,string> = { orchestrator: "🧭 Orchestrator", data: "📊 Data", evidence: "📚 Evidence", coach: "💬 Coach" };
+import { JourneyAgentMap, MAP_AGENTS, type UsageRow } from "@/components/hu/JourneyAgentMap";
+
+export const Route = createFileRoute("/_authenticated/journey")({ loader: ({ context }) => context.queryClient.ensureQueryData(journeyQ), head: () => ({ meta: [{ title: "Live user journeys — HuddleUp" }, { name: "description", content: "Live user flows, agent activity and token consumption for developers." }, { property: "og:title", content: "Live user journeys — HuddleUp" }, { property: "og:description", content: "Follow HuddleUp user activity and agent consumption in real time." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Journey });
+
+const ONLINE_MS = 90000;
+const modLabel = (m: string) => MODULES.find(x => x.id === m)?.label ?? m;
+
 function Journey() {
   const { data } = useSuspenseQuery(journeyQ); useLiveUpdates("journey-overview");
-  const [chosen, setChosen] = useState(""); const [session, setSession] = useState("all");
-  const user = data.users.find(u => u.id === chosen) ?? data.users.find(u => data.events.some(e => e.user_id === u.id)) ?? data.users[0];
-  const events = data.events.filter(e => e.user_id === user?.id && (session === "all" || e.session_id === session)).slice().reverse();
-  const usage = data.usage.filter(u => u.user_id === user?.id && (session === "all" || u.session_id === session));
-  const costs = sumKnownCosts(usage.map(u => ({ cost: u.cost === null ? null : Number(u.cost), currency: u.currency })));
-  const sessions = [...new Set(data.events.filter(e => e.user_id === user?.id).map(e => e.session_id))];
-  const visits = events.filter(e => e.kind === "module_view").slice(-12);
-  const latest = events[events.length-1];
-  const active = user?.lastSeen && Date.now() - new Date(user.lastSeen).getTime() < 90000 && latest?.kind !== "sign_out";
-  const tokensKnown = usage.some(u => u.input_tokens !== null || u.output_tokens !== null);
+  const [who, setWho] = useState("all");
+  const names = Object.fromEntries(data.users.map(u => [u.id, u.fullName]));
+  const activeIds = new Set([...data.events.map(e => e.user_id), ...data.usage.map(u => u.user_id)]);
+  const people = data.users.filter(u => activeIds.has(u.id));
+  const online = (id: string) => { const u = data.users.find(x => x.id === id); return !!u?.lastSeen && Date.now() - new Date(u.lastSeen).getTime() < ONLINE_MS; };
+  const pick = <T extends { user_id: string }>(rows: T[]) => who === "all" ? rows : rows.filter(r => r.user_id === who);
+  const events = pick(data.events);
+  const usage = pick(data.usage) as unknown as UsageRow[];
+  const totalTokens = usage.reduce((a, u) => a + (u.input_tokens ?? 0) + (u.output_tokens ?? 0), 0);
+  const credits = usage.reduce((a, u) => a + (u.cost === null ? 0 : Number(u.cost)), 0);
+  const onlineCount = people.filter(p => online(p.id)).length;
+
+  const byAgent = MAP_AGENTS.map(a => { const r = usage.filter(u => u.agent === a.id); return { name: a.label, calls: r.length, tokens: r.reduce((s, u) => s + (u.input_tokens ?? 0) + (u.output_tokens ?? 0), 0) }; });
+  const byModule = Object.entries(events.filter(e => e.kind === "module_view").reduce<Record<string, number>>((a, e) => { a[e.module] = (a[e.module] ?? 0) + 1; return a; }, {})).map(([m, n]) => ({ name: modLabel(m), visits: n })).sort((a, b) => b.visits - a.visits).slice(0, 8);
+  const hours = Array.from({ length: 24 }, (_, i) => { const end = Date.now() - (23 - i) * 3600000; const start = end - 3600000; const inH = (t: string) => { const x = new Date(t).getTime(); return x > start && x <= end; }; return { hour: new Date(end).getHours() + ":00", actions: events.filter(e => inH(e.created_at)).length, calls: usage.filter(u => inH(u.created_at)).length }; });
+
+  const cards = [
+    { label: "Online now", value: who === "all" ? `${onlineCount} / ${people.length}` : online(who) ? "Online" : "Offline", icon: <Users className="size-4" />, tone: "bg-mint text-mint-foreground" },
+    { label: "Agent calls", value: usage.length.toLocaleString(), icon: <Zap className="size-4" />, tone: "bg-lavender text-lavender-foreground" },
+    { label: "Tokens", value: totalTokens.toLocaleString(), icon: <Activity className="size-4" />, tone: "bg-peach text-peach-foreground" },
+    { label: "Est. credits", value: `🪙 ${credits.toFixed(3)}`, icon: <Coins className="size-4" />, tone: "bg-sun text-sun-foreground" },
+  ];
+
   return <div>
     <PageTitle title="User journeys" right={<Pill tone="ok"><Activity className="size-3" /> Live</Pill>} />
-    <div className="mb-8 flex flex-wrap gap-3"><select aria-label="Journey user" className="max-w-full rounded-xl border bg-card p-3 font-semibold" value={user?.id ?? ""} onChange={e => { setChosen(e.target.value); setSession("all"); }}>{data.users.map(u => <option key={u.id} value={u.id}>{u.fullName} · {u.role}</option>)}</select><select aria-label="Journey session" className="max-w-full rounded-xl border bg-card p-3" value={session} onChange={e => setSession(e.target.value)}><option value="all">Recent sessions</option>{sessions.map((s,i) => <option key={s} value={s}>Session {sessions.length-i}</option>)}</select><Pill help="Online means activity was seen within the last 90 seconds, with no recorded sign-out. It does not guarantee the person is currently interacting." tone={active ? "ok" : "soft"}>{active ? "● Online" : "Offline"}</Pill></div>
-    <div className="mb-8 grid gap-4 sm:grid-cols-3">{[{ label: "Current stop", value: latest?.agent ? agentLabels[latest.agent] : MODULES.find(m => m.id === latest?.module)?.label ?? "No activity yet", tone: "bg-mint text-mint-foreground", icon: <GitBranch /> }, { label: "Measured tokens", value: tokensKnown ? usage.reduce((a,u) => a+(u.input_tokens ?? 0)+(u.output_tokens ?? 0),0).toLocaleString() : "Not reported", tone: "bg-lavender text-lavender-foreground", icon: <Activity /> }, { label: "Estimated consumption", value: costs["credits"] === undefined ? "🪙 Not reported" : `🪙 ${costs["credits"].toFixed(4)} credits`, tone: "bg-sun text-sun-foreground", icon: <Coins /> }].map(s => <div key={s.label} className={`rounded-2xl p-5 ${s.tone}`}><div className="flex items-center gap-2 text-sm">{s.icon}<HelpLabel help={s.label === "Measured tokens" ? "Reported input plus output tokens for the selected user and sessions; missing usage is not treated as measured zero." : s.label === "Estimated consumption" ? "Estimate based on reported tokens and catalog rates, not an invoice. Unreported costs are excluded." : "Most recent recorded navigation or agent activity for this selection."}>{s.label}</HelpLabel></div><div className="mt-3 break-words text-2xl font-bold">{s.value}</div></div>)}</div>
-    {user && <AgentRouteMap userId={user.id} userName={user.fullName} />}
-    <section className="mb-10 border-y py-7"><h2 className="mb-5 font-display text-xl font-bold">The path so far</h2>{visits.length === 0 ? <Empty>No module visits recorded yet.</Empty> : <div className="flex items-center gap-3 overflow-x-auto pb-3">{visits.map((e,i) => <div key={e.id} className="flex shrink-0 items-center gap-3"><div className={`min-w-40 rounded-xl border p-4 ${i === visits.length-1 ? "border-primary bg-mint text-mint-foreground" : "bg-card"}`}><div className="mb-3 text-2xl">{({ home: "🏠", insights: "📊", builder: "🧩", coach: "💬", followup: "🌱", tests: "🧪", audit: "🔎", admin: "👥", journey: "🧭" } as Record<string,string>)[e.module] ?? "📍"}</div><div className="font-bold">{MODULES.find(m => m.id === e.module)?.label ?? e.module}</div><div className="mt-1 text-xs text-muted-foreground">{new Date(e.created_at).toLocaleTimeString()}</div></div>{i !== visits.length-1 && <ArrowRight className="text-muted-foreground" />}</div>)}</div>}</section>
-    <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr]"><section><h2 className="mb-5 font-display text-xl font-bold">Agent flow</h2><div className="grid grid-cols-2 gap-3">{Object.entries(agentLabels).map(([id,label]) => { const calls = usage.filter(u => u.agent === id); const running = calls.some(u => u.status === "running" && Date.now()-new Date(u.created_at).getTime()<300000); const total = sumKnownCosts(calls.map(u => ({cost: u.cost === null ? null : Number(u.cost), currency:u.currency}))); return <div key={id} className={`rounded-2xl border p-5 ${running ? "border-primary bg-mint text-mint-foreground" : "bg-card"}`}><div className="font-bold">{label}</div><div className="mt-2 flex items-center gap-2"><Pill tone={running ? "ok" : "soft"}>{running ? "Working…" : `${calls.length} calls`}</Pill></div><div className="mt-4 text-sm tabular-nums">{calls.some(c => c.input_tokens !== null) ? calls.reduce((a,c) => a+(c.input_tokens ?? 0)+(c.output_tokens ?? 0),0).toLocaleString() : "—"} tokens</div><div className="mt-1 text-sm">🪙 {total["credits"] === undefined ? "Not reported" : `${total["credits"].toFixed(4)} estimated credits`}</div></div>; })}</div><div className="mt-6 space-y-2">{events.filter(e => e.kind === "route_selected").slice(-5).map(e => { const meta = e.metadata as {route?:string;provider?:string;model?:string}; return <div key={e.id} className="flex flex-wrap items-center gap-2 border-b py-3 text-sm"><span>🧭 Router</span><ArrowRight className="size-4" /><span>{agentLabels[meta.route ?? ""] ?? meta.route}</span><Pill>{meta.provider}</Pill>{e.trace_id && <Button asChild variant="ghost" size="sm"><Link to="/audit" search={{q:e.trace_id}}>Trace <ArrowRight /></Link></Button>}</div>; })}</div></section>
-    <section><h2 className="mb-5 font-display text-xl font-bold">Activity timeline</h2>{events.length === 0 && <Empty>Activity appears here when a user enters a module or uses an agent.</Empty>}<div className="space-y-0">{events.slice(-40).reverse().map(e => <div key={e.id} className="flex gap-4 border-l-2 border-border pb-6 pl-4"><div className="mt-0.5">{e.status === "failed" ? <XCircle className="size-5 text-destructive" /> : e.status === "running" ? <CircleDot className="size-5 text-primary" /> : <CheckCircle2 className="size-5 text-success" />}</div><div className="min-w-0"><div className="text-sm font-bold">{e.kind.replaceAll("_", " ")} {e.agent ? `· ${agentLabels[e.agent]}` : `· ${MODULES.find(m => m.id === e.module)?.label ?? e.module}`}</div><div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><Clock className="size-3" />{new Date(e.created_at).toLocaleString()}</div></div></div>)}</div></section></div>
+    <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Who">
+      <button onClick={() => setWho("all")} className={`rounded-full border px-4 py-2 text-sm font-semibold ${who === "all" ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>Everyone ({people.length})</button>
+      {people.map(p => <button key={p.id} onClick={() => setWho(p.id)} className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${who === p.id ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}><span className={`size-2 rounded-full ${online(p.id) ? "bg-success" : "bg-muted-foreground/40"}`} />{p.fullName}<span className="text-xs opacity-70">{p.role}</span></button>)}
+    </div>
+    <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(c => <div key={c.label} className={`rounded-2xl p-4 ${c.tone}`}><div className="flex items-center gap-2 text-sm">{c.icon}{c.label}</div><div className="mt-2 text-2xl font-bold">{c.value}</div></div>)}</div>
+    <JourneyAgentMap usage={usage} names={names} />
+    <div className="mb-8 grid gap-6 lg:grid-cols-2">
+      <section className="rounded-3xl border bg-card p-5"><h2 className="mb-3 font-display text-lg font-bold">Activity · last 24 hours</h2>
+        <ResponsiveContainer width="100%" height={220}><AreaChart data={hours}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="hour" fontSize={11} interval={3} /><YAxis fontSize={11} allowDecimals={false} /><Tooltip /><Area type="monotone" dataKey="actions" name="Page visits & actions" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.25} /><Area type="monotone" dataKey="calls" name="Agent calls" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.25} /></AreaChart></ResponsiveContainer>
+      </section>
+      <section className="rounded-3xl border bg-card p-5"><h2 className="mb-3 font-display text-lg font-bold">Calls by agent</h2>
+        <ResponsiveContainer width="100%" height={220}><BarChart data={byAgent}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" fontSize={11} /><YAxis fontSize={11} allowDecimals={false} /><Tooltip /><Bar dataKey="calls" name="Calls" fill="var(--chart-1)" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer>
+      </section>
+      <section className="rounded-3xl border bg-card p-5"><h2 className="mb-3 font-display text-lg font-bold">Most visited pages</h2>
+        {byModule.length === 0 ? <Empty>No visits yet.</Empty> : <ResponsiveContainer width="100%" height={220}><BarChart data={byModule} layout="vertical"><XAxis type="number" fontSize={11} allowDecimals={false} /><YAxis type="category" dataKey="name" width={100} fontSize={11} /><Tooltip /><Bar dataKey="visits" name="Visits" fill="var(--chart-3)" radius={[0, 6, 6, 0]} /></BarChart></ResponsiveContainer>}
+      </section>
+      <section className="rounded-3xl border bg-card p-5"><h2 className="mb-3 font-display text-lg font-bold">Latest activity</h2>
+        {events.length === 0 ? <Empty>Activity appears when someone opens a page or uses an agent.</Empty> : <div className="max-h-56 space-y-2 overflow-y-auto">{events.slice(0, 25).map(e => <div key={e.id} className="flex items-center gap-3 text-sm">{e.status === "failed" ? <XCircle className="size-4 text-destructive" /> : e.status === "running" ? <CircleDot className="size-4 text-primary" /> : <CheckCircle2 className="size-4 text-success" />}<span className="min-w-0 flex-1 truncate">{who === "all" && <b>{names[e.user_id] ?? "User"} · </b>}{e.kind.replaceAll("_", " ")} · {e.agent ?? modLabel(e.module)}</span><span className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="size-3" />{new Date(e.created_at).toLocaleTimeString()}</span></div>)}</div>}
+      </section>
+    </div>
   </div>;
 }
