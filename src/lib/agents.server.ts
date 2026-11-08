@@ -2,6 +2,7 @@ import { languageFollowUp, withLanguage } from "./chat-chart.rules";
 import { conversationContext } from "./chat-context.rules";
 import { chatLocale, humanColumn, humanValue, visibleResultColumns } from "./chat-presentation.rules";
 import { readAllRows } from "./pagination";
+import { coachIdentity } from "./coach-greeting.server";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
@@ -629,6 +630,9 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
     .gte("created_at", sess.started_at)
     .order("created_at").order("id")
     .range(from, to));
+  const identity = await coachIdentity(opts.teamId, opts.userId);
+  const hasIntroduced = hist.some(h => h.role === "assistant");
+  const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself or say hello again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden block coaching scope.`;
   const context = { ...b, decision, signal, stage, turn_count: sess.turn_count };
   const contextValues = valuesOf(context);
   const history = hist.map((h) => ({ role: (h.role === "user" ? "user" : "assistant") as "user" | "assistant", content: h.content }));
@@ -639,7 +643,7 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const runtime = await (await import('./agent-production.server')).productionLlm('coach', opts.usageContext);
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await runtime.call(
-      [{ role: "system", content: `${COACH_SYSTEM}\n\n${COACH_CONTRACT}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
+      [{ role: "system", content: `${COACH_SYSTEM}\n\n${COACH_CONTRACT}\n\n${persona}\n\nContext:\n${JSON.stringify(context)}` }, ...history, { role: "user", content: `${message}${feedback}` }],
       COACH_SCHEMA,
     );
     model = r.model;
