@@ -1,5 +1,9 @@
 # Roadmap
 
+## Natural manager chat
+- [ ] Improve context-aware team conversation and grounded human-language responses without changing provider models or privacy rules.
+- [ ] Make result tables and charts use readable labels, statuses and units; verify real manager follow-ups and targeted tests.
+
 ## Prompt 3B corrections (no application data changes)
 - [x] Supplied migration 0051 applied verbatim and read back; tested rejection versus deletion and read-only history.
 - [x] Simulated-history check uses engine starter/reachability rules; closure scope excludes pre-Follow-up history without changing it.
