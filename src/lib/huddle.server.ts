@@ -140,7 +140,7 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
     ? ""
     : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team. ${historySentence(seq[0] ?? "", ctx.focusItem, histById.get(seq[0] ?? ""))}${connectionSentence(strengths, ctx.focusItem)}${trialNote}`;
   const validators = runValidators({ seq, role, blocks: cat.blocks, eligible, edges: cat.edges, sourceIds: cat.sourceIds, rationale, ctx });
-  (calls[calls.length - 1] as Record<string, unknown>).explanation = rationale;
+  (calls[calls.length - 1] as Record<string, unknown>)["explanation"] = rationale;
   return { analysis: a, ctx, eligible, scored, seq, validators, calls, catalog: cat, rationale, history: histById };
 }
 
