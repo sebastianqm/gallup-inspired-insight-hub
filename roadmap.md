@@ -1,5 +1,10 @@
 # Roadmap
 
+## Named Coach greetings
+- [ ] Add names, persona and labels without changing coaching safeguards.
+- [ ] Automatic empty/welcome-back greetings, last-five variety, language and four-second fallback; traces and no-turn storage.
+- [ ] Test identity, repetition, turn count and placeholder handling; verify real manager flow and supply examples.
+
 ## Department Coach portraits
 - [x] Eight fictional 512px JPG portraits compressed (30–46KB), existing departments verified, shared helper with 10 passing department/default tests.
 - [x] Coach card, header, assistant replies, navigation, CTAs and journey map/popups use portraits and AI labels; real Dev card/map/popup verified, build OK, portrait sheet supplied.
