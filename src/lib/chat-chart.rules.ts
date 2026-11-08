@@ -1,8 +1,9 @@
 // Pure helpers that turn a Data Agent result table into a chart, and strip model-written chart code.
+import { humanColumn, humanValue, type ChatLocale } from "./chat-presentation.rules";
 export type ChartRow = Record<string, string | number | boolean | null>;
 export type ChartUnit = "score" | "percent" | "currency" | "count" | "hours" | "number";
 export type ChartGroup = { unit: ChartUnit; label: string; series: string[]; domain: [number | "auto", number | "auto"] };
-export type ChartSpec = { x: string; series: string[]; groups: ChartGroup[]; data: Record<string, string | number | null>[] };
+export type ChartSpec = { x: string; kind: "line" | "bar"; series: string[]; groups: ChartGroup[]; data: Record<string, string | number | null>[] };
 export type ChartLayout = "separate" | "dual";
 
 /** Presentation requests reuse the previous result; they are not new data questions. */
@@ -39,11 +40,13 @@ function num(v: unknown): number | null {
   return null;
 }
 
-/** Returns a chart only for time series: one date/wave column plus at least one numeric column and 2+ rows. */
-export function chartFromRows(columns: string[], rows: ChartRow[]): ChartSpec | null {
+/** Time series become lines; named categories become bars, never charts of internal IDs. */
+export function chartFromRows(columns: string[], rows: ChartRow[], locale: ChatLocale = "en"): ChartSpec | null {
   if (rows.length < 2 || columns.length < 2) return null;
-  const x = columns.find((c) => rows.every((r) => typeof r[c] === "string" && DATE_LIKE.test(String(r[c]))))
-    ?? columns.find((c) => X_NAME.test(c) && rows.every((r) => r[c] !== null && num(r[c]) === null));
+  const unique = (c: string) => new Set(rows.map(r => r[c])).size === rows.length;
+  const time = columns.find((c) => unique(c) && rows.every((r) => typeof r[c] === "string" && DATE_LIKE.test(String(r[c]))))
+    ?? columns.find((c) => unique(c) && X_NAME.test(c) && rows.every((r) => r[c] !== null && num(r[c]) === null));
+  const x = time ?? columns.find(c => /^(item|item_id|focus_item|name|block_name|activity|category|status)$/.test(c) && rows.every(r => typeof r[c] === "string") && new Set(rows.map(r => r[c])).size === rows.length);
   if (!x) return null;
   const series = columns.filter((c) => c !== x && !/(^id$|_id$)/i.test(c) && rows.some((r) => num(r[c]) !== null) && rows.every((r) => r[c] === null || num(r[c]) !== null)).slice(0, 4);
   if (!series.length) return null;
@@ -53,16 +56,17 @@ export function chartFromRows(columns: string[], rows: ChartRow[]): ChartSpec | 
     // Unrecognized columns are isolated, not assumed to share a dimension.
     const group = info.unit === "number" ? undefined : groups.find((g) => g.unit === info.unit);
     if (group) group.series.push(s);
-    else groups.push({ ...info, series: [s] });
+    else groups.push({ ...info, ...(info.unit === "number" ? { label: humanColumn(s, locale) } : {}), series: [s] });
   }
-  const data = [...rows]
-    .sort((a, b) => String(a[x]).localeCompare(String(b[x])))
+  const chronology = (v: unknown) => { const s = String(v); return /^H\d{6}$/.test(s) ? `${s.slice(1,5)}-${s.slice(5,7)}-01` : ({ W0: "2026-02-02", W1: "2026-03-30", W2: "2026-05-11" }[s] ?? s); };
+  const ordered = time ? [...rows].sort((a,b) => chronology(a[x]).localeCompare(chronology(b[x]))) : rows;
+  const data = ordered
     .map((r) => {
       const raw = String(r[x]);
-      const label = DATE_LIKE.test(raw) ? new Date(raw.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : raw;
+      const label = DATE_LIKE.test(raw) ? new Date(raw.slice(0, 10) + "T00:00:00Z").toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : humanValue(x, raw, locale);
       return { [x]: label, ...Object.fromEntries(series.map((s) => [s, num(r[s])])) };
     });
-  return { x, series, groups, data };
+  return { x, kind: time ? "line" : "bar", series, groups, data };
 }
 
 /** Removes fenced code blocks (e.g. mermaid) the model may write; the app draws charts itself. */

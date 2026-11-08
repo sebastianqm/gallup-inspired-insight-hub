@@ -10,8 +10,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
-import { chartFromRows, chartLayoutRequest, languageFollowUp, withLanguage, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
+import { chartFromRows, chartLayoutRequest, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
 import { ResultChart } from "./ResultChart";
+import ReactMarkdown from "react-markdown";
+import { chatLocale, humanColumn, humanValue, visibleResultColumns, type ChatLocale } from "@/lib/chat-presentation.rules";
 
 type Row = Record<string, string | number | boolean | null>;
 type Src = { source_id: string; citation: string; url: string | null; read_in_full: boolean };
@@ -56,24 +58,20 @@ export async function askHuddle(input: { message: string; sessionId: string; blo
 
 function Markdownish({ text }: { text: string }) {
   return (
-    <div className="space-y-1.5 text-sm leading-relaxed">
-      {text.split("\n").filter(Boolean).map((line, i) => {
-        const html = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^[-*]\s+/, "• ");
-        return <p key={i} dangerouslySetInnerHTML={{ __html: html }} />;
-      })}
-    </div>
+    <div className="space-y-1.5 break-words text-sm leading-relaxed [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_a]:underline"><ReactMarkdown>{text}</ReactMarkdown></div>
   );
 }
 
-function ResultTable({ columns, rows }: { columns: string[]; rows: Row[] }) {
+function ResultTable({ columns, rows, locale }: { columns: string[]; rows: Row[]; locale: ChatLocale }) {
   if (!rows.length) return null;
+  const visible = visibleResultColumns(columns);
   return (
-    <div className="mt-2 max-h-48 overflow-auto rounded-md border bg-background">
-      <table className="w-full text-xs">
-        <thead className="bg-muted"><tr>{columns.map((c) => <th key={c} className="px-2 py-1 text-left font-semibold">{c}</th>)}</tr></thead>
+    <div className="mt-3 max-h-72 overflow-auto rounded-md border bg-background">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-muted"><tr>{visible.map((c) => <th key={c} className="px-3 py-2 text-left font-semibold">{humanColumn(c, locale)}</th>)}</tr></thead>
         <tbody>
-          {rows.slice(0, 20).map((r, i) => (
-            <tr key={i} className="border-t">{columns.map((c) => <td key={c} className="px-2 py-1 tabular-nums">{r[c] === null || r[c] === undefined ? "Hidden (under 5 responses)" : String(r[c])}</td>)}</tr>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t align-top">{visible.map((c) => <td key={c} className="min-w-24 px-3 py-2 tabular-nums"><span className="block max-w-64 whitespace-pre-line break-words">{humanValue(c, r[c], locale, r).replace(/ → /g, "\n→ ")}</span></td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -145,12 +143,13 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   }, [storeKey, sessionId]);
   useEffect(() => {
     if (loadedKey.current !== storeKey) return;
-    try { localStorage.setItem(storeKey, JSON.stringify(msgs.slice(-80))); } catch { /* storage full */ }
+    try { localStorage.setItem(storeKey, JSON.stringify(msgs)); } catch { /* storage full */ }
   }, [msgs, storeKey]);
   const [text, setText] = useState("");
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     // Browser extensions/polyfills may return a value; never register it as an effect cleanup.
     scrollChatEnd(endRef.current);
@@ -161,6 +160,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
       askHuddle({ message: v.message, sessionId, blockId, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
     onSuccess: (r, v) => {
       setMsgs((m) => [...m, { role: "assistant", content: r.answer, question: v.message, r }]);
+      inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
     },
     onError: (e) => setMsgs((m) => [...m, { role: "assistant", content: e instanceof Error ? e.message : "Something went wrong.", error: true }]),
@@ -190,11 +190,10 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         return;
       }
     }
-    const language = !force ? languageFollowUp(m) : null;
-    const previous = language ? [...msgs].reverse().find((x) => x.role === "user" && !languageFollowUp(x.content))?.content : undefined;
     setMsgs((x) => [...x, { role: "user", content: m }]);
     setText("");
-    send.mutate({ message: language && previous ? withLanguage(previous, language) : m, ...(force ? { force } : {}) });
+    inputRef.current?.focus();
+    send.mutate({ message: m, ...(force ? { force } : {}) });
   };
   const sentInitial = useRef(false);
   useEffect(() => {
@@ -233,13 +232,14 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         {!msgs.length && <p className="text-sm text-muted-foreground">{coachMode ? "Ask the coach how to prepare, run, or record this block." : "Ask about your team's scores, why a block was recommended, or how to run a block."}</p>}
         {msgs.map((m, i) => {
           const p = m.r?.payload;
+          const locale = chatLocale(m.question ?? m.content);
           return (
-            <div key={i} className={cn("rounded-xl px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-4 border bg-card", m.error && "border-destructive")}>
+            <div key={i} className={cn("min-w-0 rounded-lg px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-1", m.error && "text-destructive")}>
               {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={stripCodeBlocks(m.content)} />}
               {m.r?.agent === "data" && p?.status === "answered" && (
                 <>
-                  {(() => { const spec = chartFromRows(p.columns ?? [], p.rows ?? []); return spec ? <ResultChart spec={spec} layout={m.chartLayout ?? "dual"} /> : null; })()}
-                  <ResultTable columns={p.columns ?? []} rows={p.rows ?? []} />
+                  {(() => { const spec = chartFromRows(p.columns ?? [], p.rows ?? [], locale); return spec ? <ResultChart spec={spec} locale={locale} layout={m.chartLayout ?? "dual"} /> : null; })()}
+                  <ResultTable columns={p.columns ?? []} rows={p.rows ?? []} locale={locale} />
                   {p.sql && (
                     <details className="mt-2 text-xs">
                       <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground"><ChevronDown className="size-3" /> Query used</summary>
@@ -272,6 +272,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
       )}
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
         <Textarea
+          ref={inputRef}
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -283,11 +284,11 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         />
         <Button type="submit" size="icon" disabled={send.isPending} aria-label="Send"><Send /></Button>
       </form>
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      {!msgs.length && <div className="mt-2 flex flex-wrap gap-1.5">
         {(coachMode ? COACH_EXAMPLES : EXAMPLES).map((e) => (
-          <button key={e} type="button" onClick={() => submit(e)} className="rounded-full border bg-card px-2.5 py-1 text-left text-xs hover:bg-secondary">{e}</button>
+          <Button key={e} type="button" variant="outline" onClick={() => submit(e)} className="h-auto whitespace-normal px-2.5 py-1 text-left text-xs">{e}</Button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

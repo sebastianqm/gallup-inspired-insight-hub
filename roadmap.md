@@ -1,5 +1,9 @@
 # Roadmap
 
+## Natural manager chat
+- [x] Full paginated context and natural multilingual team prompts, preserving models, production pins and privacy validators.
+- [x] Human-readable table labels/statuses, line/bar charts and independent scales; 57 targeted tests and real Manager active-plans → team overview → recognition history → English follow-up passed.
+
 ## Prompt 3B corrections (no application data changes)
 - [x] Supplied migration 0051 applied verbatim and read back; tested rejection versus deletion and read-only history.
 - [x] Simulated-history check uses engine starter/reachability rules; closure scope excludes pre-Follow-up history without changing it.
