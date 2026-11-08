@@ -56,10 +56,11 @@ export function summarizeHistory(plans: HistoryPlan[]) {
     if (d === "up") up++; else if (d === "down") down++; else flat++;
   }
   const first = closed.at(-1) ?? null;
+  const lastClosed = closed.map((p) => p.closed_at).filter((d): d is string => !!d).sort().at(-1) ?? null;
   return {
     total: closed.length,
     firstDate: first ? String(first.created_at).slice(0, 10) : null,
-    lastClosed: closed[0]?.closed_at ? String(closed[0].closed_at).slice(0, 10) : null,
+    lastClosed: lastClosed ? lastClosed.slice(0, 10) : null,
     up, flat, down, hidden,
   };
 }

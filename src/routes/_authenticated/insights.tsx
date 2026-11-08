@@ -97,7 +97,7 @@ function Insights() {
     .filter((p) => p.focus_item === selId && visibleResult(p))
     .map((p) => {
       const fu = p.plan_followups!;
-      const date = String(p.closed_at ?? fu.followup_date).slice(0, 10);
+      const date = String(fu.pulse_closed_at ?? p.closed_at ?? fu.followup_date).slice(0, 10);
       return { ts: Date.parse(`${date}T12:00:00`), date, planId: p.plan_id, number: planNumber(history.data, p.plan_id) ?? 0, value: Number(fu.pulse_score), answers: Number(fu.n_pulse ?? 0), change: Number(fu.delta), simulated: !!p.is_simulated };
     })
     .sort((a, b) => a.ts - b.ts);
