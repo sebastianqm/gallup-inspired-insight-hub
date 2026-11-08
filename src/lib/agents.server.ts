@@ -627,7 +627,7 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
     .eq("session_id", opts.sessionId)
     .eq("block_id", opts.blockId)
     .gte("created_at", sess.started_at)
-    .order("created_at").order("message_id")
+    .order("created_at").order("id")
     .range(from, to));
   const context = { ...b, decision, signal, stage, turn_count: sess.turn_count };
   const contextValues = valuesOf(context);
@@ -698,7 +698,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   await authorizeAgent?.("orchestrator");
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
-  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("message_id").range(from, to));
+  const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
   const { error: saveMessageError } = await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
   if (saveMessageError) throw new Error("Could not save your message. Please try again.");
   const convoText = conversationContext(convo);

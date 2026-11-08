@@ -44,7 +44,7 @@ export function visibleResultColumns(columns: string[]): string[] {
 export function humanValue(column: string, value: unknown, locale: ChatLocale = "en", row: Record<string, unknown> = {}): string {
   const i = index(locale);
   if (value === null || value === undefined) {
-    const hidden = row.suppressed === true || /^(mean_score|avg_score|favorable_pct)$/.test(column);
+    const hidden = row['suppressed'] === true;
     return (hidden ? ["Hidden to protect privacy", "Oculto por privacidad", "Oculto por privacidade"] : ["Not available", "No disponible", "Não disponível"])[i] ?? "—";
   }
   const raw = String(value);
