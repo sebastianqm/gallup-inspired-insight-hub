@@ -26,7 +26,7 @@ function stats(rows: UsageRow[]) {
 }
 
 const ICONS: Record<string, typeof Database> = { orchestrator: Workflow, data: Database, evidence: Layers, coach: MessageCircle };
-const NODE_Y: Record<string, number> = { data: 140, evidence: 300, coach: 460 };
+const NODE_Y: Record<string, number> = { data: 110, evidence: 360, coach: 610 };
 const EDGE_LABEL: Record<string, string> = { data: "Query running", evidence: "Finding sources", coach: "Coaching" };
 const ago = (iso: string) => { const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000); return s < 20 ? "Now" : s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(iso).toLocaleTimeString(); };
 const word = (s: ReturnType<typeof stats>, id: string) => s.running ? (id === "orchestrator" ? "Routing" : id === "coach" ? "Working" : "Running") : s.live ? "Just active" : "Idle";
@@ -50,7 +50,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
     const active = s.running || s.live;
     return <HoverCard key={a.id} openDelay={100}>
       <HoverCardTrigger asChild>
-        <button onClick={() => setOpen(a.id)} aria-label={`${a.label} details`} className={`w-full rounded-2xl border-2 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${dark ? "border-primary bg-primary text-primary-foreground" : active ? "border-primary bg-card shadow-[0_0_24px_-6px_var(--primary)]" : "border-border bg-card"}`}>
+        <button onClick={() => setOpen(a.id)} aria-label={`${a.label} details`} className={`w-full rounded-2xl border-2 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${dark ? "border-primary bg-primary text-primary-foreground" : active ? "border-primary bg-card shadow-[0_0_24px_-6px_var(--primary)]" : "border-border bg-card"}`}>
           <div className="flex items-start gap-3">
             <div className={`flex items-center border-r pr-3 ${dark ? "border-primary-foreground/30" : ""}`}>{a.id === "coach" ? <CoachPortrait className="size-8" label={false} /> : <Icon className="size-7" strokeWidth={1.6} />}</div>
             <div className="min-w-0 flex-1">
@@ -62,7 +62,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
           <div className={`mt-3 border-t pt-2 text-sm ${dark ? "border-primary-foreground/30" : ""}`}>{s.calls} calls</div>
         </button>
       </HoverCardTrigger>
-      <HoverCardContent className="w-72">
+      <HoverCardContent side="left" align="center" sideOffset={12} className="z-50 w-72">
         <div className="mb-2 flex items-center justify-between"><b>{a.label}</b><Pill tone={active ? "ok" : "soft"}>{word(s, a.id)}</Pill></div>
         {s.last ? <div className="space-y-1 text-sm">
           <div className="rounded-lg bg-muted p-2"><div className="text-xs text-muted-foreground">Last action · {ago(s.last.created_at)}</div><div>{s.last.status} · {names[s.last.user_id] ?? "User"}</div><div className="text-xs text-muted-foreground">{s.last.provider}{s.last.model ? ` / ${s.last.model}` : ""}</div></div>
@@ -85,30 +85,30 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
     </div>
     <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
       <div className="overflow-x-auto rounded-3xl border bg-card [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:18px_18px]">
-        <div className="relative min-w-[760px]" style={{ aspectRatio: "1000 / 600" }}>
-          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 600" aria-hidden>
+        <div className="relative min-w-[760px]" style={{ aspectRatio: "1000 / 720" }}>
+          <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 720" aria-hidden>
             <defs><filter id="jglow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>
             <style>{`.jflow{stroke-dasharray:6 8;animation:jf 1.2s linear infinite}@keyframes jf{to{stroke-dashoffset:-28}}`}</style>
-            {(() => { const live = orch.live || anyLive; const d = "M190,300 L330,300"; return <g>
+            {(() => { const live = orch.live || anyLive; const d = "M190,360 L330,360"; return <g>
               <path id="je-users" d={d} fill="none" stroke={live ? "var(--primary)" : "var(--border)"} strokeWidth={2.5} />
               {live && !paused && <circle r={6} fill="var(--success)" filter="url(#jglow)"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#je-users" /></animateMotion></circle>}
-              <circle cx={190} cy={300} r={5} fill="var(--primary)" /><circle cx={330} cy={300} r={5} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} />
-              {live && <g><rect x={222} y={262} width={76} height={24} rx={12} fill="var(--mint)" /><text x={260} y={278} textAnchor="middle" fontSize={13} fill="var(--mint-foreground)">Routing</text></g>}
+              <circle cx={190} cy={360} r={5} fill="var(--primary)" /><circle cx={330} cy={360} r={5} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} />
+              {live && <g><rect x={222} y={322} width={76} height={24} rx={12} fill="var(--mint)" /><text x={260} y={338} textAnchor="middle" fontSize={13} fill="var(--mint-foreground)">Routing</text></g>}
             </g>; })()}
-            {MAP_AGENTS.slice(1).map(a => { const s = stats(by(a.id)); const y = NODE_Y[a.id] ?? 300; const live = s.live || s.running; const d = `M560,300 C640,300 640,${y} 720,${y}`; return <g key={a.id}>
+            {MAP_AGENTS.slice(1).map(a => { const s = stats(by(a.id)); const y = NODE_Y[a.id] ?? 360; const live = s.live || s.running; const d = `M560,360 C640,360 640,${y} 720,${y}`; return <g key={a.id}>
               <path id={`je-${a.id}`} d={d} fill="none" stroke={live ? "var(--primary)" : s.calls ? "var(--muted-foreground)" : "var(--border)"} strokeOpacity={live ? 1 : 0.5} strokeWidth={live ? 3 : 2} className={live && !paused ? "jflow" : undefined} />
               {live && !paused && <circle r={6} fill="var(--success)" filter="url(#jglow)"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href={`#je-${a.id}`} /></animateMotion></circle>}
-              <circle cx={560} cy={300} r={5} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} />
+              <circle cx={560} cy={360} r={5} fill="var(--card)" stroke="var(--primary)" strokeWidth={2} />
               <circle cx={720} cy={y} r={5} fill={live ? "var(--primary)" : "var(--muted-foreground)"} />
-              {live && a.id !== "evidence" && <g><rect x={570} y={(300 + y) / 2 - 34} width={124} height={24} rx={12} fill="var(--mint)" /><text x={632} y={(300 + y) / 2 - 18} textAnchor="middle" fontSize={13} fill="var(--mint-foreground)">{EDGE_LABEL[a.id]}</text></g>}
-              {live && a.id === "evidence" && <g><rect x={578} y={270} width={110} height={22} rx={11} fill="var(--mint)" /><text x={633} y={285} textAnchor="middle" fontSize={12} fill="var(--mint-foreground)">{EDGE_LABEL[a.id]}</text></g>}
+              {live && a.id !== "evidence" && <g><rect x={570} y={(360 + y) / 2 - 34} width={124} height={24} rx={12} fill="var(--mint)" /><text x={632} y={(360 + y) / 2 - 18} textAnchor="middle" fontSize={13} fill="var(--mint-foreground)">{EDGE_LABEL[a.id]}</text></g>}
+              {live && a.id === "evidence" && <g><rect x={578} y={330} width={110} height={22} rx={11} fill="var(--mint)" /><text x={633} y={345} textAnchor="middle" fontSize={12} fill="var(--mint-foreground)">{EDGE_LABEL[a.id]}</text></g>}
             </g>; })}
           </svg>
           <div className="absolute" style={{ left: "2%", top: "50%", width: "17%", transform: "translateY(-50%)" }}>
             <div className="rounded-2xl border-2 bg-card p-4 shadow-sm"><div className="flex items-center gap-3"><UsersIcon className="size-7" strokeWidth={1.6} /><div className="border-l pl-3"><b className="font-display">Users</b><div className="text-sm text-muted-foreground">{online} online</div></div></div></div>
           </div>
           <div className="absolute" style={{ left: "33%", top: "50%", width: "23%", transform: "translateY(-50%)" }}>{card(MAP_AGENTS[0]!, orch, true)}</div>
-          {MAP_AGENTS.slice(1).map(a => <div key={a.id} className="absolute" style={{ left: "72%", top: `${((NODE_Y[a.id] ?? 300) / 600) * 100}%`, width: "26%", transform: "translateY(-50%)" }}>{card(a, stats(by(a.id)))}</div>)}
+          {MAP_AGENTS.slice(1).map(a => <div key={a.id} className="absolute" style={{ left: "72%", zIndex: 1, top: `${((NODE_Y[a.id] ?? 360) / 720) * 100}%`, width: "25%", transform: "translateY(-50%)" }}>{card(a, stats(by(a.id)))}</div>)}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t bg-card/80 px-5 py-3 text-sm">
           <span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-success" />Running</span>
