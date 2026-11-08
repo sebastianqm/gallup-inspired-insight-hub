@@ -40,8 +40,9 @@ export async function processConnectionLearning(planId?: string, actorId?: strin
     }
     return {processed:true,jobId:job.id,status:'completed',suggestions:output.suggestions.length};
   }catch(error){
-    const pause=error instanceof GatewayError && ([402,403,429].includes(error.httpStatus??0)) || error instanceof Error && /refused/.test(error.message);
-    const message=error instanceof GatewayError?`Learning paused or failed: ${error.code}; provider result ${error.outcome}`:error instanceof Error?error.message:'Learning failed';
+    const status=(error as {statusCode?:number})?.statusCode??0;
+    const pause=[401,402,403,429].includes(status) || error instanceof Error && /refused|No AI connection|not allowed/.test(error.message);
+    const message=status?`Learning paused or failed: provider status ${status}`:error instanceof Error?error.message:'Learning failed';
     const saved=await db.rpc('finish_block_learning',{p_job:job.id,p_token:job.token,p_status:pause?'paused':'failed',p_result:json({context,model:responseModel,usage:providerUsage}),p_error:message,p_pause:pause});
     if(saved.error)throw new Error('Learning result could not be saved; task requires recovery');
     return {processed:true,jobId:job.id,status:pause?'paused':'failed',error:message};

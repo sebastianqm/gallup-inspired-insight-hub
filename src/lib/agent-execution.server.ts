@@ -21,7 +21,7 @@ export function configuredKey(config:AgentConfiguration,keys:ExecutionKeys) {
 }
 /** Resolves credential + model for any provider, including Azure OpenAI / AI Foundry. Key stays server-side. */
 export async function resolveModel(config:AgentConfiguration,keys:ExecutionKeys) {
-  if(config.credential==='lovable'){const {builtinLovableEnabled}=await import('./provider-account.server');if(!(await builtinLovableEnabled()))throw new Error('The built-in Lovable AI connection is disabled.');}
+  if(config.credential==='lovable')throw new Error('Lovable AI is not allowed. Assign this agent its own AI connection.');
   const key=config.credential.startsWith('account:') ? await resolveProviderCredential(config) : configuredKey(config,keys);
   if(config.provider==='azure'){
     const {azureSettings}=await import('./provider-account.server');
