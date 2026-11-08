@@ -195,7 +195,12 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
     onSuccess: (r, v) => {
       const at = new Date().toISOString();
       const a = r.payload.analyst;
-      const analystMsg: Msg[] = a ? [{ role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
+      const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
+      const invites = es
+        ? [`Buena pregunta. Déjame invitar a ${a?.name} a la conversación, que tiene los datos de tu equipo.`, `Para esto conviene tener los números reales. ${a?.name}, ¿nos acompañas un momento?`, `Voy a sumar a ${a?.name}, nuestro analista; él o ella mira los datos y luego yo te ayudo a llevarlo a la acción.`]
+        : [`Good question. Let me bring ${a?.name} into the conversation; they have your team's numbers.`, `This one needs real data. ${a?.name}, could you join us for a moment?`, `I'll pull in ${a?.name}, our analyst, to check the data, and then we'll turn it into action together.`];
+      const inviteMsg: Msg[] = a ? [{ role: "assistant", content: invites[Math.floor(Math.random() * invites.length)]!, at, face: "coach" }] : [];
+      const analystMsg: Msg[] = a ? [...inviteMsg, { role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
       setMsgs((m) => [...m, ...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }]);
       onReply?.(v.message, [a?.answer ?? "", r.answer].join(" "));
       inputRef.current?.focus();
