@@ -194,7 +194,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const send = useMutation({
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
       askHuddle({ message: v.message, sessionId, blockId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
-    onSuccess: (r, v) => {
+    onSuccess: async (r, v) => {
       const at = new Date().toISOString();
       const a = r.payload.analyst;
       const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
