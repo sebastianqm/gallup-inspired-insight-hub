@@ -1,5 +1,5 @@
 export type GreetingLanguage = "en" | "es";
-export const GREETING_TIMEOUT_MS = 4000;
+export const GREETING_TIMEOUT_MS = 7000;
 export const WELCOME_BACK_MS = 8 * 3600000;
 
 export function managerFirstName(fullName?: string | null) {

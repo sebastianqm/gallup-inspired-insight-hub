@@ -22,5 +22,5 @@ describe("Coach greetings", () => {
   it("falls back to browser Spanish", () => expect(greetingLanguage(null, "es-MX")).toBe("es"));
   it("does not welcome back before eight hours", () => expect(welcomeBackDue(new Date(0).toISOString(), 8 * 3600000)).toBe(false));
   it("welcomes back after eight hours", () => expect(welcomeBackDue(new Date(0).toISOString(), 8 * 3600000 + 1)).toBe(true));
-  it("limits model greeting to four seconds", () => expect(GREETING_TIMEOUT_MS).toBe(4000));
+  it("limits model greeting to seven seconds", () => expect(GREETING_TIMEOUT_MS).toBe(7000));
 });
