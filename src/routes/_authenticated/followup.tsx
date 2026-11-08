@@ -132,6 +132,8 @@ function FollowUp() {
             );
           })}
         </div>
+          </>;
+        })()}
         </>
       )}
       {role === "Manager" && <FinancialImpactPanel />}
