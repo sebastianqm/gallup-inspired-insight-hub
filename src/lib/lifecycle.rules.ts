@@ -1,3 +1,4 @@
+import { MIN_EVIDENCE_RESULTS } from "./evidence.rules";
 export const DEFAULT_ACTIVE_BLOCK_LIMIT = 20;
 export function canManageLimit(role: string) { return role === "hr" || role === "developer"; }
 export function planStage(plan: { status: string; is_draft?: boolean }) {
@@ -16,8 +17,9 @@ export function hasRunningArea(plans: { status: string; focus_item: string | nul
 export function proposalDecision(reviewed: boolean, matches: string[], active: number, limit = DEFAULT_ACTIVE_BLOCK_LIMIT) {
   return reviewed && matches.length === 0 && active < limit ? "auto_approved" : "pending";
 }
+/** Illustration only from "Early signal" or better under the shared evidence rule (3+ results). */
 export function teamScenario(baseline: number | null, delta: number | null, cycles: number) {
-  if (baseline === null || delta === null || cycles < 10) return null;
+  if (baseline === null || delta === null || cycles < MIN_EVIDENCE_RESULTS) return null;
   return [{ week: "Now", score: baseline }, { week: "6 weeks", score: Math.min(5, Math.max(1, baseline + delta / 2)) }, { week: "12 weeks", score: Math.min(5, Math.max(1, baseline + delta)) }];
 }
 export const START_AFTER_HOURS = 24;
