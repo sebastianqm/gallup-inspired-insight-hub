@@ -6,6 +6,8 @@ describe("coachHandoff", () => {
     expect(coachHandoff("¿Cómo salió mi equipo en la última encuesta?")).toBe("data");
     expect(coachHandoff("How is my team doing on Q04?")).toBe("data");
     expect(coachHandoff("¿Cuál es el ítem más bajo?")).toBe("data");
+    expect(coachHandoff("how the team is doing overall")).toBe("data");
+    expect(coachHandoff("¿Cómo va el equipo?")).toBe("data");
   });
   it("brings the evidence analyst for research", () => {
     expect(coachHandoff("¿Qué evidencia hay de que esto funciona?")).toBe("evidence");
