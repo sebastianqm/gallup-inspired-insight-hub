@@ -17,7 +17,8 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, GripVertical, Home, MessageCircleHeart, Plus, RotateCcw, Save, Sparkles, Trash2, User } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, GripVertical, Home, Plus, RotateCcw, Save, Sparkles, Trash2, User } from "lucide-react";
+import { CoachPortrait } from "@/components/hu/CoachPortrait";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { analyzeTeam, deletePlan, getEligible, recommendPlan, savePlan } from "@/lib/huddle.functions";
@@ -420,7 +421,7 @@ function Builder() {
           <h2 className="mt-2 font-display text-xl font-bold">Plan #{planNumber(plans.data, plan.plan_id) ?? plan.plan_id} accepted</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Your team sees the plan in My team plan within 24 hours — or as soon as the first member opens it. The Follow-up pulse is scheduled for {followUpPreview}.</p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            <Link to="/coach" search={{ plan: plan.plan_id }}><Button><MessageCircleHeart /> Next: prepare the conversation</Button></Link>
+            <Link to="/coach" search={{ plan: plan.plan_id }}><Button><CoachPortrait className="size-5" label={false} /> Next: prepare the conversation · AI coach</Button></Link>
             <Link to="/"><Button variant="outline"><Home /> Back to Home</Button></Link>
           </div>
         </Panel>

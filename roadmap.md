@@ -1,5 +1,10 @@
 # Roadmap
 
+## Department Coach portraits
+- [x] Eight fictional 512px JPG portraits compressed (30–46KB), existing departments verified, shared helper with 10 passing department/default tests.
+- [x] Coach card, header, assistant replies, navigation, CTAs and journey map/popups use portraits and AI labels; real Dev card/map/popup verified, build OK, portrait sheet supplied.
+- [ ] Manager Coach header/reply browser acceptance — current managed session cannot access Coach; no roles, permissions or agent/data changes made.
+
 ## Natural manager chat
 - [x] Full paginated context and natural multilingual team prompts, preserving models, production pins and privacy validators.
 - [x] Human-readable table labels/statuses, line/bar charts and independent scales; 57 targeted tests and real Manager active-plans → team overview → recognition history → English follow-up passed.

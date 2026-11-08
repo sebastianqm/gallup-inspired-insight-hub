@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- CoachPortrait shares frontend-only department identity; no agent behavior changes.
 - Chat chart units and presentation requests use tested pure rules in chat-chart.rules.ts; ResultChart uses independent labeled axes for two dimensions and separate plots for more, reusing prior data for layout requests.
 - Contextual help uses the shared Hint/HelpLabel and design-system tooltips; Button exposes explicit help and icon-label fallbacks so actions keep their original behavior.
 - Recommendation logic (eligibility, scoring, sequencing, validators) lives in `src/lib/engine.ts` as pure functions with tests; AI never scores or invents blocks.

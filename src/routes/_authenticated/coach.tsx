@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCopy } from "@/lib/app-config";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Check, Clock, MessageCircleHeart, User } from "lucide-react";
+import { Check, Clock, User } from "lucide-react";
+import { CoachPortrait } from "@/components/hu/CoachPortrait";
 import { useApp } from "@/lib/app-state";
 import { blocksQ, plansQ, itemsQ } from "@/lib/queries";
 import { planStage } from "@/lib/lifecycle.rules";
@@ -97,9 +98,9 @@ function Coach() {
             {b ? (
               <>
                 <header className="flex items-start gap-3 border-b bg-mint/40 p-5">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground"><MessageCircleHeart className="size-5" /></span>
+                  <CoachPortrait className="size-11" label={false} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-muted-foreground">Coaching you on</div>
+                    <div className="text-xs font-semibold text-muted-foreground">AI coach · Coaching you on</div>
                     <div className="font-display text-lg font-bold leading-tight">{b.name}</div>
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{b.objective}</p>
                   </div>

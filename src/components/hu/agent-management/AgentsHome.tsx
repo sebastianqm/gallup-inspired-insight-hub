@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pill } from '@/components/hu/kit';
 import { Hint } from '@/components/hu/Hint';
+import { CoachPortrait } from '@/components/hu/CoachPortrait';
 
 type Overview = Awaited<ReturnType<typeof api.getAgentsOverview>>;
 type Credential = Overview['credentials'][number];
@@ -117,7 +118,7 @@ export function AgentsHome({ data, onOpenConnections }: { data: Overview; onOpen
     const Icon = icons[key] ?? Bot;
     const deployed = a.mode === 'deployed';
     return <article key={key} className={`flex flex-col rounded-2xl p-5 ${key === 'orchestrator' ? 'bg-primary text-primary-foreground' : 'border bg-card'}`}>
-      <div className="flex items-center gap-2"><Icon className="size-5" /><h3 className="font-display text-base font-bold leading-tight">{a.name}</h3></div>
+      <div className="flex items-center gap-2">{key === 'coach' ? <CoachPortrait className="size-5" label={false} /> : <Icon className="size-5" />}<div><h3 className="font-display text-base font-bold leading-tight">{a.name}</h3>{key === 'coach' && <span className="text-xs text-muted-foreground">AI coach</span>}</div></div>
       <div className="mt-3 text-xs opacity-80">Using now</div>
       <div className="text-sm font-semibold">{deployed ? `${providerName[a.provider ?? ''] ?? a.provider}` : 'Built-in default'}</div>
       <div className="break-words text-xs opacity-80">{deployed ? a.model : 'Original production setup'}</div>
