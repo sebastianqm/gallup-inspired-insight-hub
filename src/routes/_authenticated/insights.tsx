@@ -3,12 +3,14 @@ import { useCopy } from "@/lib/app-config";
 import { ArrowRight, ArrowDownRight, ArrowUpRight, Minus, ShieldCheck, Sparkles, Target, Trophy, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/lib/app-state";
 import { itemsQ, scoresQ, waveShortLabel, wavesQ } from "@/lib/queries";
-import { PageTitle, PrivacyHidden, fmt } from "@/components/hu/kit";
+import { getManagerPlanHistory } from "@/lib/plan-screens.functions";
+import { visibleResult } from "@/lib/plan-screens.rules";
+import { PageTitle, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 import { HelpLabel } from "@/components/hu/Hint";
-import { cn } from "@/lib/utils";
+import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
@@ -36,15 +38,17 @@ type Score = { team_id: string | null; wave_id: string | null; item_id: string |
 
 function Insights() {
   const copy = useCopy();
-  const { teamId } = useApp();
+  const { teamId, role } = useApp();
   const [group, setGroup] = useState("all");
   const [picked, setPicked] = useState<string | null>(null);
   const [fromW, setFromW] = useState<string>("");
   const [toW, setToW] = useState<string>("");
+  const [months, setMonths] = useState<number | null>(null);
   const { data: scores, isLoading } = useQuery(scoresQ(teamId));
   const { data: allScores } = useQuery(scoresQ());
   const { data: items } = useQuery(itemsQ);
   const { data: waves } = useQuery(wavesQ);
+  const history = useQuery({ queryKey: ["manager-history", teamId], queryFn: () => getManagerPlanHistory(), enabled: role === "Manager" });
   const label = (id: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   const s = (scores ?? []) as Score[];
@@ -79,14 +83,31 @@ function Insights() {
   const fromIdx = fromW ? allW.findIndex((w) => w.wave_id === fromW) : 0;
   const toIdx = toW ? allW.findIndex((w) => w.wave_id === toW) : allW.length - 1;
   const rangeW = allW.slice(Math.max(0, Math.min(fromIdx, toIdx)), Math.max(fromIdx, toIdx) + 1);
-  const preset = (months: number | null) => { setToW(""); setFromW(months == null ? "" : allW[Math.max(0, allW.length - months)]?.wave_id ?? ""); };
-  const activePreset = toW ? null : !fromW ? "all" : String(allW.length - allW.findIndex((w) => w.wave_id === fromW));
-  const trend = rangeW.map((w) => {
-    const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === sel?.id);
-    return { wave: waveShortLabel(w.wave_id), team: x?.mean_score != null ? Number(x.mean_score) : null };
-  }).filter((t) => t.team != null);
-  const periodAvg = trend.length ? trend.reduce((a, t) => a + (t.team ?? 0), 0) / trend.length : null;
-  const periodChange = trend.length > 1 ? (trend.at(-1)!.team ?? 0) - (trend[0]!.team ?? 0) : null;
+  // Presets mean months back from today; the From/To selects pick a wave range instead.
+  const preset = (m: number | null) => { setMonths(m); setToW(""); setFromW(""); };
+  const activePreset = months != null ? String(months) : !fromW && !toW ? "all" : null;
+  /** Survey point names: date and type, never the wave code. */
+  const waveName = (id: string) => (id === "W0" ? "Baseline survey" : id === "W1" || id === "W2" ? "Recognition check (Q04 only)" : "Monthly survey");
+  const selId = sel?.id;
+  const surveyAll = (waves ?? []).map((w) => {
+    const x = s.find((y) => y.wave_id === w.wave_id && y.item_id === selId);
+    return x?.mean_score != null ? { ts: Date.parse(`${w.wave_date}T12:00:00`), label: `${waveShortLabel(w.wave_id)} · ${waveName(w.wave_id)}`, value: Number(x.mean_score) } : null;
+  }).filter((p): p is { ts: number; label: string; value: number } => !!p);
+  const pulseAll = (history.data ?? [])
+    .filter((p) => p.focus_item === selId && visibleResult(p))
+    .map((p) => {
+      const fu = p.plan_followups!;
+      const date = String(p.closed_at ?? fu.followup_date).slice(0, 10);
+      return { ts: Date.parse(`${date}T12:00:00`), date, planId: p.plan_id, number: planNumber(history.data, p.plan_id) ?? 0, value: Number(fu.pulse_score), answers: Number(fu.n_pulse ?? 0), change: Number(fu.delta), simulated: !!p.is_simulated };
+    })
+    .sort((a, b) => a.ts - b.ts);
+  const startTs = months != null ? Date.now() - months * 30.44 * 86400000 : rangeW[0] ? Date.parse(`${rangeW[0].wave_date}T00:00:00`) : -Infinity;
+  const surveyPts = months != null ? surveyAll.filter((p) => p.ts >= startTs) : surveyAll.filter((p) => rangeW.some((w) => Date.parse(`${w.wave_date}T12:00:00`) === p.ts));
+  const pulsePts = pulseAll.filter((p) => p.ts >= startTs);
+  const periodAvg = surveyPts.length ? surveyPts.reduce((a, t) => a + t.value, 0) / surveyPts.length : null;
+  const periodChange = surveyPts.length > 1 ? surveyPts.at(-1)!.value - surveyPts[0]!.value : null;
+  const lastFull = (waves ?? []).filter((w) => w.wave_type === "baseline" || w.wave_type === "historical_monthly").at(-1)?.wave_date ?? null;
+  const lastRec = (waves ?? []).filter((w) => w.wave_type === "pulse_1" || w.wave_type === "pulse_2").at(-1)?.wave_date ?? null;
   const radar = rows.map((r) => ({ item: r.id, team: r.mean, company: r.company ?? null }));
 
   return (
@@ -175,37 +196,85 @@ function Insights() {
                         <button key={k} onClick={() => preset(m)} className={cn("rounded-full px-2.5 py-1 text-xs font-semibold transition", activePreset === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{m == null ? "All" : `${m}M`}</button>
                       ))}
                     </div>
-                    <select aria-label="From" value={allW[Math.max(0, Math.min(fromIdx, toIdx))]?.wave_id ?? ""} onChange={(e) => setFromW(e.target.value)} className="rounded-full border bg-card px-2 py-1 text-xs">
-                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)}</option>)}
+                    <select aria-label="From" value={allW[Math.max(0, Math.min(fromIdx, toIdx))]?.wave_id ?? ""} onChange={(e) => { setMonths(null); setFromW(e.target.value); }} className="rounded-full border bg-card px-2 py-1 text-xs">
+                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)} · {waveName(w.wave_id)}</option>)}
                     </select>
                     <span className="text-xs text-muted-foreground">to</span>
-                    <select aria-label="To" value={allW[Math.max(fromIdx, toIdx)]?.wave_id ?? ""} onChange={(e) => setToW(e.target.value)} className="rounded-full border bg-card px-2 py-1 text-xs">
-                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)}</option>)}
+                    <select aria-label="To" value={allW[Math.max(fromIdx, toIdx)]?.wave_id ?? ""} onChange={(e) => { setMonths(null); setToW(e.target.value); }} className="rounded-full border bg-card px-2 py-1 text-xs">
+                      {allW.map((w) => <option key={w.wave_id} value={w.wave_id}>{waveShortLabel(w.wave_id)} · {waveName(w.wave_id)}</option>)}
                     </select>
                   </div>
                 </div>
-                {periodAvg != null && <div className="mt-2 flex gap-4 text-xs text-muted-foreground"><span>Period average <b className="tabular-nums text-foreground">{fmt(periodAvg, 2)}</b></span>{periodChange != null && <span>Change in period <Delta v={periodChange} /></span>}<span>{trend.length} surveys</span></div>}
+                {periodAvg != null && <div className="mt-2 flex gap-4 text-xs text-muted-foreground"><span>Period average <b className="tabular-nums text-foreground">{fmt(periodAvg, 2)}</b></span>{periodChange != null && <span>Change in period <Delta v={periodChange} /></span>}<span>{surveyPts.length} surveys</span></div>}
+                {surveyPts.length === 0 && <p className="mt-2 text-xs text-muted-foreground">No company survey in these dates. Plan follow-up pulses appear when a plan on this item closes.</p>}
                 <div className="mt-2 h-60">
-                  {trend.length > 1 ? (
+                  {surveyPts.length + pulsePts.length > 0 ? (
                     <ResponsiveContainer>
-                      <AreaChart data={trend}>
-                        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.3} /><stop offset="100%" stopColor="var(--primary)" stopOpacity={0} /></linearGradient></defs>
+                      <ComposedChart>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis dataKey="wave" tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={16} stroke="var(--muted-foreground)" />
+                        <XAxis type="number" dataKey="ts" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(ts) => new Date(Number(ts)).toLocaleDateString("en-US", { month: "short", year: "2-digit" })} tick={{ fontSize: 11 }} minTickGap={24} stroke="var(--muted-foreground)" />
                         <YAxis domain={[1, 5]} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
-                        <Tooltip formatter={(v) => [fmt(v, 2), "Team"]} />
-                        <Area type="monotone" dataKey="team" stroke="var(--primary)" strokeWidth={3} fill="url(#g)" dot={{ r: 5, fill: "var(--primary)" }} />
-                        {sel.company != null && <Line dataKey={() => sel.company} stroke="var(--muted-foreground)" strokeDasharray="4 4" dot={false} />}
-                      </AreaChart>
+                        <Tooltip content={<OverTimeTip />} />
+                        <Line data={surveyPts} dataKey="value" name="Survey" stroke="var(--primary)" strokeWidth={3} dot={{ r: 5, fill: "var(--primary)" }} isAnimationActive={false} />
+                        <Scatter data={pulsePts} dataKey="value" name="Plan follow-up pulse" fill="var(--peach-foreground)" isAnimationActive={false} />
+                      </ComposedChart>
                     </ResponsiveContainer>
                   ) : (
                     <div className="grid h-full place-items-center rounded-2xl bg-muted/50 text-center text-sm text-muted-foreground">No measurements for this item in the selected dates.<br />Try a wider range.</div>
                   )}
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">Last full survey: {fmtDate(lastFull)} · Last recognition check: {fmtDate(lastRec)} · Last plan follow-up pulse on this item: {pulseAll.length ? fmtDate(pulseAll.at(-1)!.date) : "none"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Follow-up pulses ask one question to the team at the end of a plan. They are not full surveys, so they are shown as separate dots, not joined to the survey line.</p>
+                {pulseAll.length > 0 && (
+                  <div className="mt-3 overflow-x-auto">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan follow-up pulses for {sel.id}</div>
+                    <table className="mt-2 w-full text-sm">
+                      <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-1">Closed</th><th>Plan</th><th className="text-right">Pulse score</th><th className="text-right">Answers</th><th className="text-right">Change</th><th></th></tr></thead>
+                      <tbody>
+                        {pulseAll.map((p) => (
+                          <tr key={p.planId} className="border-b last:border-0">
+                            <td className="py-1.5">{fmtDate(p.date)}</td>
+                            <td>Plan #{p.number}</td>
+                            <td className="text-right tabular-nums">{fmt(p.value, 2)}</td>
+                            <td className="text-right tabular-nums">{p.answers}</td>
+                            <td className="text-right tabular-nums">{signed(p.change)}</td>
+                            <td className="text-right">{p.simulated && <Pill>Simulated history</Pill>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </section>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Date-only strings are shown as local calendar dates, never shifted by time zones. */
+const fmtDate = (d: string | null | undefined) => {
+  if (!d) return "—";
+  const s = String(d);
+  return new Date(s.length <= 10 ? `${s}T12:00:00` : s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
+
+/** Tooltip for the Over time chart: surveys by date and type; pulses with plan number, score, answers and change. */
+function OverTimeTip({ active, payload }: { active?: boolean; payload?: { payload: Record<string, unknown> }[] }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0]!.payload;
+  return (
+    <div className="rounded-lg border bg-card p-2 text-xs shadow">
+      {typeof p["label"] === "string" ? (
+        <><div className="font-semibold">{p["label"]}</div><div>Team score {fmt(p["value"], 2)}</div></>
+      ) : (
+        <>
+          <div className="font-semibold">Plan #{String(p["number"])} follow-up pulse · {fmtDate(String(p["date"]))}</div>
+          <div>Score {fmt(p["value"], 2)} · {String(p["answers"])} answers · change {signed(p["change"])}</div>
+          {p["simulated"] ? <div className="text-muted-foreground">Simulated history</div> : null}
+        </>
       )}
     </div>
   );

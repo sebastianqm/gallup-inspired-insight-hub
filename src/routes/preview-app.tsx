@@ -62,6 +62,7 @@ function PreviewApp() {
           <div className="flex items-center gap-3"><div className="text-right text-xs"><div className="font-semibold">{p.name}</div><div className="text-muted-foreground">{p.title}</div></div><Bell className="size-4" aria-label="Notifications" /></div>
         </header>
         <main className="space-y-6 px-4 py-8 sm:px-8">
+          {role !== "hr" && <p className="text-xs text-muted-foreground">Preview uses sample data. Real team history, including simulated history, is in Team plans.</p>}
           <Panel tone="lavender" className="text-xs"><b>Notifications · </b>{DEMO_NOTIFICATIONS[role].join(" · ")}</Panel>
           {cur === "home" && <HomeP name={p.name} />}
           {cur === "insights" && <InsightsP title={copy("insights.title")} />}
