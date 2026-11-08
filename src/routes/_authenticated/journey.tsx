@@ -25,7 +25,7 @@ function Journey() {
   const events = pick(data.events);
   const usage = pick(data.usage) as unknown as UsageRow[];
   const totalTokens = usage.reduce((a, u) => a + (u.input_tokens ?? 0) + (u.output_tokens ?? 0), 0);
-  const credits = usage.reduce((a, u) => a + (u.cost === null ? 0 : Number((u as { cost: number | null }).cost)), 0);
+  const credits = usage.reduce((a, u) => a + (u.cost === null ? 0 : Number(u.cost)), 0);
   const onlineCount = people.filter(p => online(p.id)).length;
 
   const byAgent = MAP_AGENTS.map(a => { const r = usage.filter(u => u.agent === a.id); return { name: a.label, calls: r.length, tokens: r.reduce((s, u) => s + (u.input_tokens ?? 0) + (u.output_tokens ?? 0), 0) }; });

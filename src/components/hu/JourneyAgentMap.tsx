@@ -4,7 +4,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Pill } from "@/components/hu/kit";
 
-export type UsageRow = { id: string; agent: string; status: string; created_at: string; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; provider: string; model: string | null; trace_id: string | null; user_id: string };
+export type UsageRow = { id: string; agent: string; status: string; created_at: string; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; provider: string; model: string | null; trace_id: string | null; user_id: string; cost: number | null };
 type Agent = { id: string; icon: string; label: string; sub: string; x: number; y: number };
 export const MAP_AGENTS: Agent[] = [
   { id: "orchestrator", icon: "🧭", label: "Orchestrator", sub: "Routes only", x: 40, y: 50 },
