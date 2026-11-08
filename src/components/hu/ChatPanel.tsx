@@ -44,6 +44,7 @@ export type ChatResult = {
     blockId?: string;
     blockName?: string;
     otherBlocks?: { block_id: string; name: string }[];
+    analyst?: { name: string; agent: "data" | "evidence"; answer: string; payload: ChatResult["payload"] };
   };
 };
 type Msg = { role: "user" | "assistant"; content: string; at?: string; greetingId?: string; face?: "coach" | "analyst"; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
@@ -183,7 +184,10 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
       askHuddle({ message: v.message, sessionId, blockId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
     onSuccess: (r, v) => {
-      setMsgs((m) => [...m, { role: "assistant", content: r.answer, at: new Date().toISOString(), question: v.message, r }]);
+      const at = new Date().toISOString();
+      const a = r.payload.analyst;
+      const analystMsg: Msg[] = a ? [{ role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
+      setMsgs((m) => [...m, ...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }]);
       inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
     },
