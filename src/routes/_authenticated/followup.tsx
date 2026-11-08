@@ -1,4 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { zodValidator } from "@tanstack/zod-adapter";
+import { followupSearchSchema } from "@/lib/followup-search";
 import { useCopy } from "@/lib/app-config";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Lock, MinusCircle, Send, XCircle } from "lucide-react";
@@ -19,6 +21,7 @@ import { FinancialImpactPanel } from "@/components/hu/FinancialImpactPanel";
 import { Empty, Label, PageTitle, Panel, Pill, Stat, fmt, signed } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/followup")({
+  validateSearch: zodValidator(followupSearchSchema),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
