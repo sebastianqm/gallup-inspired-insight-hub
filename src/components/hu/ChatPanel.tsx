@@ -185,7 +185,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const [note, setNote] = useState<string | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [pendingFace, setPendingFace] = useState<"coach" | "analyst" | null>(null);
-  const early = useRef<{ present: boolean } | null>(null);
+  const early = useRef<{ present: boolean; done: Promise<void> } | null>(null);
   const [typingFace, setTypingFace] = useState<"coach" | "analyst" | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -197,7 +197,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
   const send = useMutation({
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
       askHuddle({ message: v.message, sessionId, blockId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
-    onMutate: async (v) => {
+    onMutate: (v) => {
       // Human pacing: when the Coach will need data, it invites the analyst right away, while the answer is still being prepared.
       early.current = null;
       if (!coachMode || !coachHandoff(v.message)) { setPendingFace(coachMode ? "coach" : "analyst"); return; }
@@ -212,19 +212,19 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
         { role: "assistant", notice: "join", who: nm, at, content: es ? `${nm} ${rejoin ? "volvió a" : "se unió a"} la conversación` : `${nm} ${rejoin ? "rejoined" : "joined"} the conversation` },
         { role: "assistant", face: "analyst", at, content: es ? pick(rejoin ? ["¡Acá estoy de nuevo! 👋 Déjame ver…", "De vuelta. A ver qué dicen los números…"] : ["¡Hola! 👋 Déjame mirar los datos.", "¡Hey! Dame un segundo que lo busco."]) : pick(rejoin ? ["Back again! 👋 Let me check…", "I'm back. Let's see what the numbers say…"] : ["Hi! 👋 Let me take a look at the data.", "Hi there! Give me a sec to pull it up."]) },
       ];
-      early.current = { present: true };
       setPendingFace("coach");
-      for (let q = 0; q < steps.length; q++) {
+      early.current = { present: true, done: (async () => { for (let q = 0; q < steps.length; q++) {
         await new Promise((res) => setTimeout(res, q === 0 ? 900 : steps[q]!.notice ? 500 : 1000));
         setMsgs((m) => [...m, steps[q]!]);
         setPendingFace(q === 0 ? null : "analyst");
       }
-      setPendingFace("analyst");
+      setPendingFace("analyst"); })() };
     },
     onSuccess: async (r, v) => {
       const at = new Date().toISOString();
       const a = r.payload.analyst;
       const wasEarly = early.current;
+      if (wasEarly) await wasEarly.done;
       const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
       const invites = es
         ? [`Buena pregunta. Déjame invitar a ${a?.name} a la conversación, que tiene los datos de tu equipo.`, `Para esto conviene tener los números reales. ${a?.name}, ¿nos acompañas un momento?`, `Voy a sumar a ${a?.name}, nuestro analista; él o ella mira los datos y luego yo te ayudo a llevarlo a la acción.`]
