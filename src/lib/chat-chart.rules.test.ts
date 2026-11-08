@@ -60,3 +60,10 @@ describe("languageFollowUp", () => {
     expect(languageFollowUp("usa dos ejes")).toBeNull();
   });
 });
+
+import { languageFollowUp as lf } from "./chat-chart.rules";
+import { it as it2, expect as ex2 } from "vitest";
+it2("detects casual language follow-ups like 'Y en ingles?' and 'ingles'", () => {
+  ex2(lf("Y en ingles?")).toBe("English");
+  ex2(lf("ingles")).toBe("English");
+});

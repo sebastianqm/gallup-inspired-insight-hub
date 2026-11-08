@@ -1,3 +1,4 @@
+import { languageFollowUp, withLanguage } from "./chat-chart.rules";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
@@ -686,6 +687,11 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   const planId = plan?.plan_id ?? null;
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
   const { data: last } = await db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).order("created_at", { ascending: false }).range(1, 4);
+  const lang = i.forceAgent ? null : languageFollowUp(i.message);
+  if (lang) {
+    const prevQ = (last ?? []).find((x) => x.role === "user" && !languageFollowUp(x.content))?.content;
+    if (prevQ) i = { ...i, message: withLanguage(prevQ.replace(/\n\n\(Please answer in \w+\.\)$/, ""), lang) };
+  }
   const coachSessionOpen = await hasOpenCoachSession(i.sessionId, i.blockId);
 
   const d =
