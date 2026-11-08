@@ -572,7 +572,7 @@ export async function hasOpenCoachSession(sessionId: string, blockId: string | n
   return !!data?.length;
 }
 
-export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string | null; userId: string | null; planId: string | null; timeZone?: string | null; usageContext?: UsageContext | undefined; analyst?: { name: string; text: string } | null }): Promise<CoachOut> {
+export async function coachAgent(message: string, opts: { sessionId: string; teamId: string; blockId: string | null; userId: string | null; planId: string | null; timeZone?: string | null; usageContext?: UsageContext | undefined; analyst?: { name: string; text: string } | null; analystUnavailable?: string | null }): Promise<CoachOut> {
   // Session language: the manager's latest messages in this browser session, else English.
   const { data: recentUser } = await db.from("chat_messages").select("content").eq("session_id", opts.sessionId).eq("team_id", opts.teamId).eq("role", "user").order("created_at", { ascending: false }).limit(4);
   const sessionLang: CoachLang = (recentUser ?? []).map((m) => textLanguage(m.content)).find(Boolean) ?? "en";
@@ -619,7 +619,7 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden coaching scope.`;
   const a = await analyze(opts.teamId);
   const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
-  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}), ...(opts.analyst ? { analyst_just_said: { analyst: opts.analyst.name, text: opts.analyst.text, how_to_use: "Your colleague, the AI analyst, just answered the manager in this chat with verified team information. Do not repeat it; build on it in one or two sentences to help plan or run the current step, then ask one question." } } : {}) };
+  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}), ...(opts.analystUnavailable && !opts.analyst ? { analyst_unavailable: { analyst: opts.analystUnavailable, note: "The analyst could not get that team data right now." } } : {}), ...(opts.analyst ? { analyst_just_said: { analyst: opts.analyst.name, text: opts.analyst.text, how_to_use: "Your colleague, the AI analyst, just answered the manager in this chat with verified team information. Do not repeat it; interpret it strategically as a coach: what it may mean for the team, which plan or step it connects to, and one concrete way to use it. Then ask one question." } } : {}) };
   // Manager-supplied numbers (e.g. a meeting time they mentioned) may be echoed back.
   const managerText = [...hist.filter((h) => h.role === "user").map((h) => h.content), message].join(" ");
   const contextValues = [...valuesOf(context), ...valuesOf({ b, signal }), ...plan.extraNumbers, ...numbersIn(managerText)];
@@ -669,8 +669,8 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const turn = await bump(stage);
   if (hrTopic) return { ...common, answer: coachFixedText("escalate_hr", lang, b.name), status: "escalate_hr", stage, turn, decidedBy: "rule", ruleId: "5b", usedFields: [], validators, retried: true, model };
   const fallback = lang === "es"
-    ? `Vamos paso a paso con ${b.name}. La idea es esta: ${b.objective ?? ""} ¿Qué parte te gustaría preparar primero?`
-    : `Let's take ${b.name} one piece at a time. The idea is this: ${b.objective ?? ""} Which part would you like to prepare first?`;
+    ? `Te sigo. ¿Prefieres que hablemos de cómo va el equipo en general, o que preparemos juntos ${b.name}?`
+    : `I'm with you. Would you rather talk about how the team is doing overall, or get ready together for ${b.name}?`;
   return { ...common, answer: fallback, status: "fallback", stage, turn, decidedBy: "rule", ruleId: "7_fallback", usedFields: ["objective"], validators, retried: true, model };
 }
 
@@ -791,12 +791,14 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     if (!i.blockId) throw new Error("Select a block before using the coach.");
     // The Coach invites the Ask HuddleUp analyst into the chat when the manager needs team data or research.
     let analyst: { name: string; text: string; agent: "data" | "evidence"; payload: Json } | null = null;
+    let analystUnavailable: string | null = null;
     const handoff = i.forceAgent === "coach" ? (await import("./coach-handoff.rules")).coachHandoff(i.message) : null;
     if (handoff) {
       try {
         await authorizeAgent?.(handoff);
         const { analystIdentity } = await import("./analyst-greeting.server");
         const who = await analystIdentity(i.teamId, i.userId ?? null);
+        analystUnavailable = who.name;
         const persona = await analystPersona(i.teamId, i.userId ?? null);
         const ta = Date.now();
         if (handoff === "data") {
@@ -811,7 +813,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       } catch { analyst = null; /* No access or failure: the Coach continues alone. */ }
       if (analyst) await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent: analyst.agent, content: analyst.text, trace_id: traceId, block_id: i.blockId });
     }
-    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, timeZone: i.timeZone ?? null, usageContext, analyst: analyst ? { name: analyst.name, text: analyst.text } : null });
+    const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, timeZone: i.timeZone ?? null, usageContext, analyst: analyst ? { name: analyst.name, text: analyst.text } : null, analystUnavailable });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
