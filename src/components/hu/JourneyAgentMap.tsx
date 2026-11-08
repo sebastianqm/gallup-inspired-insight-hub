@@ -45,8 +45,7 @@ export function JourneyAgentMap({ usage, names }: { usage: UsageRow[]; names: Re
         {MAP_AGENTS.map(a => { const s = stats(by(a.id)); return <HoverCard key={a.id} openDelay={100}>
           <HoverCardTrigger asChild>
             <button onClick={() => setOpen(a.id)} aria-label={`${a.label} details`} className={`absolute w-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-3 text-left transition hover:scale-105 hover:shadow-lg ${s.running || s.live ? "border-primary bg-mint text-mint-foreground" : s.failed ? "border-destructive bg-background" : "bg-background"}`} style={{ left: `${a.x}%`, top: `${a.y}%` }}>
-              <div className="flex items-center gap-2 font-bold">{a.id === "coach" ? <CoachPortrait className="size-5" label={false} /> : a.icon} {a.label}{(s.running || s.live) && <span className="ml-auto size-2 animate-pulse rounded-full bg-primary" />}</div>
-              {a.id === "coach" && <span className="text-xs">AI coach</span>}
+              <div className="flex items-center gap-2 font-bold">{a.id === "coach" ? <CoachPortrait className="size-5" /> : <>{a.icon} {a.label}</>}{(s.running || s.live) && <span className="ml-auto size-2 animate-pulse rounded-full bg-primary" />}</div>
               <div className="text-xs opacity-75">{a.sub} · {s.calls} calls</div>
             </button>
           </HoverCardTrigger>

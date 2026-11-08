@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
 import { CoachPortrait } from "./CoachPortrait";
+import { coachGreeting } from "@/lib/coach-greeting.functions";
+import { welcomeBackDue } from "@/lib/coach-greeting.rules";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
 import { chartFromRows, chartLayoutRequest, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
@@ -42,7 +44,7 @@ export type ChatResult = {
     otherBlocks?: { block_id: string; name: string }[];
   };
 };
-type Msg = { role: "user" | "assistant"; content: string; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
+type Msg = { role: "user" | "assistant"; content: string; at?: string; greetingId?: string; question?: string; r?: ChatResult; error?: boolean; chartLayout?: ChartLayout };
 
 export const EXAMPLES = [
   "Which Q12 item is lowest for my team?",
@@ -136,16 +138,34 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   const storeKey = `huddleup-chat:${coachMode ? "coach" : "main"}:${sessionId}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const loadedKey = useRef<string | null>(null);
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
+  const [greetingPending, setGreetingPending] = useState(false);
+  const greetingChecked = useRef<string | null>(null);
   // Conversations survive navigation/reload; they are cleared only by "Clear" or sign-out.
   useEffect(() => {
     if (sessionId === "ssr") return;
     try { const raw = localStorage.getItem(storeKey); setMsgs(raw ? (JSON.parse(raw) as Msg[]) : []); } catch { setMsgs([]); }
     loadedKey.current = storeKey;
+    setRestoredKey(storeKey);
   }, [storeKey, sessionId]);
   useEffect(() => {
     if (loadedKey.current !== storeKey) return;
     try { localStorage.setItem(storeKey, JSON.stringify(msgs)); } catch { /* storage full */ }
   }, [msgs, storeKey]);
+  useEffect(() => {
+    if (!coachMode || !blockId || sessionId === "ssr" || restoredKey !== storeKey || greetingChecked.current === storeKey) return;
+    greetingChecked.current = storeKey;
+    const last = msgs[msgs.length - 1];
+    if (last && !welcomeBackDue(last.at ?? null)) return;
+    let disposed = false;
+    setGreetingPending(true);
+    void coachGreeting({ data: { sessionId, blockId, language: navigator.language, localHour: new Date().getHours(), kind: last ? "welcome_back" : "initial" } }).then(result => {
+      if (disposed || !result.greeting) return;
+      const greeting = result.greeting;
+      setMsgs(current => current.some(m => m.greetingId === greeting.traceId) ? current : [...current, { role: "assistant", content: greeting.content, at: greeting.at, greetingId: greeting.traceId }]);
+    }).catch(() => { /* Keep manager input available on authorization/network errors. */ }).finally(() => { if (!disposed) setGreetingPending(false); });
+    return () => { disposed = true; };
+  }, [coachMode, blockId, sessionId, restoredKey, storeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [text, setText] = useState("");
   const [coach, setCoach] = useState<{ stage: "prepare" | "run" | "record"; turn: number; limit: number; name: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -160,7 +180,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     mutationFn: (v: { message: string; force?: "evidence_plan" }) =>
       askHuddle({ message: v.message, sessionId, blockId, ...(coachMode ? { forceAgent: "coach" as const } : v.force ? { forceAgent: v.force } : {}) }),
     onSuccess: (r, v) => {
-      setMsgs((m) => [...m, { role: "assistant", content: r.answer, question: v.message, r }]);
+      setMsgs((m) => [...m, { role: "assistant", content: r.answer, at: new Date().toISOString(), question: v.message, r }]);
       inputRef.current?.focus();
       if (r.agent === "coach" && r.payload.stage) setCoach({ stage: r.payload.stage, turn: r.payload.turn ?? 0, limit: r.payload.turnLimit ?? 12, name: r.payload.blockName ?? "" });
     },
@@ -168,7 +188,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
   });
   const end = useMutation({
     mutationFn: () => endCoachSession({ data: { sessionId } }),
-    onSuccess: () => { setCoach(null); setMsgs([]); toast.success("Coaching session ended."); },
+    onSuccess: () => { setCoach(null); setMsgs([]); newSession(); toast.success("Coaching session ended."); },
   });
   const draft = useMutation({
     mutationFn: () => coachDraftNote({ data: { sessionId, blockId: blockId! } }),
@@ -191,7 +211,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         return;
       }
     }
-    setMsgs((x) => [...x, { role: "user", content: m }]);
+    setMsgs((x) => [...x, { role: "user", content: m, at: new Date().toISOString() }]);
     setText("");
     inputRef.current?.focus();
     send.mutate({ message: m, ...(force ? { force } : {}) });
@@ -230,7 +250,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         </div>
       )}
       <div className="flex-1 space-y-3 overflow-y-auto p-1">
-        {!msgs.length && <p className="text-sm text-muted-foreground">{coachMode ? "Ask the coach how to prepare, run, or record this block." : "Ask about your team's scores, why a block was recommended, or how to run a block."}</p>}
+        {!msgs.length && <p className="text-sm text-muted-foreground">{coachMode ? greetingPending ? "Your coach is joining…" : "" : "Ask about your team's scores, why a block was recommended, or how to run a block."}</p>}
         {msgs.map((m, i) => {
           const p = m.r?.payload;
           const locale = chatLocale(m.question ?? m.content);
@@ -276,6 +296,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
         <Textarea
           ref={inputRef}
           autoFocus
+          disabled={greetingPending}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); } }}
@@ -284,7 +305,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
           maxLength={1000}
           className="min-h-0 resize-none"
         />
-        <Button type="submit" size="icon" disabled={send.isPending} aria-label="Send"><Send /></Button>
+        <Button type="submit" size="icon" disabled={send.isPending || greetingPending} aria-label="Send"><Send /></Button>
       </form>
       {!msgs.length && <div className="mt-2 flex flex-wrap gap-1.5">
         {(coachMode ? COACH_EXAMPLES : EXAMPLES).map((e) => (
