@@ -20,7 +20,7 @@ export async function generateAnalystGreeting(input: { userId: string; teamId: s
     analystIdentity(input.teamId, input.userId),
     db.from("coach_greetings").select("content").eq("user_id", input.userId).eq("block_id", ANALYST_GREETING_KEY).neq("content", "").order("created_at", { ascending: false }).limit(5),
     db.from("chat_messages").select("content").like("session_id", `${input.userId}:%`).eq("team_id", input.teamId).eq("role", "user").is("block_id", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    db.from("chat_messages").select("id,created_at").eq("session_id", input.sessionId).eq("team_id", input.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("chat_messages").select("id,created_at").eq("session_id", input.sessionId).eq("team_id", input.teamId).is("block_id", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("plans").select("plan_id", { count: "exact", head: true }).eq("team_id", input.teamId).eq("status", "in_progress").eq("is_simulated", false),
     db.from("team_q12_scores").select("wave_id").eq("team_id", input.teamId).like("wave_id", "H%").order("wave_id", { ascending: false }).limit(1).maybeSingle(),
   ]);
