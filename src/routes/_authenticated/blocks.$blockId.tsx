@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, MessagesSquare } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { CoachPortrait } from "@/components/hu/CoachPortrait";
 import { useApp } from "@/lib/app-state";
 import { blocksQ, edgesQ, sourcesQ } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ function BlockDetail() {
           <div className="flex items-center gap-2">
             <Pill tone={b.status === "active" ? "ok" : "warn"}>{b.status}</Pill>
             {b.status === "active" && (
-              <Button onClick={() => { setBlockId(b.block_id); nav({ to: "/coach" }); }}><MessagesSquare /> Open coach for this block</Button>
+              <Button onClick={() => { setBlockId(b.block_id); nav({ to: "/coach" }); }}><CoachPortrait className="size-4" label={false} /> Open AI coach for this block</Button>
             )}
           </div>
         }
