@@ -3,7 +3,7 @@ import { queryOptions, useSuspenseQuery, useMutation, useQueryClient } from "@ta
 import { useState } from "react";
 import { toast } from "sonner";
 import { getHRTeamPlans, recordHRPlanAction } from "@/lib/plan-screens.functions";
-import { HR_ACTIONS } from "@/lib/plan-screens.rules";
+import { HR_ACTIONS, summarizeHistory } from "@/lib/plan-screens.rules";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Empty, PageTitle, Pill, signed, fmt } from "@/components/hu/kit";
