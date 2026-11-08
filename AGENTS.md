@@ -35,3 +35,4 @@
 - Plan oversight uses authenticated plan-screens.functions.ts with a dedicated HR/Dev module guard; explicit aggregate DTOs suppress under-five outcomes and never return individual pulse answers, while simulated history remains read-only.
 - New plan-screen reads use ordered readAllRows pagination before aggregation to avoid the Data API row cap; escalation responses use shared plain-word DTOs rather than exposing encoded action details.
 - Manager–member plan conversations and reminders live in append-only `plan_member_messages` (service-role only, reached through `followup-actions.functions.ts`); plan close conditions are pure `closeReadiness` checks so the UI and server agree.
+- Chat agents (router, data, evidence; coach uses its own session history) receive a bounded transcript of the whole chat session built in agents.server.ts so follow-ups resolve in context; routing/SQL validators still judge only code-checked output.

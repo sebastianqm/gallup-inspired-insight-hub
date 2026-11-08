@@ -142,6 +142,13 @@ async function claudeRoute(userText: string, gatewayOnly = false, usageContext?:
 
 // ======================================================================
 // Agent 1: Orchestrator
+/** Bounded transcript of the whole chat session so agents resolve follow-ups in context. */
+function conversationContext(msgs: { role: string; content: string }[]): string {
+  if (!msgs.length) return "";
+  let out = msgs.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 400)}`).join("\n");
+  if (out.length > 8000) out = out.slice(-8000);
+  return `Conversation so far (oldest first, context only; resolve references like "the same", "and Q10?", "in English" from it):\n${out}\n\n`;
+}
 // ======================================================================
 export async function orchestrator(input: {
   message: string;
@@ -154,7 +161,7 @@ export async function orchestrator(input: {
   const t0 = Date.now();
   const pre = preRoute(input.message, input.role, { blockId: input.blockId, coachSessionOpen: input.coachSessionOpen });
   if (pre) return { ...pre, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
-  const ctx = input.lastMessages.length ? `Recent messages (context only):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 300)}`).join("\n")}\n\n` : "";
+  const ctx = input.lastMessages.length ? `Full conversation so far (oldest first; use it to understand follow-ups like "and in English?" or "same for Q10"):\n${input.lastMessages.map((m) => `${m.role}: ${m.content.slice(0, 400)}`).join("\n")}\n\n` : "";
   const sel = input.blockId ? `Selected block: ${input.blockId}.` : "No block is selected.";
   const userText = `${ctx}${sel}\nNew message: ${input.message}`;
   const prod = await import('./agent-production.server');
@@ -238,7 +245,7 @@ function scopeGuard(sql: string, teamId: string): string | null {
   return null;
 }
 
-export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext): Promise<DataOut> {
+export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext, conversation = ""): Promise<DataOut> {
   const runtime = await (await import('./agent-production.server')).productionLlm('data', usageContext);
   const llm = runtime.call;
   const base = (s: DataOut["status"], answer: string, extra: Partial<DataOut> = {}): DataOut => ({
@@ -259,7 +266,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
   let attempts = 0;
   let guard = "pass";
   for (attempts = 1; attempts <= 2; attempts++) {
-    const g = await llm([{ role: "system", content: sys }, { role: "user", content: `Question: ${question}${feedback}` }], DATA_SQL_SCHEMA);
+    const g = await llm([{ role: "system", content: sys }, { role: "user", content: `${conversation}Question: ${question}${feedback}` }], DATA_SQL_SCHEMA);
     model = g.model;
     let o: { type?: string; sql?: string; reason?: string } = {};
     try {
@@ -393,7 +400,7 @@ export type EvidenceOut = {
 
 const NEW_ACTION = /\b(make|create|invent|design|build)\b.{0,30}\b(block|action|activity)\b/i;
 
-export async function evidenceAgent(message: string, opts: { teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined }): Promise<EvidenceOut> {
+export async function evidenceAgent(message: string, opts: { conversation?: string; teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined }): Promise<EvidenceOut> {
   const runtime = await (await import('./agent-production.server')).productionLlm('evidence', opts.usageContext);
   const llm = runtime.call;
   const empty = (status: EvidenceOut["status"], answer: string): EvidenceOut => ({ status, mode: "question", items: [], note: answer, answer, packetSources: [], missing: [], scores: [], validators: [], retried: false, model: "rule" });
@@ -408,7 +415,7 @@ export async function evidenceAgent(message: string, opts: { teamId: string; pla
   const wantsPlan = opts.forceMode === "plan" || /\b(this plan|my plan|the plan)\b/i.test(message);
   const mode = wantsPlan ? "plan" : wantsResults ? "results" : mentionedBlock || opts.blockId ? "block" : "question";
 
-  const packet: Json = { question: message, mode, team_signal: { focus_item: a.focusItem, baseline_mean: a.baseline, latest_mean: a.current, change: a.delta, company_mean: a.companyAvg, respondents: a.respondents, confidence: a.confidence } };
+  const packet: Json = { question: message, ...(opts.conversation ? { conversation_so_far: opts.conversation } : {}), mode, team_signal: { focus_item: a.focusItem, baseline_mean: a.baseline, latest_mean: a.current, change: a.delta, company_mean: a.companyAvg, respondents: a.respondents, confidence: a.confidence } };
   let planOrder: string[] = [];
   let scores: Json[] = [];
   if (opts.planId && (mode === "plan" || mode === "results")) {
@@ -686,7 +693,9 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "user", agent: "orchestrator", content: i.message, trace_id: traceId, block_id: i.blockId });
-  const { data: last } = await db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).order("created_at", { ascending: false }).range(1, 4);
+  const { data: last } = await db.from("chat_messages").select("role, content").eq("session_id", i.sessionId).order("created_at", { ascending: false }).range(1, 40);
+  const convo = [...(last ?? [])].reverse();
+  const convoText = conversationContext(convo);
   const lang = i.forceAgent ? null : languageFollowUp(i.message);
   if (lang) {
     const prevQ = (last ?? []).find((x) => x.role === "user" && !languageFollowUp(x.content))?.content;
@@ -699,7 +708,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule", provider: "rule" as const }
       : i.forceAgent === "evidence_plan"
         ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule", provider: "rule" as const }
-        : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: [...(last ?? [])].reverse(), usageContext });
+        : await orchestrator({ message: i.message, role: i.role, blockId: i.blockId, coachSessionOpen, lastMessages: convo, usageContext });
   if (!["refuse", "clarify"].includes(d.route)) await authorizeAgent?.(d.route);
   if (usageContext) await journeyEvent(usageContext, "agents", "route_selected", "orchestrator", "completed", { route: d.route, provider: d.provider, model: d.model });
   const calls: ModuleCall[] = [{ module: "orchestrator", route: d.route, reason_code: d.reason_code, confidence: d.confidence, decided_by: d.decided_by, rule_id: d.rule_id, latency_ms: d.latency_ms, provider: d.provider, model: d.model }];
@@ -722,7 +731,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   if (d.route === "refuse" || d.route === "clarify") {
     answer = fixedMessage(d.reason_code);
   } else if (d.route === "data") {
-    const r = await dataAgent(i.message, i.teamId, usageContext);
+    const r = await dataAgent(i.message, i.teamId, usageContext, convoText);
     answer = r.answer;
     model = r.model;
     payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
@@ -732,7 +741,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       { name: "number_check", pass: r.checks.number_check !== "fail_used_template", detail: r.checks.number_check, agent: "data" },
     ];
   } else if (d.route === "evidence") {
-    const r = await evidenceAgent(i.message, { teamId: i.teamId, planId, blockId: i.blockId, usageContext, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
+    const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
