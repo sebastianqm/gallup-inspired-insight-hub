@@ -13,4 +13,14 @@ describe("chat charts", () => {
   it("does not chart rows without a time column", () => expect(chartFromRows(["item", "avg_score"], [{ item: "Q01", avg_score: 3 }, { item: "Q02", avg_score: 4 }])).toBeNull());
   it("keeps hidden (under 5) values as gaps", () => expect(chartFromRows(["wave_date", "avg_score"], [{ wave_date: "2025-09-01", avg_score: null }, { wave_date: "2025-10-01", avg_score: 4 }])?.data[0]?.["avg_score"]).toBeNull());
   it("removes mermaid code from the answer", () => expect(stripCodeBlocks("Chart:\n```mermaid\nxychart-beta\n```\nDone")).toBe("Chart:\n\nDone"));
+  it("separates a 4.25 engagement score from 90 participants", () => {
+    const c = chartFromRows(["wave_date", "avg_score", "participants"], [
+      { wave_date: "2026-01-01", avg_score: 4.22, participants: 80 },
+      { wave_date: "2026-02-01", avg_score: 4.25, participants: 90 },
+    ]);
+    expect(c?.groups).toEqual([
+      { unit: "score", label: "Score (1–5)", series: ["avg_score"], domain: [1, 5] },
+      { unit: "count", label: "People / responses", series: ["participants"], domain: [0, "auto"] },
+    ]);
+  });
 });
