@@ -56,11 +56,9 @@ export async function resolveProviderCredential(config:AgentConfiguration) {
   const name=config.credential==='lovable'?'LOVABLE_API_KEY':config.provider==='openai'?'OPENAI_API_KEY':config.provider==='anthropic'?'ANTHROPIC_API_KEY':'GOOGLE_API_KEY';
   const value=process.env[name];if(!value)throw new Error('Selected provider credential is not configured.');return value;
 }
-/** Built-in connection state is the latest append-only audit decision; enabled by default. */
+/** Lovable AI is never allowed for agents: each agent uses only its assigned connection. */
 export async function builtinLovableEnabled() {
-  const {data,error}=await db.from('ai_agent_audit').select('detail').eq('action','builtin_connection_status').order('created_at',{ascending:false}).limit(1).maybeSingle();
-  if(error)throw new Error('Could not read the built-in connection status.');
-  return (data?.detail as {enabled?:unknown}|null)?.enabled!==false;
+  return false;
 }
 /** Names of agents whose latest published configuration uses this credential reference. */
 async function publishedUsers(credential:string) {
