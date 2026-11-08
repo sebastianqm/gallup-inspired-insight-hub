@@ -267,13 +267,13 @@ function OverTimeTip({ active, payload }: { active?: boolean; payload?: { payloa
   const p = payload[0]!.payload;
   return (
     <div className="rounded-lg border bg-card p-2 text-xs shadow">
-      {typeof p.label === "string" ? (
-        <><div className="font-semibold">{p.label}</div><div>Team score {fmt(p.value, 2)}</div></>
+      {typeof p["label"] === "string" ? (
+        <><div className="font-semibold">{p["label"]}</div><div>Team score {fmt(p["value"], 2)}</div></>
       ) : (
         <>
-          <div className="font-semibold">Plan #{String(p.number)} follow-up pulse · {fmtDate(String(p.date))}</div>
-          <div>Score {fmt(p.value, 2)} · {String(p.answers)} answers · change {signed(p.change)}</div>
-          {p.simulated ? <div className="text-muted-foreground">Simulated history</div> : null}
+          <div className="font-semibold">Plan #{String(p["number"])} follow-up pulse · {fmtDate(String(p["date"]))}</div>
+          <div>Score {fmt(p["value"], 2)} · {String(p["answers"])} answers · change {signed(p["change"])}</div>
+          {p["simulated"] ? <div className="text-muted-foreground">Simulated history</div> : null}
         </>
       )}
     </div>
