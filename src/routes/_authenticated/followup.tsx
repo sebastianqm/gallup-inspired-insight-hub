@@ -39,7 +39,10 @@ function FollowUp() {
   const copy = useCopy();
   const { teamId, role } = useApp();
   const qc = useQueryClient();
-  const [past,setPast] = useState(false);
+  const { view } = Route.useSearch();
+  const nav = useNavigate({ from: "/followup" });
+  const past = view === "past";
+  const setPast = (v: boolean) => void nav({ search: (prev) => ({ ...prev, view: v ? "past" : "current" }) });
   const plans = useQuery({queryKey:["manager-history",teamId],queryFn:()=>getManagerPlanHistory(),enabled:role==="Manager"});
   const escalations=useQuery({queryKey:["manager-escalations"],queryFn:()=>getManagerEscalations(),enabled:role==="Manager"});
   const { data: blocks } = useQuery(blocksQ);
