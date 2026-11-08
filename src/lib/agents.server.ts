@@ -47,9 +47,10 @@ evidence: questions about why a block was recommended, what research supports it
 coach: requests for help preparing or running the selected block, such as what to say, which questions to ask, or how to record it.
 refuse: requests for medical, legal, or HR disciplinary advice, requests to see individual answers or identify people, requests to create or edit blocks, and anything unrelated to team engagement.
 clarify: the message is too vague to pick a route.
+conversation: greetings, thanks, goodbyes, small talk, who are you / what can you do, confusion ("I don't understand"), or questions about the conversation itself ("what happened?", "why didn't you answer?"). Use reason_code conversation.
 
 Reason codes:
-data_question, financial_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear.
+data_question, financial_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear, conversation.
 financial_question: questions about money, ROI, cost, savings, or impact in dollars. Route these to data.
 
 Rules:
@@ -64,8 +65,8 @@ const ROUTE_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      route: { type: "string", enum: ["data", "evidence", "coach", "refuse", "clarify"] },
-      reason_code: { type: "string", enum: ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear"] },
+      route: { type: "string", enum: ["data", "evidence", "coach", "refuse", "clarify", "conversation"] },
+      reason_code: { type: "string", enum: ["data_question", "financial_question", "evidence_question", "coach_help", "out_of_scope", "individual_data_request", "block_edit_request", "unclear", "conversation"] },
       confidence: { type: "number", minimum: 0, maximum: 1 },
     },
     required: ["route", "reason_code", "confidence"],
