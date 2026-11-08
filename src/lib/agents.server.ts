@@ -840,7 +840,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       prev = { route: mc.find((c) => c.module === "orchestrator")?.route ?? null, status: mc.find((c) => c.module === "data" || c.module === "evidence" || c.module === "coach")?.status ?? null };
     }
     const failed = previousTurnFailed(convo, prev);
-    answer = await say("conversation", "conversation", fixedMessage("clarify"), undefined, failed);
+    answer = await say("conversation", "conversation", fixedMessage("unclear"), undefined, failed);
     payload = { status: "conversation", previousTurnFailed: failed };
   } else if (d.route === "refuse" || d.route === "clarify") {
     answer = await say(d.route, d.route === "clarify" ? "clarify" : d.reason_code, fixedMessage(d.reason_code).replace(/ For example:.*$/, ""));
