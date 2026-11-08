@@ -7,7 +7,7 @@ import { cleanNotes, coachFixedText, coachMessageKind, coachTurnAfter, conversat
 import { buildCoachPlanContext } from "./coach-plan-context.server";
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
-import { db, llm, SYSTEM_RULES, analyze } from "./huddle.server";
+import { db, llm, SYSTEM_RULES, analyze, loadEvidenceSd } from "./huddle.server";
 import { journeyEvent, meterCall, meteredLlm, type UsageContext, type ModelUsage } from "./usage.server";
 import { matchesProductionSchema } from './agent-production.rules';
 import {
@@ -369,7 +369,7 @@ Rules:
 - Use association language: "is associated with", "is linked to", "research reports". Never say a block causes, drives, guarantees, proves, or will improve a result.
 - If a source has read_in_full = false, say the claim comes from the source summary.
 - If no source in the packet supports the claim, set coverage to "none" and say so plainly.
-- If a block effect is not reportable (fewer than 10 cycles), say there is not enough data yet. Do not report its delta.
+- If a block effect is not reportable (fewer than 3 results, "Too early"), say there is not enough data yet. Do not report its delta. When you report one, give its evidence level and say it is an association, not proof.
 - Do not suggest new actions or blocks. If asked for a different action, say only approved blocks can be used and point to the Replace option in the plan builder.
 - No medical, legal, or HR disciplinary advice.
 - Speak naturally to the manager in their requested language, otherwise their current language. Use the conversation to resolve follow-ups, but only the evidence packet establishes facts. No more than 2 sentences per part.
@@ -484,7 +484,7 @@ export async function evidenceAgent(message: string, opts: { conversation?: stri
       return o && o.delta !== null && e.block_id ? [{ block_id: e.block_id, delta: Number(o.delta) }] : [];
     });
     packet["team_outcomes"] = out ?? [];
-    packet["block_effects"] = blockEffects(effRows).filter((b) => !blockIds.length || blockIds.includes(b.block_id)).map((b) => (b.reportable ? b : { block_id: b.block_id, cycles: b.cycles, reportable: false }));
+    packet["block_effects"] = blockEffects(effRows, await loadEvidenceSd()).filter((b) => !blockIds.length || blockIds.includes(b.block_id)).map((b) => (b.reportable ? b : { block_id: b.block_id, cycles: b.cycles, reportable: false, evidence: b.evidence }));
   }
 
   // ---- Explain (model) + checks (code) ----

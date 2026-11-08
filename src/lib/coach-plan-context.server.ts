@@ -29,7 +29,12 @@ export async function buildCoachPlanContext(input: { teamId: string; userId: str
   const byId = new Map((blocks ?? []).map((b) => [b.block_id, b]));
   const completed = new Set((plan?.events ?? []).filter((e) => e.event_type === "completed").map((e) => e.block_id));
   const steps = planSteps(rows.map((r) => ({ block_id: idOf(r), name: byId.get(idOf(r))?.name ?? idOf(r), position: r.position, due_date: r.due_date, done: r.completion_status === "completed" || !!r.completed_at || completed.has(idOf(r)) })), plan?.follow_up_date ?? null, now.date, lang);
-  const selectedOk = !!input.blockId && !isFollowUpBlock(input.blockId) && ids.includes(input.blockId);
+  // A selected step outside the active plans is still coached (it is an approved block the manager picked).
+  if (input.blockId && !isFollowUpBlock(input.blockId) && !ids.includes(input.blockId)) {
+    const { data: extra } = await db.from("blocks").select("block_id, name, q12_item, objective, actor, instructions, duration_minutes, cadence, measurement, risk_notes, evidence_strength").eq("block_id", input.blockId).maybeSingle();
+    if (extra) byId.set(extra.block_id, extra);
+  }
+  const selectedOk = !!input.blockId && !isFollowUpBlock(input.blockId) && byId.has(input.blockId);
   const currentId = selectedOk ? input.blockId! : pickCoachStep(steps);
   const picked = !selectedOk;
   const cur = currentId ? byId.get(currentId) ?? null : null;

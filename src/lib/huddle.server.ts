@@ -1,7 +1,9 @@
+import { evidenceLevel, evidenceSd, strengthLookup, type ConnectionStat } from "./evidence.rules";
 // Server-only helpers. Imported dynamically from server function handlers.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   buildSequence,
+  bestStrength,
   canStartBlock,
   eligibleBlocks,
   historySentence,
@@ -71,6 +73,20 @@ export async function analyze(teamId: string, focusItem?: string) {
   };
 }
 
+export const RECOMMENDER_VERSION = "rec-v2";
+/** Non-causal sentence for the strongest used connection with at least 3 results. */
+function connectionSentence(strengths: { from: string | null; block_id: string; results: number; avg_change: number | null; evidence: string }[], focus: string) {
+  const used = strengths.filter((x) => x.from && x.results >= 3 && x.avg_change !== null);
+  if (!used.length) return "";
+  const x = used.sort((a, b) => b.results - a.results)[0]!;
+  const avg = Number(x.avg_change);
+  return ` ${x.from} > ${x.block_id} has ${x.results} past ${focus} results with an average change of ${avg >= 0 ? "+" : ""}${avg.toFixed(2)} (${x.evidence.toLowerCase()}; association, not proof).`;
+}
+/** SD of all comparable Follow-up changes (real and simulated). */
+export async function loadEvidenceSd() {
+  const { data } = await db.from("plan_followups").select("delta").eq("comparable", true).limit(5000);
+  return evidenceSd((data ?? []).map((r) => Number(r.delta)).filter((d) => Number.isFinite(d)));
+}
 export async function recommendCore(teamId: string, role: string, focusItem?: string) {
   const a = await analyze(teamId, focusItem);
   const calls: unknown[] = [{ module: "analyze", input: { teamId }, output: a }];
@@ -106,14 +122,25 @@ export async function recommendCore(teamId: string, role: string, focusItem?: st
     const h = histById.get(b.block_id);
     return scoreBlock(b, ctx.focusItem, cat.sourceIds, learnedScore(h?.avg_change ?? null, h?.outcomes ?? 0));
   });
-  const seq = buildSequence(scored, cat.edges, cat.blocks, ctx);
-  calls.push({ module: "recommend", output: seq, scores: scored });
+  // Past connection strength for this focus item, loaded once per request (engagement change only).
+  const { data: connRows } = a.refused ? { data: [] as never[] } : await db.from("block_connection_stats").select("from_block_id, to_block_id, focus_item, outcomes, avg_change").eq("focus_item", a.focusItem);
+  const conn = strengthLookup((connRows ?? []) as ConnectionStat[], ctx.focusItem);
+  const seq = buildSequence(scored, cat.edges, cat.blocks, ctx, conn.strength);
+  const sd = await loadEvidenceSd();
+  const strengths = seq.map((id, i) => {
+    if (i === 0) return { step: 1, block_id: id, from: null, strength: 0, results: 0, avg_change: null, evidence: "Starter" };
+    const best = bestStrength(seq.slice(0, i), id, cat.edges, conn.strength);
+    const st = best.from ? conn.stat(best.from, id) : null;
+    return { step: i + 1, block_id: id, from: best.from, strength: Math.round(best.strength * 1000) / 1000, results: Number(st?.outcomes ?? 0), avg_change: st?.avg_change ?? null, evidence: evidenceLevel(Number(st?.outcomes ?? 0), st?.avg_change ?? null, sd).label };
+  });
+  calls.push({ module: "recommend", version: RECOMMENDER_VERSION, output: seq, scores: scored, connection_strengths: strengths, evidence_sd: sd });
   const trials = trialLinksIn(seq, cat.edges);
   const trialNote = trials.length ? ` Includes one trial connection suggested by the block agent: ${trials.map((t) => `${t.from} > ${t.to}`).join(", ")}.` : "";
   const rationale = a.refused
     ? ""
-    : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team. ${historySentence(seq[0] ?? "", ctx.focusItem, histById.get(seq[0] ?? ""))}${trialNote}`;
+    : `${seq.join(" then ")} is associated with the ${ctx.focusItem} need for this team. ${historySentence(seq[0] ?? "", ctx.focusItem, histById.get(seq[0] ?? ""))}${connectionSentence(strengths, ctx.focusItem)}${trialNote}`;
   const validators = runValidators({ seq, role, blocks: cat.blocks, eligible, edges: cat.edges, sourceIds: cat.sourceIds, rationale, ctx });
+  (calls[calls.length - 1] as Record<string, unknown>)["explanation"] = rationale;
   return { analysis: a, ctx, eligible, scored, seq, validators, calls, catalog: cat, rationale, history: histById };
 }
 

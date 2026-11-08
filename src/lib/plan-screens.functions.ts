@@ -61,7 +61,11 @@ export const getTeamLearningStats = createServerFn({method:"POST"}).middleware([
   const plans = await readAllRows((from,to)=>db.from("plans").select("focus_item").eq("team_id",team).order("plan_id").range(from,to));
   const focus = [...new Set((plans??[]).flatMap(p=>p.focus_item?[p.focus_item]:[]))];
   if(!focus.length) return [];
-  return readAllRows((from,to)=>db.from("block_learning_stats").select("block_id,focus_item,times_recommended,times_accepted,completion_rate,outcomes,avg_change").in("focus_item",focus).order("focus_item").order("block_id").range(from,to));
+  const rows = await readAllRows((from,to)=>db.from("block_learning_stats").select("block_id,focus_item,times_recommended,times_accepted,completion_rate,outcomes,avg_change").in("focus_item",focus).order("focus_item").order("block_id").range(from,to));
+  const {loadEvidenceSd} = await import("./huddle.server");
+  const {evidenceLevel,evidencePill} = await import("./evidence.rules");
+  const sd = await loadEvidenceSd();
+  return rows.map(r=>{const e=evidenceLevel(Number(r.outcomes??0),r.avg_change===null?null:Number(r.avg_change),sd);return {...r,evidence_level:e.level,evidence_pill:evidencePill(e)};});
 });
 export const getManagerEscalations = createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).handler(async ({context}) => {
   const team = await manager(context,"followup");
@@ -94,7 +98,11 @@ export const getHRTeamPlans = createServerFn({method:"POST"}).middleware([requir
     readAllRows((from,to)=>db.from("block_connection_stats").select("from_block_id,to_block_id,focus_item,catalog_link,times_used,both_completed,outcomes,avg_change").order("avg_change",{ascending:false,nullsFirst:false}).order("from_block_id").order("to_block_id").order("focus_item").range(from,to)),
   ]);
   const progress = aggregateMemberProgress(activity);
-  return {teams,actions:actions.filter(a=>!a.action.startsWith("escalation_")),escalations:escalationSummaries(actions).map(a=>({...a,isSimulated:plans.find(p=>p.plan_id===a.plan_id)?.is_simulated??false})),connections,plans:plans.map(p=>{
+  const {loadEvidenceSd} = await import("./huddle.server");
+  const {evidenceLevel,evidencePill} = await import("./evidence.rules");
+  const sd = await loadEvidenceSd();
+  const rated = connections.map(c=>{const e=evidenceLevel(Number(c.outcomes??0),c.avg_change===null?null:Number(c.avg_change),sd);return {...c,evidence_level:e.level,evidence_pill:evidencePill(e)};});
+  return {teams,actions:actions.filter(a=>!a.action.startsWith("escalation_")),escalations:escalationSummaries(actions).map(a=>({...a,isSimulated:plans.find(p=>p.plan_id===a.plan_id)?.is_simulated??false})),connections:rated,plans:plans.map(p=>{
     const steps = p.plan_blocks.filter(b=>b.decision!=="removed").sort((a,b)=>a.position-b.position).map(b=>({...b,name:blocks.find(x=>x.block_id===(b.replaced_by_block_id??b.block_id))?.name??b.block_id}));
     return {...p,plan_blocks:steps,plan_followups:visibleFollowup(p.plan_followups),memberProgress:progress(p.plan_id)};
   })};

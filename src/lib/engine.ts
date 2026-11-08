@@ -1,3 +1,4 @@
+import { DEFAULT_EVIDENCE_SD, MIN_EVIDENCE_RESULTS, evidenceLevel } from "./evidence.rules";
 // Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
 import { availableBlock } from "./maturity.rules";
 
@@ -41,7 +42,23 @@ export type ValidatorResult = { name: string; pass: boolean; detail?: string };
 export const WEIGHTS = { relevance: 0.4, evidence: 0.3, effort: 0.2, learned: 0.1 } as const;
 export const VALIDATOR_ORDER = ["schema", "access", "eligibility", "graph", "evidence", "claim", "privacy"] as const;
 export const MIN_RESPONDENTS = 5;
-export const REPORTABLE_CYCLES = 10;
+/** Results needed before an effect is reported (the shared evidence rule in evidence.rules.ts). */
+export const REPORTABLE_CYCLES = MIN_EVIDENCE_RESULTS;
+/** Weight of past connection strength when ranking the next block. */
+export const STRENGTH_WEIGHT = 0.1;
+export type StrengthOf = (from: string, to: string) => number;
+/** Best strength from any block already in the plan that links (catalog or trial) to `to`. */
+export function bestStrength(seq: string[], to: string, edges: Edge[], strengthOf?: StrengthOf): { from: string | null; strength: number } {
+  if (!strengthOf) return { from: null, strength: 0 };
+  let best: { from: string | null; strength: number } = { from: null, strength: 0 };
+  let seen = false;
+  for (const e of edges) {
+    if (e.to_block_id !== to || !seq.includes(e.from_block_id)) continue;
+    const v = strengthOf(e.from_block_id, to);
+    if (!seen || v > best.strength) { best = { from: e.from_block_id, strength: v }; seen = true; }
+  }
+  return best;
+}
 /** A recommended plan may use at most one trial connection suggested by the block agent. */
 export const MAX_TRIAL_LINKS = 1;
 
@@ -158,7 +175,7 @@ function strictRulesOk(id: string, plan: string[], byId: Map<string, Block>, com
  * edge from an earlier block in the plan; requires_prior_any / requires_in_plan_any are enforced;
  * Basic Needs blocks rank first when Q01 or Q02 is among the team's lowest items.
  */
-export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext): string[] {
+export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] = [], ctx?: TeamContext, strengthOf?: StrengthOf): string[] {
   const ids = new Set(scored.map((s) => s.block_id));
   const byId = new Map(blocks.map((b) => [b.block_id, b]));
   const completedRecent = ctx?.completedRecent ?? [];
@@ -198,7 +215,9 @@ export function buildSequence(scored: Scored[], edges: Edge[], blocks: Block[] =
       if (viaTrial && trialsUsed >= MAX_TRIAL_LINKS) return false;
       return true;
     });
-    const best = byScore.find((s) => candidates.includes(s.block_id));
+    // Rank valid candidates by score_final + 0.1 x best past connection strength (0 without evidence).
+    const ranked = byScore.filter((s) => candidates.includes(s.block_id)).map((s) => ({ ...s, score_final: s.score_final + STRENGTH_WEIGHT * bestStrength(seq, s.block_id, edges, strengthOf).strength })).sort(compareScored(byId, basicFirst));
+    const best = ranked[0];
     if (!best) break;
     const direct = edges.filter((e) => seq.includes(e.from_block_id) && e.to_block_id === best.block_id);
     if (direct.length > 0 && direct.every((e) => e.trial === true)) trialsUsed += 1;
@@ -265,7 +284,7 @@ export function runValidators(input: {
   return res;
 }
 
-export function blockEffects(rows: { block_id: string; delta: number }[]) {
+export function blockEffects(rows: { block_id: string; delta: number }[], sd: number = DEFAULT_EVIDENCE_SD) {
   const map = new Map<string, number[]>();
   for (const r of rows) map.set(r.block_id, [...(map.get(r.block_id) ?? []), r.delta]);
   return [...map.entries()].map(([block_id, ds]) => ({
@@ -273,6 +292,7 @@ export function blockEffects(rows: { block_id: string; delta: number }[]) {
     cycles: ds.length,
     mean_delta: Math.round((ds.reduce((a, b) => a + b, 0) / ds.length) * 10) / 10,
     reportable: ds.length >= REPORTABLE_CYCLES,
+    evidence: evidenceLevel(ds.length, ds.reduce((a, b) => a + b, 0) / ds.length, sd).label,
   }));
 }
 

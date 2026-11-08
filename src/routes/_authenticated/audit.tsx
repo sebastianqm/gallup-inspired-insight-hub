@@ -79,7 +79,7 @@ function Audit() {
               {t.request_type.startsWith("recommend") && (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button size="sm" variant="outline" onClick={() => rebuild.mutate(t.trace_id)} disabled={rebuild.isPending}><RotateCcw /> Rebuild recommendation</Button>
-                  {r && (
+                  {r && r.skipped ? <span className="text-sm text-muted-foreground">{r.skipped}</span> : r && (
                     <span className="text-sm">
                       Original <span className="font-mono">{r.original.join(" → ")}</span> · Rebuilt <span className="font-mono">{r.rebuilt.join(" → ")}</span>{" "}
                       <Pill tone={r.match ? "ok" : "bad"}>{r.match ? "match" : "differs"}</Pill>

@@ -218,7 +218,7 @@ function BlockAssociations({ effects, name }: { effects: Awaited<ReturnType<type
     <Panel className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label>Block learning · team focus items</Label>
-        <Pill tone="warn">Illustrative only. Not enough cycles for a reliable estimate.</Pill>
+        <span className="text-xs text-muted-foreground">Association, not proof.</span>
       </div>
       <div className="overflow-x-auto"><table className="mt-3 w-full text-sm">
         <thead>
@@ -230,7 +230,7 @@ function BlockAssociations({ effects, name }: { effects: Awaited<ReturnType<type
           {effects?.map((e) => (
             <tr key={`${e.block_id}:${e.focus_item}`} className="border-b last:border-0">
               <td className="py-2"><span className="font-mono font-semibold">{e.block_id}</span> {name(e.block_id ?? "")}</td>
-              <td>{e.focus_item}</td><td className="text-right">{e.times_recommended}</td><td className="text-right">{e.times_accepted}</td><td className="text-right">{e.completion_rate===null ? "—" : `${Math.round(e.completion_rate*100)}%`}</td><td className="text-right">{e.outcomes}</td><td className="text-right">{e.avg_change===null ? "—" : signed(e.avg_change)}</td>
+              <td>{e.focus_item}</td><td className="text-right">{e.times_recommended}</td><td className="text-right">{e.times_accepted}</td><td className="text-right">{e.completion_rate===null ? "—" : `${Math.round(e.completion_rate*100)}%`}</td><td className="text-right">{e.outcomes}</td><td className="text-right">{e.avg_change===null ? "—" : signed(e.avg_change)}<Pill className="ml-2" tone={e.evidence_level==="consistent"?"ok":e.evidence_level==="too_early"||e.evidence_level==="no_results"?"warn":"soft"}>{e.evidence_pill}</Pill></td>
             </tr>
           ))}
         </tbody>

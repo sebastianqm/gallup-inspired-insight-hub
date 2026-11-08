@@ -81,8 +81,9 @@ describe("engine", () => {
     const v = runValidators({ seq: ["REC_02"], role: "Manager", blocks, eligible: blocks, edges, sourceIds: ["SRC_111"], rationale: "This causes higher engagement", ctx });
     expect(v.find((x) => x.name === "claim")!.pass).toBe(false);
   });
-  it("block effects are not reportable below 10 cycles", () => {
-    expect(blockEffects([{ block_id: "REC_02", delta: 9 }])[0]!.reportable).toBe(false);
+  it("block effects are not reportable below 3 results", () => {
+    expect(blockEffects([{ block_id: "REC_02", delta: 9 }, { block_id: "REC_02", delta: 9 }])[0]!.reportable).toBe(false);
+    expect(blockEffects([1, 2, 3].map(() => ({ block_id: "REC_02", delta: 0.3 })), 0.24)[0]).toMatchObject({ reportable: true, evidence: "Consistent, improving" });
   });
 });
 
