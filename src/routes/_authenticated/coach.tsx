@@ -49,7 +49,9 @@ function Coach() {
     const q = norm(question), all = norm(`${question} ${answer}`);
     const stepsOf = (p: (typeof active)[number]) => (p.plan_blocks ?? []).filter((x) => x.decision !== "removed");
     const nameOf = (id: string) => norm(blocks?.find((x) => x.block_id === id)?.name ?? "\u0000");
-    for (const text of [q, all]) {
+    // Only the manager's own words pick a plan or step; the coach's reply never selects one.
+    void all;
+    for (const text of [q]) {
       const byStep = active.flatMap((p) => stepsOf(p).filter((s) => text.includes(nameOf(s.block_id))).map((s) => ({ p, s })));
       if (byStep.length === 1) { setPlanId(byStep[0]!.p.plan_id); setBlockId(byStep[0]!.s.block_id); return; }
       const byPlan = active.filter((p) => text.includes(norm(label(p.focus_item))) || (p.focus_item && new RegExp(`\\b${p.focus_item.toLowerCase()}\\b`).test(text)));
