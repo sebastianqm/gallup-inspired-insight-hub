@@ -7,6 +7,7 @@ import { journeyQ } from "@/lib/admin.queries";
 import { MODULES } from "@/lib/access.rules";
 import { PageTitle, Pill, Empty } from "@/components/hu/kit";
 import { useLiveUpdates } from "@/components/hu/LiveUpdates";
+import { LiveNowStrip } from "@/components/hu/AgentRouteMap";
 import { JourneyAgentMap, MAP_AGENTS, type UsageRow } from "@/components/hu/JourneyAgentMap";
 
 export const Route = createFileRoute("/_authenticated/journey")({ loader: ({ context }) => context.queryClient.ensureQueryData(journeyQ), head: () => ({ meta: [{ title: "Live user journeys — HuddleUp" }, { name: "description", content: "Live user flows, agent activity and token consumption for developers." }, { property: "og:title", content: "Live user journeys — HuddleUp" }, { property: "og:description", content: "Follow HuddleUp user activity and agent consumption in real time." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }), component: Journey });
@@ -46,6 +47,7 @@ function Journey() {
       {people.map(p => <button key={p.id} onClick={() => setWho(p.id)} className={`flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${who === p.id ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}><span className={`size-2 rounded-full ${online(p.id) ? "bg-success" : "bg-muted-foreground/40"}`} />{p.fullName}<span className="text-xs opacity-70">{p.role}</span></button>)}
     </div>
     <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(c => <div key={c.label} className={`rounded-2xl p-4 ${c.tone}`}><div className="flex items-center gap-2 text-sm">{c.icon}{c.label}</div><div className="mt-2 text-2xl font-bold">{c.value}</div></div>)}</div>
+    <LiveNowStrip {...(who === "all" ? {} : { userId: who })} />
     <JourneyAgentMap usage={usage} names={names} />
     <div className="mb-8 grid gap-6 lg:grid-cols-2">
       <section className="rounded-3xl border bg-card p-5"><h2 className="mb-3 font-display text-lg font-bold">Activity · last 24 hours</h2>
