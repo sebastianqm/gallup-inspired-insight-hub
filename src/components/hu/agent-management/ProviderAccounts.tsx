@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Plus, Pencil, Save, Power, Trash2, Zap, Cloud } from 'lucide-react';
+import { Plus, Pencil, Save, Power, Trash2, Zap, Cloud, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { saveProviderAccount, setProviderAccountEnabled, deleteProviderAccount, testProviderAccount, setBuiltinConnectionEnabled } from '@/lib/provider-account.functions';
 import { visibleConnections } from '@/lib/provider-account.rules';
@@ -27,7 +27,8 @@ export function ProviderAccounts({credentials,refresh}:{credentials:Credential[]
   const save=useServerFn(saveProviderAccount),toggle=useServerFn(setProviderAccountEnabled),remove=useServerFn(deleteProviderAccount),test=useServerFn(testProviderAccount),toggleBuiltin=useServerFn(setBuiltinConnectionEnabled);
   async function change(id:string,enabled:boolean) {setBusy(true);try{await toggle({data:{id:id.slice(8),enabled}});await refresh();toast.success(enabled?'Connection enabled':'Connection disabled');}catch(e){toast.error(e instanceof Error?e.message:'Could not update');}finally{setBusy(false);}}
   async function changeBuiltin(enabled:boolean) {setBusy(true);try{await toggleBuiltin({data:{enabled}});await refresh();toast.success(enabled?'Lovable AI enabled':'Lovable AI disabled');}catch(e){toast.error(e instanceof Error?e.message:'Could not update');}finally{setBusy(false);}}
-  async function runTest(id:string) {setTesting(id);try{const r=await test({data:{id:id.slice(8)}});setResults(v=>({...v,[id]:r}));r.ok?toast.success(r.message):toast.error(r.message);await refresh();}catch(e){toast.error(e instanceof Error?e.message:'Test failed');}finally{setTesting('');}}
+  const [testView,setTestView]=useState<{c:Credential;r?:{ok:boolean;message:string;latencyMs?:number}}|null>(null);
+  async function runTest(id:string) {const c=list.find(x=>x.id===id);if(c)setTestView({c});setTesting(id);try{const r=await test({data:{id:id.slice(8)}});setResults(v=>({...v,[id]:r}));setTestView(v=>v&&v.c.id===id?{c:v.c,r}:v);await refresh();}catch(e){const r={ok:false,message:e instanceof Error?e.message:'Test failed'};setTestView(v=>v&&v.c.id===id?{c:v.c,r}:v);}finally{setTesting('');}}
   async function confirmDelete() {if(!toDelete)return;setBusy(true);try{await remove({data:{id:toDelete.id.slice(8)}});setToDelete(null);await refresh();toast.success('Connection deleted');}catch(e){toast.error(e instanceof Error?e.message:'Could not delete');setToDelete(null);}finally{setBusy(false);}}
   const list=visibleConnections(credentials);
   return <section>
@@ -65,6 +66,15 @@ export function ProviderAccounts({credentials,refresh}:{credentials:Credential[]
       <label className="block text-sm font-semibold">{draft.id?'Replace API key (optional)':'API key'}<Input name="providerKey" aria-label="Provider API key" type="password" autoComplete="new-password" required={!draft.id}/></label>
       <p className="text-xs text-muted-foreground">Encrypted · Developer-only · never shown, exported or put in code. Usage is billed or limited by the provider.</p>
       <Button type="submit" className="w-full" disabled={busy}><Save/>{busy?'Saving…':'Save connection'}</Button></form>}</DialogContent></Dialog>
+    <Dialog open={!!testView} onOpenChange={o=>{if(!o)setTestView(null);}}><DialogContent>{testView&&(()=>{const {c,r}=testView;const prov=String(f(c,'provider')??'');const name=providers.find(p=>p.id===prov)?.name??prov;const dep=f(c,'deployment');return<>
+      <DialogHeader><DialogTitle>Testing {c.label}</DialogTitle><DialogDescription>{name}{dep?` · ${String(dep)}`:''}</DialogDescription></DialogHeader>
+      <ol className="space-y-3 text-sm">
+        <li className="rounded-xl border p-3"><div className="font-semibold">1. What we send</div><div className="mt-1 text-muted-foreground">A tiny message asking the AI to reply “ok”, using your saved encrypted key{f(c,'endpoint')?<> to <span className="break-all">{String(f(c,'endpoint'))}</span></>:''}{f(c,'apiVersion')?` (API ${String(f(c,'apiVersion'))})`:''}. Waits up to 30 seconds.</div></li>
+        <li className={`rounded-xl p-3 ${!r?'border':r.ok?'bg-mint text-mint-foreground':'bg-peach text-peach-foreground'}`} role="status"><div className="flex items-center gap-2 font-semibold">{!r?<><Loader2 className="size-4 animate-spin"/>2. Waiting for the provider…</>:r.ok?<><CheckCircle2 className="size-4"/>2. Test passed</>:<><XCircle className="size-4"/>2. Test failed</>}</div>{r&&<div className="mt-1">{r.message}</div>}{r?.latencyMs!==undefined&&<div className="mt-1 text-xs opacity-80">Answered in {(r.latencyMs/1000).toFixed(1)} s</div>}</li>
+        {r&&<li className="rounded-xl border p-3"><div className="font-semibold">3. Next step</div><div className="mt-1 text-muted-foreground">{r.ok?'This connection is ready. Choose it for an agent with Change AI.':'Fix the details and try again.'}</div></li>}
+      </ol>
+      {r&&<div className="flex flex-wrap justify-end gap-2">{!r.ok&&<Button variant="outline" onClick={()=>{setTestView(null);setDraft({id:c.id.slice(8),provider:prov as ProviderId,label:c.label.replace(/ · (Personal|Business)$/,''),accountType:f(c,'accountType') as Draft['accountType'],endpoint:String(f(c,'endpoint')??''),deployment:String(f(c,'deployment')??''),apiVersion:String(f(c,'apiVersion')??'')});}}><Pencil/>Edit connection</Button>}<Button variant="outline" disabled={!!testing} onClick={()=>void runTest(c.id)}><Zap/>Test again</Button><Button onClick={()=>setTestView(null)}>Close</Button></div>}
+    </>;})()}</DialogContent></Dialog>
     <AlertDialog open={!!toDelete} onOpenChange={o=>{if(!o)setToDelete(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete {toDelete?.label}?</AlertDialogTitle><AlertDialogDescription>The saved key is removed permanently. Agents using it must switch first. The change is recorded in the history.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={e=>{e.preventDefault();void confirmDelete();}}>Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </section>;
 }
