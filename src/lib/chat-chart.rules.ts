@@ -1,6 +1,25 @@
 // Pure helpers that turn a Data Agent result table into a chart, and strip model-written chart code.
 export type ChartRow = Record<string, string | number | boolean | null>;
-export type ChartSpec = { x: string; series: string[]; data: Record<string, string | number | null>[] };
+export type ChartUnit = "score" | "percent" | "currency" | "count" | "hours" | "number";
+export type ChartGroup = { unit: ChartUnit; label: string; series: string[]; domain: [number | "auto", number | "auto"] };
+export type ChartSpec = { x: string; series: string[]; groups: ChartGroup[]; data: Record<string, string | number | null>[] };
+
+/** Column semantics, never scale guessing from values (e.g. 4 dollars is not a score). */
+function metric(column: string): Omit<ChartGroup, "series"> {
+  const name = column.toLowerCase().replace(/[\s-]+/g, "_");
+  if (/(^|_)(pct|percent|percentage|roi)(_|$)/.test(name)) return { unit: "percent", label: "Percent (%)", domain: ["auto", "auto"] };
+  if (/(^|_)(usd|cost|impact|benefit|salary|revenue|saving|savings|dollars)(_|$)/.test(name)) return { unit: "currency", label: "Amount (USD)", domain: ["auto", "auto"] };
+  if (/(^|_)(n|count|respondents?|responses?|participants?|employees?|members?|sample_size)(_|$)/.test(name)) return { unit: "count", label: "People / responses", domain: [0, "auto"] };
+  if (/(^|_)(score|q\d{1,2})(_|$)/.test(name)) return { unit: "score", label: "Score (1–5)", domain: [1, 5] };
+  if (/(^|_)(hours?|hrs)(_|$)/.test(name)) return { unit: "hours", label: "Hours", domain: [0, "auto"] };
+  return { unit: "number", label: column.replace(/_/g, " "), domain: ["auto", "auto"] };
+}
+
+export function formatChartValue(value: number, unit: ChartUnit): string {
+  if (unit === "currency") return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0, notation: Math.abs(value) >= 10000 ? "compact" : "standard" }).format(value);
+  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: unit === "count" ? 0 : 2 }).format(value);
+  return unit === "percent" ? `${formatted}%` : unit === "hours" ? `${formatted} h` : formatted;
+}
 
 const DATE_LIKE = /^\d{4}-\d{2}(-\d{2})?/;
 const X_NAME = /(date|month|wave|period|week|cycle|pulse|label)/i;
@@ -17,8 +36,16 @@ export function chartFromRows(columns: string[], rows: ChartRow[]): ChartSpec | 
   const x = columns.find((c) => rows.every((r) => typeof r[c] === "string" && DATE_LIKE.test(String(r[c]))))
     ?? columns.find((c) => X_NAME.test(c) && rows.every((r) => r[c] !== null && num(r[c]) === null));
   if (!x) return null;
-  const series = columns.filter((c) => c !== x && !/(_id|^id$|^n$|count|respon)/i.test(c) && rows.some((r) => num(r[c]) !== null) && rows.every((r) => r[c] === null || num(r[c]) !== null));
+  const series = columns.filter((c) => c !== x && !/(^id$|_id$)/i.test(c) && rows.some((r) => num(r[c]) !== null) && rows.every((r) => r[c] === null || num(r[c]) !== null)).slice(0, 4);
   if (!series.length) return null;
+  const groups: ChartGroup[] = [];
+  for (const s of series) {
+    const info = metric(s);
+    // Unrecognized columns are isolated, not assumed to share a dimension.
+    const group = info.unit === "number" ? undefined : groups.find((g) => g.unit === info.unit);
+    if (group) group.series.push(s);
+    else groups.push({ ...info, series: [s] });
+  }
   const data = [...rows]
     .sort((a, b) => String(a[x]).localeCompare(String(b[x])))
     .map((r) => {
@@ -26,7 +53,7 @@ export function chartFromRows(columns: string[], rows: ChartRow[]): ChartSpec | 
       const label = DATE_LIKE.test(raw) ? new Date(raw.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : raw;
       return { [x]: label, ...Object.fromEntries(series.map((s) => [s, num(r[s])])) };
     });
-  return { x, series: series.slice(0, 4), data };
+  return { x, series, groups, data };
 }
 
 /** Removes fenced code blocks (e.g. mermaid) the model may write; the app draws charts itself. */

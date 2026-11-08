@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Chat chart units and scale groups are determined by tested pure rules in chat-chart.rules.ts; ResultChart renders separate labeled plots per unit so unrelated dimensions never share an axis.
 - Contextual help uses the shared Hint/HelpLabel and design-system tooltips; Button exposes explicit help and icon-label fallbacks so actions keep their original behavior.
 - Recommendation logic (eligibility, scoring, sequencing, validators) lives in `src/lib/engine.ts` as pure functions with tests; AI never scores or invents blocks.
 - Use TanStack server functions with dynamically imported server helpers, not Edge Functions, to preserve client/server boundaries.
