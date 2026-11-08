@@ -113,9 +113,11 @@ export function nextStage(cur: CoachStage, proposed: unknown): CoachStage {
 const HR_WORDS = /\b(health|medical|sick|injur(y|ed)|mental health|harass\w*|discriminat\w*|lawsuit|sue|fir(e|ed|ing)|terminat\w*|warning letter|performance improvement plan|\bPIP\b)\b/i;
 const URGENT_WORDS = /\b(self[- ]?harm|suicid\w*|kill (myself|himself|herself|themselves)|in danger)\b/i;
 export type CoachRule = "out_of_block" | "escalate_hr" | "escalate_urgent";
-export function coachPreRule(message: string, blockId: string): CoachRule | null {
+/** out_of_block only for a step code from a different plan; codes of this plan's own steps are allowed. */
+export function coachPreRule(message: string, blockId: string, planBlockIds: string[] = []): CoachRule | null {
   const ids = [...message.toUpperCase().matchAll(/\b([A-Z]{2,4}_\d{2})\b/g)].map((m) => m[1]!);
-  if (ids.some((id) => id !== blockId.toUpperCase())) return "out_of_block";
+  const allowed = new Set([blockId, ...planBlockIds].map((x) => x.toUpperCase()));
+  if (ids.some((id) => !allowed.has(id))) return "out_of_block";
   if (URGENT_WORDS.test(message)) return "escalate_urgent";
   if (HR_WORDS.test(message)) return "escalate_hr";
   return null;
@@ -142,7 +144,7 @@ export function coachValidators(out: unknown, ctx: { blockId: string; contextVal
   const otherIds = [...reply.toUpperCase().matchAll(/\b([A-Z]{2,4}_\d{2})\b/g)].map((m) => m[1]!).filter((id) => id !== ctx.blockId);
   const bad = unsupportedNumbers(reply, ctx.contextValues);
   return [
-    { name: "a_schema", pass: ["answer", "out_of_block", "escalate_hr"].includes(o.status as string) && STAGES.includes(o.stage as CoachStage) && !!reply && !!used },
+    { name: "a_schema", pass: ["answer", "out_of_block", "escalate_hr"].includes(o.status as string) && STAGES.includes(o.stage as CoachStage) && !!reply && !!used && (o as { notes?: unknown }).notes !== null && ((o as { notes?: unknown }).notes === undefined || Array.isArray((o as { notes?: unknown }).notes)) },
     { name: "b_length", pass: reply.split(/\s+/).filter(Boolean).length <= 150 },
     { name: "c_block_scope", pass: otherIds.length === 0, detail: otherIds.join(", ") },
     { name: "d_numbers", pass: bad.length === 0, detail: bad.join(", ") },
