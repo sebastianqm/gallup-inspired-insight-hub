@@ -1099,6 +1099,7 @@ export type Database = {
           coach_session_id: string
           is_simulated: boolean
           last_turn_at: string
+          notes: Json
           plan_id: string | null
           session_id: string
           sim_batch_id: string | null
@@ -1116,6 +1117,7 @@ export type Database = {
           coach_session_id?: string
           is_simulated?: boolean
           last_turn_at?: string
+          notes?: Json
           plan_id?: string | null
           session_id: string
           sim_batch_id?: string | null
@@ -1133,6 +1135,7 @@ export type Database = {
           coach_session_id?: string
           is_simulated?: boolean
           last_turn_at?: string
+          notes?: Json
           plan_id?: string | null
           session_id?: string
           sim_batch_id?: string | null

@@ -1,0 +1,2 @@
+ALTER TABLE public.coach_sessions ADD COLUMN IF NOT EXISTS notes jsonb NOT NULL DEFAULT '[]'::jsonb;
+COMMENT ON COLUMN public.coach_sessions.notes IS 'Up to 5 short facts agreed in the session (no employee names); filtered in code.';
