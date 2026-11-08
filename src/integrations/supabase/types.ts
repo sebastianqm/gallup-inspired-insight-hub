@@ -659,9 +659,11 @@ export type Database = {
           evidence_refs: Json
           from_block_id: string
           id: string
+          is_simulated: boolean
           job_id: string | null
           kind: string
           reason: string
+          sim_batch_id: string | null
           snapshot: Json
           to_block_id: string
         }
@@ -671,9 +673,11 @@ export type Database = {
           evidence_refs?: Json
           from_block_id: string
           id?: string
+          is_simulated?: boolean
           job_id?: string | null
           kind: string
           reason: string
+          sim_batch_id?: string | null
           snapshot?: Json
           to_block_id: string
         }
@@ -683,9 +687,11 @@ export type Database = {
           evidence_refs?: Json
           from_block_id?: string
           id?: string
+          is_simulated?: boolean
           job_id?: string | null
           kind?: string
           reason?: string
+          sim_batch_id?: string | null
           snapshot?: Json
           to_block_id?: string
         }
@@ -824,12 +830,14 @@ export type Database = {
           error: string | null
           finished_at: string | null
           id: string
+          is_simulated: boolean
           lease_token: string | null
           lease_until: string | null
           model: string | null
           plan_id: string
           result: Json | null
           revision: string
+          sim_batch_id: string | null
           started_at: string | null
           status: string
           usage: Json | null
@@ -841,12 +849,14 @@ export type Database = {
           error?: string | null
           finished_at?: string | null
           id?: string
+          is_simulated?: boolean
           lease_token?: string | null
           lease_until?: string | null
           model?: string | null
           plan_id: string
           result?: Json | null
           revision: string
+          sim_batch_id?: string | null
           started_at?: string | null
           status?: string
           usage?: Json | null
@@ -858,12 +868,14 @@ export type Database = {
           error?: string | null
           finished_at?: string | null
           id?: string
+          is_simulated?: boolean
           lease_token?: string | null
           lease_until?: string | null
           model?: string | null
           plan_id?: string
           result?: Json | null
           revision?: string
+          sim_batch_id?: string | null
           started_at?: string | null
           status?: string
           usage?: Json | null
@@ -1892,10 +1904,12 @@ export type Database = {
           created_at: string
           employee_id: string
           id: string
+          is_simulated: boolean
           kind: string
           plan_id: string
           sender_id: string | null
           sender_role: string
+          sim_batch_id: string | null
           team_id: string
         }
         Insert: {
@@ -1903,10 +1917,12 @@ export type Database = {
           created_at?: string
           employee_id: string
           id?: string
+          is_simulated?: boolean
           kind?: string
           plan_id: string
           sender_id?: string | null
           sender_role: string
+          sim_batch_id?: string | null
           team_id: string
         }
         Update: {
@@ -1914,10 +1930,12 @@ export type Database = {
           created_at?: string
           employee_id?: string
           id?: string
+          is_simulated?: boolean
           kind?: string
           plan_id?: string
           sender_id?: string | null
           sender_role?: string
+          sim_batch_id?: string | null
           team_id?: string
         }
         Relationships: [
@@ -1948,20 +1966,26 @@ export type Database = {
         Row: {
           answered_at: string
           employee_id: string
+          is_simulated: boolean
           plan_id: string
           score: number
+          sim_batch_id: string | null
         }
         Insert: {
           answered_at?: string
           employee_id: string
+          is_simulated?: boolean
           plan_id: string
           score: number
+          sim_batch_id?: string | null
         }
         Update: {
           answered_at?: string
           employee_id?: string
+          is_simulated?: boolean
           plan_id?: string
           score?: number
+          sim_batch_id?: string | null
         }
         Relationships: [
           {
