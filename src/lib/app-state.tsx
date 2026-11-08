@@ -38,8 +38,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
   });
   useEffect(() => {
-    if (!me.data?.user.id) return;
-    setSessionId(crypto.randomUUID());
+    const uid = me.data?.user.id;
+    if (!uid) return;
+    // Keep the same conversation across reloads for the same user; new user => new session.
+    try {
+      const s = JSON.parse(localStorage.getItem("huddleup") ?? "{}");
+      if (s.userId === uid && s.sessionId) { setSessionId(s.sessionId); return; }
+      const id = crypto.randomUUID();
+      localStorage.setItem("huddleup", JSON.stringify({ ...s, userId: uid, sessionId: id }));
+      setSessionId(id);
+    } catch { setSessionId(crypto.randomUUID()); }
   }, [me.data?.user.id]);
 
   useEffect(() => {
@@ -53,7 +61,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (sessionId === "ssr") return;
-    localStorage.setItem("huddleup", JSON.stringify({ blockId, sessionId }));
+    const prev = JSON.parse(localStorage.getItem("huddleup") ?? "{}"); localStorage.setItem("huddleup", JSON.stringify({ ...prev, blockId, sessionId }));
   }, [blockId, sessionId]);
 
   if (me.isLoading) return <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your workspace…</div>;
