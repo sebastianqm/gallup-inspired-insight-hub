@@ -150,7 +150,7 @@ export function coachFixedText(code: "escalate_hr" | "escalate_urgent" | "turn_l
     escalate_urgent: ["If someone may be in danger, contact your HR partner or emergency services right away. Your company's Employee Assistance Program can also help.", "Si alguien puede estar en peligro, contacta de inmediato a tu socio de Recursos Humanos o a los servicios de emergencia. El Programa de Asistencia al Empleado de tu empresa también puede ayudar."],
     turn_limit: ["We've covered a lot for this step. Use End session to save your notes, or start a new session to keep going.", "Hemos avanzado mucho en este paso. Usa Terminar sesión para guardar tus notas, o empieza una nueva sesión para seguir."],
   }[code];
-  return t[lang === "es" ? 1 : 0];
+  return t[lang === "es" ? 1 : 0]!;
 }
 
 // ---------- agenda greeting ----------
