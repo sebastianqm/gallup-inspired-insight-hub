@@ -253,7 +253,14 @@ function scopeGuard(sql: string, teamId: string): string | null {
   return null;
 }
 
-export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext, conversation = ""): Promise<DataOut> {
+/** Ask HuddleUp analyst voice only; SQL, validators, sources and routing are unchanged. */
+async function analystPersona(teamId: string, userId: string | null) {
+  const { analystIdentity } = await import("./analyst-greeting.server");
+  const id = await analystIdentity(teamId, userId);
+  return `Your name is ${id.name}, an AI analyst. Speak in first person, warm and plain, without introducing yourself again. Give the answer first; the app shows any chart and table after your words. Add one short takeaway or follow-up question only when it is genuinely useful. If asked whether you are a person, say honestly that you are an AI analyst. `;
+}
+
+export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext, conversation = "", persona = ""): Promise<DataOut> {
   const runtime = await (await import('./agent-production.server')).productionLlm('data', usageContext);
   const llm = runtime.call;
   const base = (s: DataOut["status"], answer: string, extra: Partial<DataOut> = {}): DataOut => ({
@@ -326,7 +333,7 @@ export async function dataAgent(question: string, teamId: string, usageContext?:
       [
         {
           role: "system",
-          content: `Answer the manager directly and warmly in 1 to 3 short sentences using ONLY the query result as facts. Use the conversation to resolve topic, references and requested language; honor an explicit language request, otherwise use the manager's language. Sound like a helpful colleague, not a database report. Explain the key finding before the table/chart, use activity names and everyday status words (in progress, accepted but not started), never dump field names or UUIDs. Copy numbers exactly; do not calculate or round or count rows yourself. NULL means unavailable unless suppression metadata establishes privacy suppression. Use association wording; never say caused, led to, drove, or resulted in. Refer to Q12 areas by readable names with optional codes. No invented advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
+          content: `${persona}Answer the manager directly and warmly in 1 to 3 short sentences using ONLY the query result as facts. Use the conversation to resolve topic, references and requested language; honor an explicit language request, otherwise use the manager's language. Sound like a helpful colleague, not a database report. Explain the key finding before the table/chart, use activity names and everyday status words (in progress, accepted but not started), never dump field names or UUIDs. Copy numbers exactly; do not calculate or round or count rows yourself. NULL means unavailable unless suppression metadata establishes privacy suppression. Use association wording; never say caused, led to, drove, or resulted in. Refer to Q12 areas by readable names with optional codes. No invented advice, no SQL, no code blocks or chart code (the app draws charts from the rows itself). For money questions from agent_team_financial_impact: quote only the rounded values returned, say "estimated" and "associated with", say the figure is illustrative when illustrative is true, and never mention salaries. Return JSON {"answer": "..."}.`,
         },
         { role: "user", content: `${conversation}Question: ${question}\nVerified rows (sole factual source): ${JSON.stringify(rows.slice(0, 50))}${fb}` },
       ],
@@ -409,7 +416,7 @@ export type EvidenceOut = {
 
 const NEW_ACTION = /\b(make|create|invent|design|build)\b.{0,30}\b(block|action|activity)\b/i;
 
-export async function evidenceAgent(message: string, opts: { conversation?: string; teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined }): Promise<EvidenceOut> {
+export async function evidenceAgent(message: string, opts: { conversation?: string; teamId: string; planId?: string | null; blockId?: string | null; forceMode?: "plan"; usageContext?: UsageContext | undefined; persona?: string }): Promise<EvidenceOut> {
   const runtime = await (await import('./agent-production.server')).productionLlm('evidence', opts.usageContext);
   const llm = runtime.call;
   const empty = (status: EvidenceOut["status"], answer: string): EvidenceOut => ({ status, mode: "question", items: [], note: answer, answer, packetSources: [], missing: [], scores: [], validators: [], retried: false, model: "rule" });
@@ -487,7 +494,7 @@ export async function evidenceAgent(message: string, opts: { conversation?: stri
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await llm(
       [
-        { role: "system", content: `${EVIDENCE_SYSTEM}\n${SYSTEM_RULES}` },
+        { role: "system", content: `${EVIDENCE_SYSTEM}\n${SYSTEM_RULES}${opts.persona ? `\n${opts.persona}` : ""}` },
         { role: "user", content: `Manager question: ${message}\n\nEvidence packet:\n${JSON.stringify(packet)}${feedback}` },
       ],
       EVIDENCE_SCHEMA,
@@ -743,7 +750,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   if (d.route === "refuse" || d.route === "clarify") {
     answer = fixedMessage(d.reason_code);
   } else if (d.route === "data") {
-    const r = await dataAgent(i.message, i.teamId, usageContext, convoText);
+    const r = await dataAgent(i.message, i.teamId, usageContext, convoText, await analystPersona(i.teamId, i.userId ?? null));
     answer = r.answer;
     model = r.model;
     payload = { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) };
@@ -753,7 +760,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       { name: "number_check", pass: r.checks.number_check !== "fail_used_template", detail: r.checks.number_check, agent: "data" },
     ];
   } else if (d.route === "evidence") {
-    const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
+    const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona: await analystPersona(i.teamId, i.userId ?? null), ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
