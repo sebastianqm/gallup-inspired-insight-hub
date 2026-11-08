@@ -54,7 +54,7 @@ export async function generateCoachGreeting(input: { userId: string; teamId: str
     const result = await Promise.race([work, timeout]);
     const candidate = result.text.trim();
     const sentences = candidate.split(/(?<=[.!?])\s+/).filter(Boolean).length;
-    if (candidate.length <= 650 && candidate.endsWith("?") && sentences <= 4 && greetingIsFresh(candidate, previous) && unsupportedNumbers(candidate, contextValues).length === 0 && !/\b[a-z]+_[a-z_]+\b|\b[A-Z]{2,4}_\d{2}\b/.test(candidate) && (!a.stepName || candidate.toLowerCase().includes(a.stepName.toLowerCase())) && !/\b(real person|human colleague|i have worked|i worked|soy una persona|he trabajado)\b/i.test(candidate)) {
+    if (candidate.length <= 650 && candidate.endsWith("?") && sentences <= 4 && greetingIsFresh(candidate, previous) && unsupportedNumbers(candidate, contextValues).length === 0 && !/\b[a-z]+_[a-z_]+\b|\b[A-Z]{2,4}_\d{2}\b/.test(candidate) && (!a.stepName || candidate.toLowerCase().includes(a.stepName.toLowerCase())) && (!a.overdue || /overdue|past due|late|vencid|venci[oó]|atrasad|pas[oó] la fecha/i.test(candidate)) && !/\b(real person|human colleague|i have worked|i worked|soy una persona|he trabajado)\b/i.test(candidate)) {
       content = candidate; model = result.model; source = "model";
     }
   } catch { /* Deadline or provider failure: one fallback, never replay inference. */ }
