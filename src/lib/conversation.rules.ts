@@ -58,6 +58,8 @@ export const FALLBACK: Record<string, Record<CoachLang, string>> = {
   no_rows: { en: "I didn't find data that matches that for your team.", es: "No encontré datos que coincidan con eso para tu equipo." },
   failed: { en: "I couldn't answer that safely this time. Could you ask it about one specific area of your team?", es: "Esta vez no pude responder eso de forma segura. ¿Me lo preguntas sobre un área concreta de tu equipo?" },
   evidence_fallback: { en: "I couldn't put together an explanation this time; the linked research is listed below.", es: "Esta vez no pude armar una explicación; abajo están las fuentes relacionadas." },
+  suppressed: { en: "Fewer than 5 responses. Results hidden to protect privacy.", es: "Hay menos de 5 respuestas, así que los resultados se ocultan para proteger la privacidad." },
+  new_action: { en: "Only approved blocks can be used. To swap a block, use Replace in the Action Plan Builder.", es: "Solo se pueden usar bloques aprobados. Para cambiar uno, usa Reemplazar en el constructor del plan." },
   no_research: { en: "I don't have research linked to that.", es: "No tengo investigación vinculada a eso." },
 };
 export function fallbackText(code: string, lang: CoachLang) {

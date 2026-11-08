@@ -856,7 +856,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     ];
   } else if (d.route === "evidence") {
     const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona: await analystPersona(i.teamId, i.userId ?? null), ...(i.forceAgent === "evidence_plan" ? { forceMode: "plan" as const } : {}) });
-    answer = r.status === "fallback" ? await say("evidence_fallback", "evidence_fallback", "I couldn't put together an explanation; the linked research is listed below.") : r.status === "answered" ? r.answer : await say("refuse", r.status === "suppressed" ? "individual_data_request" : "block_edit_request", r.answer);
+    answer = r.status === "fallback" ? await say("evidence_fallback", "evidence_fallback", "I couldn't put together an explanation; the linked research is listed below.") : r.status === "answered" ? r.answer : await say("refuse", r.status === "suppressed" ? "suppressed" : "new_action", r.answer);
     if (r.status === "fallback") r.items = r.items.map((it) => ({ ...it, explanation: answer }));
     model = r.model;
     validators = r.validators;
