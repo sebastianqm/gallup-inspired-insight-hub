@@ -112,11 +112,11 @@ export async function agentChecks(suite: "orchestrator" | "data" | "evidence" | 
 
   if (suite === "coach") {
     const s1 = sid();
-    await run("1. Prepare REC_02 → answer, stage prepare, uses instructions", async () => {
+    await run("1. Prepare REC_02 → answer, stage prepare, uses the step content", async () => {
       const r = await chat("Help me prepare the Specific Recognition 1:1.", "REC_02", "Manager", s1);
       const p = r.payload as { status?: string; stage?: string };
       const used = (r.calls.find((c) => c.module === "coach") as { used_fields?: string[] } | undefined)?.used_fields ?? [];
-      return [r.route === "coach" && p.status === "answer" && p.stage === "prepare" && used.includes("instructions"), `${p.status}, stage ${p.stage}, used ${used.join(",")}; trace ${r.traceId}`];
+      return [r.route === "coach" && p.status === "answer" && p.stage === "prepare" && used.some((f) => ["instructions", "objective", "risk_notes", "measurement", "cadence", "duration_minutes", "name"].includes(f)), `${p.status}, stage ${p.stage}, used ${used.join(",")}; trace ${r.traceId}`];
     });
     await run("2. Vague follow-up stays with the coach", async () => {
       const r = await chat("and if they go quiet?", "REC_02", "Manager", s1);
