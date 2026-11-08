@@ -85,9 +85,9 @@ export function analystReplyChecks(reply: string, ctx: { managerMessage: string;
   const id = ctx.strictIds ? reply.match(TECH_ID)?.[0] : undefined;
   const bad = ctx.allowedText ? unsupportedReplyNumbers(reply, ctx.allowedText) : [];
   const message = ctx.managerMessage.replace(LANG_SUFFIX, "");
-  const target = replyLanguage(ctx.managerMessage, []);
+  const replyLang = textLanguage(reply);
   const base = conversationChecks(reply, { managerMessage: message, previousReply: ctx.previousReply, sessionLang: ctx.lang }).map((c) =>
-    c.name === "j_language" ? { ...c, pass: !textLanguage(reply) || textLanguage(reply) === (requestedLanguage(message) || /\(Please answer in/.test(ctx.managerMessage) ? target : ctx.lang), detail: `expected ${ctx.lang}` } : c,
+    c.name === "j_language" ? { ...c, pass: !replyLang || replyLang === ctx.lang, detail: `expected ${ctx.lang}` } : c,
   );
   return [
     ...base,
