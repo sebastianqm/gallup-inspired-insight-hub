@@ -171,7 +171,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
     if (!m.trim() || send.isPending) return;
     const layout = !force && !coachMode ? chartLayoutRequest(m) : null;
     if (layout) {
-      const index = msgs.findLastIndex((msg) => msg.r?.agent === "data" && msg.r.payload.status === "answered" && chartFromRows(msg.r.payload.columns ?? [], msg.r.payload.rows ?? []));
+      const index = msgs.reduce((last, msg, i) => msg.r?.agent === "data" && msg.r.payload.status === "answered" && chartFromRows(msg.r.payload.columns ?? [], msg.r.payload.rows ?? []) ? i : last, -1);
       if (index >= 0) {
         setMsgs((items) => items.map((item, i) => i === index ? { ...item, chartLayout: layout } : item));
         setText("");
