@@ -9,7 +9,7 @@ import { analystReplyChecks, previousTurnFailed, replyLanguage, systemWord } fro
 // The four AI agents. Server-only; imported dynamically from server function handlers.
 // Deterministic work (signal, eligibility, ranking, sequencing) never happens here.
 import { db, llm, SYSTEM_RULES, analyze, loadEvidenceSd } from "./huddle.server";
-import { journeyEvent, meterCall, meteredLlm, type UsageContext, type ModelUsage } from "./usage.server";
+import { journeyEvent, meterCall, meteredLlm, type UsageContext} from "./usage.server";
 import { matchesProductionSchema } from './agent-production.rules';
 import {
   COACH_TURN_LIMIT,
@@ -74,81 +74,7 @@ const ROUTE_TOOL = {
   },
 };
 
-type RouterProvider = "anthropic" | "lovable_gateway" | "openai" | "google" | "azure" | "rule";
-class RouterTerminalError extends Error {}
-
-async function claudeRoute(userText: string, gatewayOnly = false, usageContext?: UsageContext): Promise<{ input: unknown; model: string; provider: RouterProvider }> {
-  const ownKey = gatewayOnly ? undefined : process.env["ANTHROPIC_API_KEY"];
-  const provider = ownKey ? "anthropic" : "lovable_gateway";
-  const requestedModel = ownKey ? process.env["ANTHROPIC_MODEL"] || "claude-haiku-5-5" : ROUTER_MODEL;
-  const key = process.env["LOVABLE_API_KEY"] ?? "";
-  const controller = ownKey ? new AbortController() : undefined;
-  const timer = controller ? setTimeout(() => controller.abort(), 8000) : undefined;
-  try {
-  return await meterCall(usageContext, "orchestrator", provider, async () => {
-  const r = await fetch(ownKey ? "https://api.anthropic.com/v1/messages" : "https://ai.gateway.lovable.dev/v1/messages", {
-    method: "POST",
-    headers: ownKey
-      ? { "x-api-key": ownKey, "anthropic-version": "2023-06-01", "content-type": "application/json" }
-      : { authorization: `Bearer ${key}`, "X-Lovable-AIG-SDK": "fetch", "content-type": "application/json", "anthropic-version": "2023-06-01" },
-    ...(controller ? { signal: controller.signal } : {}),
-    body: JSON.stringify({
-      model: requestedModel,
-      max_tokens: 200,
-      temperature: 0,
-      stream: true,
-      system: ROUTER_SYSTEM,
-      tools: [ROUTE_TOOL],
-      tool_choice: { type: "tool", name: "route_message" },
-      messages: [{ role: "user", content: userText }],
-    }),
-  });
-  if ([401, 402, 403, 404].includes(r.status)) {
-    throw new RouterTerminalError(`Router ${provider} access/configuration error (${r.status}). Check the configured key and model.`);
-  }
-  if (!r.ok || !r.body) throw new Error(`router ${r.status}`);
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  let json = "";
-  let model = requestedModel;
-  let refused = false;
-  let usage: ModelUsage = { input: null, output: null, cached: null };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      try {
-        const ev = JSON.parse(line.slice(5).trim());
-        if (ev.type === "message_start" && ev.message?.model) model = ev.message.model;
-        if (ev.type === "message_start" && ev.message?.usage) usage = { input: ev.message.usage.input_tokens ?? null, output: ev.message.usage.output_tokens ?? null, cached: ev.message.usage.cache_read_input_tokens ?? null, cacheWrite: ev.message.usage.cache_creation_input_tokens ?? null, cacheWrite1h: ev.message.usage.cache_creation?.ephemeral_1h_input_tokens ?? null };
-        if (ev.type === "message_delta" && ev.usage?.output_tokens !== undefined) usage.output = ev.usage.output_tokens;
-        if (ev.type === "content_block_delta" && ev.delta?.type === "input_json_delta") json += ev.delta.partial_json ?? "";
-        if (ev.type === "message_delta" && ev.delta?.stop_reason === "refusal") refused = true;
-        if (ev.type === "error") {
-          if (ev.error?.type === "permission_error") throw new RouterTerminalError("Router provider denied access.");
-          throw new Error("router stream error");
-        }
-      } catch (e) {
-        if (e instanceof RouterTerminalError) throw e;
-        if (e instanceof Error && e.message.startsWith("router")) throw e;
-      }
-    }
-  }
-  if (refused) throw new RouterTerminalError("Router provider refused this request.");
-  return { input: json ? JSON.parse(json) : null, model, provider, usage, runId: r.headers.get("X-Lovable-AIG-Run-ID") };
-  });
-  } catch (error) {
-    if (ownKey && !(error instanceof RouterTerminalError)) return await claudeRoute(userText, true, usageContext);
-    throw error;
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
+type RouterProvider = string;
 
 // ======================================================================
 // Agent 1: Orchestrator
@@ -171,7 +97,7 @@ export async function orchestrator(input: {
   const live = await prod.liveAgent('orchestrator');
   if (live) {
     try {
-      const provider = live.config.credential === 'lovable' ? 'lovable_gateway' : live.config.provider;
+      const provider = live.config.provider;
       const r = await meterCall(input.usageContext, 'orchestrator', provider, () => prod.runLive(live,
         `${live.promptSystem}\n\nNON-EDITABLE ROUTING CONTRACT (takes precedence):\n${ROUTER_SYSTEM}\nFor this deployed call, return JSON only, not a tool call. Exact schema: ${JSON.stringify({ ...ROUTE_TOOL.input_schema, additionalProperties: false })}`,
         [{ role: 'user', content: userText }]));
@@ -182,14 +108,9 @@ export async function orchestrator(input: {
       await prod.recordFallback('orchestrator', live, 'provider_or_contract_failed');
     }
   }
-  try {
-    const r = await claudeRoute(userText, false, input.usageContext);
-    return { ...postRoute(r.input, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen, message: input.message }), latency_ms: Date.now() - t0, model: r.model, provider: r.provider };
-  } catch (error) {
-    if (error instanceof RouterTerminalError) throw error;
-    const d = postRoute(null, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen });
-    return { ...d, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
-  }
+  // No other provider: when the assigned connection fails, deterministic rules decide.
+  const d = postRoute(null, { blockId: input.blockId, role: input.role, coachSessionOpen: input.coachSessionOpen });
+  return { ...d, latency_ms: Date.now() - t0, model: "rule", provider: "rule" };
 }
 
 // ======================================================================

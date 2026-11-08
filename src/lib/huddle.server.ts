@@ -248,72 +248,11 @@ type Msg = { role: "system" | "user" | "assistant"; content: string };
 
 type JsonSchema = { name: string; schema: Record<string, unknown> };
 
-export async function llm(messages: Msg[], json?: JsonSchema): Promise<{ text: string; model: string; usage: import("./usage.server").ModelUsage; runId?: string | null }> {
-  const endpoint = process.env["AZURE_OPENAI_ENDPOINT"];
-  const key = process.env["AZURE_OPENAI_KEY"];
-  const dep = process.env["AZURE_OPENAI_DEPLOYMENT"];
-  if (endpoint && key && dep) {
-    const url = `${endpoint.replace(/\/$/, "")}/openai/deployments/${dep}/chat/completions?api-version=2024-08-01-preview`;
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { "api-key": key, "content-type": "application/json" },
-      body: JSON.stringify({ messages, ...(json ? { response_format: { type: "json_object" } } : {}) }),
-    });
-    if (!r.ok) throw new Error(`AI request failed (${r.status})`);
-    const j = await r.json();
-    return { text: j.choices?.[0]?.message?.content ?? "", model: `azure:${dep}`, usage: { input: j.usage?.prompt_tokens ?? null, output: j.usage?.completion_tokens ?? null, cached: j.usage?.prompt_tokens_details?.cached_tokens ?? null } };
-  }
-  const model = "openai/gpt-6-astra";
-  const apiKey = process.env["LOVABLE_API_KEY"] ?? "";
-  const r = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      "Lovable-API-Key": apiKey,
-      "X-Lovable-AIG-SDK": "fetch",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      input: messages.map((m) => ({ role: m.role, content: m.content })),
-      reasoning: { effort: "low" },
-      store: false,
-      stream: true,
-      ...(json ? { text: { format: { type: "json_schema", name: json.name, schema: json.schema, strict: true } } } : {}),
-    }),
-  });
-  if (r.status === 429) throw new Error("The assistant is busy. Please try again in a moment.");
-  if (r.status === 402) throw new Error("AI credits are used up. Add credits in workspace settings.");
-  if (!r.ok || !r.body) throw new Error(`AI request failed (${r.status})`);
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  let text = "";
-  let actualModel = model;
-  let usage: import("./usage.server").ModelUsage = { input: null, output: null, cached: null };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      const d = line.slice(5).trim();
-      if (!d || d === "[DONE]") continue;
-      try {
-        const ev = JSON.parse(d);
-        if (ev.type === "response.output_text.delta") text += ev.delta ?? "";
-        if (ev.type === "response.completed") {
-          actualModel = ev.response?.model ?? model;
-          usage = { input: ev.response?.usage?.input_tokens ?? null, output: ev.response?.usage?.output_tokens ?? null, cached: ev.response?.usage?.input_tokens_details?.cached_tokens ?? null };
-        }
-      } catch {
-        /* partial line */
-      }
-    }
-  }
-  return { text, model: actualModel, usage, runId: r.headers.get("X-Lovable-AIG-Run-ID") };
+/** Every model call runs on the AI connection assigned to the calling agent; never the built-in Lovable AI. */
+export async function llm(messages: Msg[], json?: JsonSchema, agent = "orchestrator"): Promise<{ text: string; model: string; usage: import("./usage.server").ModelUsage; runId?: string | null }> {
+  const { callAssigned } = await import("./agent-production.server");
+  const r = await callAssigned(agent, messages, json ? { schema: json.schema } : {});
+  return { text: r.text, model: r.model, usage: r.usage, runId: null };
 }
 
 export const SYSTEM_RULES = `System rules: Do not invent interventions; only approved blocks from the library may be used. Do not compute metrics; numbers come from the database only. Never show individual responses or any team below 5 respondents. No medical, legal, or HR disciplinary advice. Use "associated with", never causal wording. Keep answers short and plain.`;

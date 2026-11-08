@@ -105,7 +105,7 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
       const selected = live;
       lastCustom = false;
       return guardedProductionCall<Awaited<ReturnType<typeof builtin>>>(selected ? async () => {
-        const provider = selected.config.credential === 'lovable' ? 'lovable_gateway' : selected.config.provider;
+        const provider = selected.config.provider;
         const r = await meterCall(ctx, key, provider, () => runLive(selected,
           `${selected.promptSystem}\n\nNON-EDITABLE HUDDLEUP PRODUCTION CONTRACT (takes precedence):\n${messages.filter(m => m.role === 'system').map(m => m.content).join('\n')}\nReturn JSON matching this exact schema: ${JSON.stringify(contract?.schema)}`,
           messages.filter((m): m is { role: 'user' | 'assistant'; content: string } => m.role === 'user' || m.role === 'assistant')));
@@ -124,8 +124,33 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
 export async function runLive(live: LiveAgent, system: string, messages: { role: 'user' | 'assistant'; content: string }[], signal?: AbortSignal) {
   const { resolveModel } = await import('./agent-execution.server');
   const c = live.config;
-  const { model } = await resolveModel(c, { lovable: process.env['LOVABLE_API_KEY'], openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
+  const { model } = await resolveModel(c, { openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
   const r = await generateText({ model, system, messages, abortSignal: signal ?? AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
   if (!r.text.trim()) throw new Error('empty response');
   return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${r.response.modelId ?? c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
+}
+
+/** Agents that are not one of the four deployable ones borrow a named agent's assigned connection. */
+const CONNECTION_OWNER: Record<string, DeployableKey> = { orchestrator: 'orchestrator', data: 'data', evidence: 'evidence', coach: 'coach', block_review: 'evidence', block_connections: 'evidence' };
+export const connectionOwner = (agent: string): DeployableKey => CONNECTION_OWNER[agent] ?? 'orchestrator';
+
+/** The AI connection assigned to an agent. Never the built-in Lovable AI connection. */
+export async function assignedConnection(agent: string): Promise<LiveAgent> {
+  const live = await liveAgent(connectionOwner(agent));
+  if (!live) throw new Error('No AI connection is assigned to this agent. Assign one in AI Agents.');
+  if (live.config.credential === 'lovable') throw new Error('Lovable AI is not allowed. Assign this agent its own AI connection.');
+  return live;
+}
+
+/** Runs a prompt only through the agent's assigned connection; there is no other provider fallback. */
+export async function callAssigned(agent: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], opts: { signal?: AbortSignal; maxTokens?: number; schema?: unknown } = {}) {
+  const live = await assignedConnection(agent);
+  const { resolveModel } = await import('./agent-execution.server');
+  const c = live.config;
+  const { model } = await resolveModel(c, { openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
+  const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n') + (opts.schema ? `\nReturn JSON only, matching this exact schema: ${JSON.stringify(opts.schema)}` : '');
+  const rest = messages.filter((m): m is { role: 'user' | 'assistant'; content: string } => m.role !== 'system');
+  const r = await generateText({ model, system, messages: rest, abortSignal: opts.signal ?? AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: opts.maxTokens ?? c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
+  const text = opts.schema ? r.text.replace(/^```(?:json)?\s*|\s*```$/g, '') : r.text;
+  return { text, model: `${c.provider}:${r.response.modelId ?? c.model}`, provider: c.provider, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
 }

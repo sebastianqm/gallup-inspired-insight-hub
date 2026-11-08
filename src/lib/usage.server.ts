@@ -44,5 +44,9 @@ export async function meterCall<T extends { model: string; usage?: ModelUsage; r
   }
 }
 export function meteredLlm(ctx: UsageContext | undefined, agent: string) {
-  return (...args: Parameters<typeof llm>) => meterCall(ctx, agent, process.env["AZURE_OPENAI_ENDPOINT"] && process.env["AZURE_OPENAI_KEY"] && process.env["AZURE_OPENAI_DEPLOYMENT"] ? "azure" : "lovable_gateway", () => llm(...args));
+  return async (...args: Parameters<typeof llm>) => {
+    const { assignedConnection } = await import("./agent-production.server");
+    const provider = await assignedConnection(agent).then(l => l.config.provider, () => "unassigned");
+    return meterCall(ctx, agent, provider, () => llm(args[0], args[1], agent));
+  };
 }
