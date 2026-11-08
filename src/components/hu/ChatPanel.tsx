@@ -8,6 +8,7 @@ import { useApp } from "@/lib/app-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Pill } from "./kit";
+import { CoachPortrait } from "./CoachPortrait";
 import { cn } from "@/lib/utils";
 import {scrollChatEnd} from '@/lib/chat-scroll';
 import { chartFromRows, chartLayoutRequest, stripCodeBlocks, type ChartLayout } from "@/lib/chat-chart.rules";
@@ -235,6 +236,7 @@ export function ChatPanel({ coachMode = false, className, initial }: { coachMode
           const locale = chatLocale(m.question ?? m.content);
           return (
             <div key={i} className={cn("min-w-0 rounded-lg px-3 py-2", m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-1", m.error && "text-destructive")}>
+              {m.role === "assistant" && (coachMode || m.r?.agent === "coach") && <div className="mb-2"><CoachPortrait /></div>}
               {m.role === "user" ? <p className="text-sm">{m.content}</p> : m.r?.agent === "evidence" && p?.items?.length ? null : <Markdownish text={stripCodeBlocks(m.content)} />}
               {m.r?.agent === "data" && p?.status === "answered" && (
                 <>

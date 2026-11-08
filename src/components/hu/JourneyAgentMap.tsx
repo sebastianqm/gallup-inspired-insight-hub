@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Pill } from "@/components/hu/kit";
+import { CoachPortrait } from "./CoachPortrait";
 
 export type UsageRow = { id: string; agent: string; status: string; created_at: string; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; provider: string; model: string | null; trace_id: string | null; user_id: string; cost: number | null };
 type Agent = { id: string; icon: string; label: string; sub: string; x: number; y: number };
@@ -44,12 +45,13 @@ export function JourneyAgentMap({ usage, names }: { usage: UsageRow[]; names: Re
         {MAP_AGENTS.map(a => { const s = stats(by(a.id)); return <HoverCard key={a.id} openDelay={100}>
           <HoverCardTrigger asChild>
             <button onClick={() => setOpen(a.id)} aria-label={`${a.label} details`} className={`absolute w-40 -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-3 text-left transition hover:scale-105 hover:shadow-lg ${s.running || s.live ? "border-primary bg-mint text-mint-foreground" : s.failed ? "border-destructive bg-background" : "bg-background"}`} style={{ left: `${a.x}%`, top: `${a.y}%` }}>
-              <div className="flex items-center gap-2 font-bold">{a.icon} {a.label}{(s.running || s.live) && <span className="ml-auto size-2 animate-pulse rounded-full bg-primary" />}</div>
+              <div className="flex items-center gap-2 font-bold">{a.id === "coach" ? <CoachPortrait className="size-5" label={false} /> : a.icon} {a.label}{(s.running || s.live) && <span className="ml-auto size-2 animate-pulse rounded-full bg-primary" />}</div>
+              {a.id === "coach" && <span className="text-xs">AI coach</span>}
               <div className="text-xs opacity-75">{a.sub} · {s.calls} calls</div>
             </button>
           </HoverCardTrigger>
           <HoverCardContent className="w-72">
-            <div className="mb-2 flex items-center justify-between"><b>{a.icon} {a.label}</b><Pill tone={s.running ? "ok" : "soft"}>{s.running ? "Working…" : s.live ? "Just active" : "Idle"}</Pill></div>
+            <div className="mb-2 flex items-center justify-between">{a.id === "coach" ? <CoachPortrait /> : <b>{a.icon} {a.label}</b>}<Pill tone={s.running ? "ok" : "soft"}>{s.running ? "Working…" : s.live ? "Just active" : "Idle"}</Pill></div>
             {s.last ? <div className="space-y-1 text-sm">
               <div className="rounded-lg bg-muted p-2"><div className="text-xs text-muted-foreground">Now / last action</div><div>{s.last.status} · {names[s.last.user_id] ?? "User"}</div><div className="text-xs text-muted-foreground">{new Date(s.last.created_at).toLocaleTimeString()} · {s.last.provider}{s.last.model ? ` / ${s.last.model}` : ""}</div></div>
               <div className="flex justify-between"><span>Calls</span><b>{s.calls}</b></div>
@@ -75,7 +77,7 @@ export function JourneyAgentMap({ usage, names }: { usage: UsageRow[]; names: Re
     </div>
     <Dialog open={!!open} onOpenChange={o => !o && setOpen(null)}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>{openAgent?.icon} {openAgent?.label}</DialogTitle><DialogDescription>{openAgent?.sub} · live activity for this selection</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{openAgent?.id === "coach" ? <CoachPortrait /> : <>{openAgent?.icon} {openAgent?.label}</>}</DialogTitle><DialogDescription>{openAgent?.sub} · live activity for this selection</DialogDescription></DialogHeader>
         {(() => { const s = stats(openRows); return <div className="grid grid-cols-4 gap-2 text-center">{[["Calls", s.calls], ["Tokens", s.tokens.toLocaleString()], ["Avg time", s.avg === null ? "—" : `${s.avg} ms`], ["Failed", s.failed]].map(([l, v]) => <div key={l} className="rounded-xl bg-muted p-3"><div className="text-xs text-muted-foreground">{l}</div><div className="text-lg font-bold">{v}</div></div>)}</div>; })()}
         <div className="max-h-80 space-y-1 overflow-y-auto">{openRows.length === 0 ? <p className="text-sm text-muted-foreground">No calls yet.</p> : openRows.slice(0, 30).map(r => <div key={r.id} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm"><span className="w-20 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleTimeString()}</span><span className="font-semibold">{names[r.user_id] ?? "User"}</span><Pill tone={r.status === "failed" ? "bad" : r.status === "running" ? "ok" : "soft"}>{r.status}</Pill><span className="text-xs">{r.provider}{r.model ? ` / ${r.model}` : ""}</span><span className="ml-auto tabular-nums">{tokens(r).toLocaleString()} tok</span>{r.trace_id && <Link to="/audit" search={{ q: r.trace_id }} className="text-primary underline">Trace</Link>}</div>)}</div>
       </DialogContent>
