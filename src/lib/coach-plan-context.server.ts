@@ -53,6 +53,7 @@ export async function buildCoachPlanContext(input: { teamId: string; userId: str
     team: team?.name ?? null,
     department: team?.department ?? null,
     local_now: { weekday: now.weekday, date: now.plain_date, time_24h: now.time, time_12h: now.time_12h, time_zone: now.time_zone },
+    all_active_plans: all.map((p) => ({ focus_area: areaName(p.focus_item, lang), status: p.status === "in_progress" ? (lang === "es" ? "en curso" : "in progress") : (lang === "es" ? "aceptado" : "accepted") })),
     plan: plan ? { focus_area: planLabel, status: plan.status === "in_progress" ? (lang === "es" ? "en curso" : "in progress") : (lang === "es" ? "aceptado" : "accepted"), latest_team_score: score } : (lang === "es" ? "sin plan activo" : "no active plan"),
     steps: steps.map((s) => ({ step: s.step, name: s.name, status: s.status, due: plainDate(s.due_date, lang), overdue: s.overdue, automatic: s.automatic, ...(s.automatic ? { note: lang === "es" ? "Automático: explícalo si preguntan, nunca lo entrenes." : "Automatic: explain it if asked, never coach it." } : {}) })),
     current_step: cur ? {
@@ -66,5 +67,5 @@ export async function buildCoachPlanContext(input: { teamId: string; userId: str
   const dateParts = [now.date, ...steps.map((s) => s.due_date ?? "")].flatMap((d) => d ? d.slice(0, 10).split("-").map(Number) : []);
   const timeParts = [now.hour, now.hour % 12 || 12, Number(now.time.split(":")[1])];
   const agenda = { planLabel, stepName: cur?.name ?? null, due: curStep?.due_date ? plainDate(curStep.due_date, lang) : null, overdue: curStep?.overdue ?? false, picked };
-  return { context, extraNumbers: [...dateParts, ...timeParts, ...steps.map((s) => s.step)], block: cur, planId: plan?.plan_id ?? null, planBlockIds: ids, currentId, agenda, firstName: managerFirstName(profile?.full_name), now };
+  return { context, plansOverview: context.all_active_plans.map((p) => p.focus_area), extraNumbers: [...dateParts, ...timeParts, ...steps.map((s) => s.step), all.length], block: cur, planId: plan?.plan_id ?? null, planBlockIds: ids, currentId, agenda, firstName: managerFirstName(profile?.full_name), now };
 }
