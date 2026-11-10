@@ -200,7 +200,7 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
     onMutate: (v) => {
       // Human pacing: when the Coach will need data, it invites the analyst right away, while the answer is still being prepared.
       early.current = null;
-      if (!coachMode || !coachHandoff(v.message)) { setPendingFace(coachMode ? "coach" : "analyst"); return; }
+      if (!coachMode || !coachHandoff(v.message, msgs)) { setPendingFace(coachMode ? "coach" : "analyst"); return; }
       const at = new Date().toISOString();
       const nm = analyst.name;
       const es = /[áéíóúñ¿¡]|\b(c[oó]mo|qu[eé]|mi|equipo|encuesta)\b/i.test(v.message);
@@ -246,7 +246,9 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
       const analystMsg: Msg[] = a ? [...inviteMsg, ...joinMsg, ...hello, { role: "assistant", content: a.answer, at, question: v.message, face: "analyst", r: { answer: a.answer, agent: a.agent, traceId: r.traceId, route: a.agent, reasonCode: "coach_handoff", payload: a.payload } }] : [];
       // Reveal one message at a time, with the speaker "typing" before each, like a live chat.
       const analystAnswer = analystMsg.filter((x) => x.r);
-      const queue: Msg[] = wasEarly ? [...analystAnswer, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave] : [...analystMsg, { role: "assistant", content: r.answer, at, question: v.message, r }, ...leave];
+      // Always retain the actual speaker, including direct data results from older server responses.
+      const reply: Msg = { role: "assistant", content: r.answer, at, question: v.message, r, face: replyFace(r.agent) };
+      const queue: Msg[] = wasEarly ? [...analystAnswer, reply, ...leave] : [...analystMsg, reply, ...leave];
       setPendingFace(null);
       setRevealing(true);
       for (let q = 0; q < queue.length; q++) {

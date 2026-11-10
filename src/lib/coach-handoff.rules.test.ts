@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { coachHandoff } from "./coach-handoff.rules";
+import { coachHandoff, coachPanelRoute } from "./coach-handoff.rules";
 
 describe("coachHandoff", () => {
+  it("keeps the Coach conversation route without a selected or pending block", () => {
+    expect(coachPanelRoute("coach")).toBe("coach");
+    expect(coachPanelRoute(undefined)).toBeNull();
+    expect(coachPanelRoute("evidence_plan")).toBeNull();
+  });
   it("brings the data analyst for team numbers", () => {
     expect(coachHandoff("¿Cómo salió mi equipo en la última encuesta?")).toBe("data");
     expect(coachHandoff("How is my team doing on Q04?")).toBe("data");
@@ -20,5 +25,15 @@ describe("coachHandoff", () => {
     expect(coachHandoff("Hola")).toBeNull();
     expect(coachHandoff("Ayúdame a preparar la reunión del martes")).toBeNull();
     expect(coachHandoff("What should I say first?")).toBeNull();
+  });
+  it("invites the analyst by name", () => {
+    expect(coachHandoff("Invita a Diego a la conversación")).toBe("data");
+    expect(coachHandoff("Can you bring in the analyst?")).toBe("data");
+  });
+  it("recognizes everyday team check-ins and contextual follow-ups", () => {
+    expect(coachHandoff("What needs attention in my team?")).toBe("data");
+    expect(coachHandoff("¿Dónde estamos más flojos?")).toBe("data");
+    expect(coachHandoff("¿Y reconocimiento?", [{ role: "user", content: "¿Cómo va mi equipo?" }])).toBe("data");
+    expect(coachHandoff("What should I say first?", [{ role: "user", content: "How is my team doing?" }])).toBeNull();
   });
 });
