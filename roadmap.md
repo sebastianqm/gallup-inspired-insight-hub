@@ -2,7 +2,7 @@
 
 ## Selected-manager portraits in User journeys
 - [x] Use the selected manager's department for active Coach and Data agent portraits; retain icons when idle or Everyone is selected.
-- [ ] Verify the map and selected-manager rendering.
+- [x] Browser-rendered map verified with Lucía/Diego then Ethan/Sofía, Data detail opening, idle and Everyone icons; build OK. Full Dev session was unavailable; visual checks used isolated fixtures.
 
 ## Coach data analyst interaction repair
 - [x] Reproduced missing analyst identity and missing Coach continuation in the requesting manager's authenticated open chat.
