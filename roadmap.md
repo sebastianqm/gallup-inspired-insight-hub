@@ -1,5 +1,9 @@
 # Roadmap
 
+## Selected-manager portraits in User journeys
+- [x] Use the selected manager's department for active Coach and Data agent portraits; retain icons when idle or Everyone is selected.
+- [ ] Verify the map and selected-manager rendering.
+
 ## Coach data analyst interaction repair
 - [x] Reproduced missing analyst identity and missing Coach continuation in the requesting manager's authenticated open chat.
 - [x] Repaired Coach dispatch without pending blocks, shared invitation/follow-up rules, explicit analyst identity and visible no-data responses.

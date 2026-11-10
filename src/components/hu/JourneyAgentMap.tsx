@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Pill } from "@/components/hu/kit";
-import { CoachPortrait } from "./CoachPortrait";
+import { coachPortrait } from "@/lib/coach-portrait";
+import { analystPortrait } from "@/lib/analyst-portrait";
 import { ArrowRight, Database, Layers, MessageCircle, Pause, Play, Users as UsersIcon, Workflow } from "lucide-react";
 
 export type UsageRow = { id: string; agent: string; status: string; created_at: string; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; provider: string; model: string | null; trace_id: string | null; user_id: string; cost: number | null };
@@ -32,7 +33,7 @@ const ago = (iso: string) => { const s = Math.round((Date.now() - new Date(iso).
 const word = (s: ReturnType<typeof stats>, id: string) => s.running ? (id === "orchestrator" ? "Routing" : id === "coach" ? "Working" : "Running") : s.live ? "Just active" : "Idle";
 
 /** Live agent map: glowing animated connections, status cards, live activity feed, hover preview and click-to-open detail. */
-export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[]; names: Record<string, string>; online?: number }) {
+export function JourneyAgentMap({ usage, names, online = 0, selectedManager }: { usage: UsageRow[]; names: Record<string, string>; online?: number; selectedManager?: { department: string | null } }) {
   const [open, setOpen] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [frozen, setFrozen] = useState<UsageRow[]>(usage);
@@ -44,6 +45,18 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
   const anyLive = MAP_AGENTS.some(a => stats(by(a.id)).live);
   const feed = rows.slice(0, 4);
   const focus = MAP_AGENTS.slice(1).map(a => ({ a, s: stats(by(a.id)) })).sort((x, y) => Number(y.s.running || y.s.live) - Number(x.s.running || x.s.live) || y.s.calls - x.s.calls)[0];
+  // Identity comes from the selected manager, never the signed-in developer's team or role.
+  const portraitFor = (id: string, active: boolean) => {
+    if (!selectedManager || !active) return null;
+    return id === "coach" ? coachPortrait(selectedManager.department, "Manager")
+      : id === "data" ? analystPortrait(selectedManager.department, "Manager") : null;
+  };
+  const agentIcon = (id: string, active: boolean, small = false) => {
+    const portrait = portraitFor(id, active);
+    const Icon = ICONS[id] ?? Workflow;
+    return portrait ? <img src={portrait.src} alt={portrait.alt} title={portrait.alt} width={32} height={32} className={`${small ? "size-6" : "size-8"} shrink-0 rounded-full border-2 border-primary object-cover`} />
+      : <Icon className={small ? "size-4" : "size-7"} strokeWidth={1.6} />;
+  };
 
   const card = (a: Agent, s: ReturnType<typeof stats>, dark = false) => {
     const Icon = ICONS[a.id] ?? Workflow;
@@ -52,7 +65,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
       <HoverCardTrigger asChild>
         <button onClick={() => setOpen(a.id)} aria-label={`${a.label} details`} className={`w-full rounded-2xl border-2 p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${dark ? "border-primary bg-primary text-primary-foreground" : active ? "border-primary bg-card shadow-[0_0_24px_-6px_var(--primary)]" : "border-border bg-card"}`}>
           <div className="flex items-start gap-3">
-            <div className={`flex items-center border-r pr-3 ${dark ? "border-primary-foreground/30" : ""}`}>{a.id === "coach" ? <CoachPortrait className="size-8" label={false} /> : <Icon className="size-7" strokeWidth={1.6} />}</div>
+            <div className={`flex items-center border-r pr-3 ${dark ? "border-primary-foreground/30" : ""}`}>{agentIcon(a.id, active)}</div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b className="font-display text-base">{a.label}</b>{s.failed > 0 && <span className="rounded-full bg-peach px-2 py-0.5 text-[10px] font-semibold text-peach-foreground">Earlier failure</span>}</div>
               <div className="flex items-center gap-1.5 text-sm"><span className={`size-2 rounded-full ${active ? "animate-pulse bg-success" : "bg-muted-foreground/50"}`} />{word(s, a.id)}</div>
@@ -121,11 +134,11 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
       <aside className="rounded-3xl border bg-card p-5">
         <h3 className="mb-3 flex items-center gap-2 font-display text-xl font-bold"><span className={`size-2.5 rounded-full ${paused ? "bg-muted-foreground" : "animate-pulse bg-success"}`} />Live activity</h3>
         <ul className="divide-y">{feed.length === 0 ? <li className="py-3 text-sm text-muted-foreground">No activity yet.</li> : feed.map(r => { const a = MAP_AGENTS.find(x => x.id === r.agent); const Icon = ICONS[r.agent] ?? Workflow; return <li key={r.id}><button onClick={() => setOpen(r.agent)} className="flex w-full items-start gap-3 py-3 text-left hover:opacity-80">
-          <span className="rounded-xl bg-mint p-2 text-mint-foreground"><Icon className="size-4" /></span>
+          <span className="rounded-xl bg-mint p-2 text-mint-foreground">{agentIcon(r.agent, stats(by(r.agent)).running || stats(by(r.agent)).live, true)}</span>
           <span className="min-w-0"><span className="block text-xs text-muted-foreground">{ago(r.created_at)}</span><b className="block">{a?.label ?? r.agent}</b><span className="block truncate text-sm text-muted-foreground">{r.status === "failed" ? "Call failed" : r.status === "running" ? "Working…" : "Answered"} · {names[r.user_id] ?? "User"}</span></span>
         </button></li>; })}</ul>
         {focus && (() => { const Icon = ICONS[focus.a.id] ?? Workflow; const active = focus.s.running || focus.s.live; return <div className="mt-3 border-t pt-4">
-          <div className="flex items-center gap-3"><Icon className="size-6" /><b className="font-display text-lg">{focus.a.label}</b><span className={`ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-mint text-mint-foreground" : "bg-muted text-muted-foreground"}`}><span className={`size-2 rounded-full ${active ? "bg-success" : "bg-muted-foreground"}`} />{word(focus.s, focus.a.id)}</span></div>
+          <div className="flex items-center gap-3">{agentIcon(focus.a.id, active)}<b className="font-display text-lg">{focus.a.label}</b><span className={`ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-mint text-mint-foreground" : "bg-muted text-muted-foreground"}`}><span className={`size-2 rounded-full ${active ? "bg-success" : "bg-muted-foreground"}`} />{word(focus.s, focus.a.id)}</span></div>
           <p className="mt-2 pl-9 text-sm text-muted-foreground">{focus.a.sub}<br />{focus.s.calls} calls in this selection</p>
           <button onClick={() => setOpen(focus.a.id)} className="mt-4 flex w-full items-center justify-between rounded-xl border-2 border-primary px-4 py-2.5 font-semibold text-primary hover:bg-mint">View details <ArrowRight className="size-4" /></button>
         </div>; })()}
@@ -133,7 +146,7 @@ export function JourneyAgentMap({ usage, names, online = 0 }: { usage: UsageRow[
     </div>
     <Dialog open={!!open} onOpenChange={o => !o && setOpen(null)}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader><DialogTitle>{openAgent?.id === "coach" ? <CoachPortrait /> : <>{openAgent?.icon} {openAgent?.label}</>}</DialogTitle><DialogDescription>{openAgent?.sub} · live activity for this selection</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center gap-2">{openAgent && agentIcon(openAgent.id, stats(openRows).running || stats(openRows).live)}{openAgent?.label}</DialogTitle><DialogDescription>{openAgent?.sub} · live activity for this selection</DialogDescription></DialogHeader>
         {(() => { const s = stats(openRows); return <div className="grid grid-cols-4 gap-2 text-center">{[["Calls", s.calls], ["Tokens", s.tokens.toLocaleString()], ["Avg time", s.avg === null ? "—" : `${s.avg} ms`], ["Failed", s.failed]].map(([l, v]) => <div key={l} className="rounded-xl bg-muted p-3"><div className="text-xs text-muted-foreground">{l}</div><div className="text-lg font-bold">{v}</div></div>)}</div>; })()}
         <div className="max-h-80 space-y-1 overflow-y-auto">{openRows.length === 0 ? <p className="text-sm text-muted-foreground">No calls yet.</p> : openRows.slice(0, 30).map(r => <div key={r.id} className="flex flex-wrap items-center gap-2 border-b py-2 text-sm"><span className="w-20 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleTimeString()}</span><span className="font-semibold">{names[r.user_id] ?? "User"}</span><Pill tone={r.status === "failed" ? "bad" : r.status === "running" ? "ok" : "soft"}>{r.status}</Pill><span className="text-xs">{r.provider}{r.model ? ` / ${r.model}` : ""}</span><span className="ml-auto tabular-nums">{tokens(r).toLocaleString()} tok</span>{r.trace_id && <Link to="/audit" search={{ q: r.trace_id }} className="text-primary underline">Trace</Link>}</div>)}</div>
       </DialogContent>
