@@ -1,5 +1,6 @@
 import { languageFollowUp, withLanguage } from "./chat-chart.rules";
 import { conversationContext } from "./chat-context.rules";
+import { coachHandoff, coachPanelRoute } from "./coach-handoff.rules";
 import { chatLocale, humanColumn, humanValue, visibleResultColumns } from "./chat-presentation.rules";
 import { readAllRows } from "./pagination";
 import { coachIdentity } from "./coach-greeting.server";
@@ -705,11 +706,8 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   if (usageContext) await journeyEvent(usageContext, "agents", "chat_started", "orchestrator", "running");
   try {
   await authorizeAgent?.("orchestrator");
-  // Coach panel without a selected (or with a Follow-up) step: coach the next pending step of the plan.
-  if (i.forceAgent === "coach" && (!i.blockId || isFollowUpBlock(i.blockId))) {
-    const picked = await buildCoachPlanContext({ teamId: i.teamId, userId: i.userId, blockId: i.blockId, timeZone: i.timeZone ?? null, lang: "en" });
-    i = { ...i, blockId: picked.currentId };
-  }
+  // Open conversation is not an implicit request to select a pending step.
+  if (i.forceAgent === "coach" && i.blockId && isFollowUpBlock(i.blockId)) i = { ...i, blockId: null };
   const { data: plan } = await db.from("plans").select("plan_id").eq("team_id", i.teamId).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const planId = plan?.plan_id ?? null;
   const convo = await readAllRows((from, to) => db.from("chat_messages").select("role, content, trace_id").eq("session_id", i.sessionId).eq("team_id", i.teamId).order("created_at").order("id").range(from, to));
@@ -724,7 +722,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
   const coachSessionOpen = await hasOpenCoachSession(i.sessionId, i.blockId);
 
   const d =
-    i.forceAgent === "coach" && i.blockId
+    coachPanelRoute(i.forceAgent)
       ? { route: "coach" as const, reason_code: "coach_help" as const, confidence: null, decided_by: "rule" as const, rule_id: "coach_panel", latency_ms: 0, model: "rule", provider: "rule" as const }
       : i.forceAgent === "evidence_plan"
         ? { route: "evidence" as const, reason_code: "evidence_question" as const, confidence: null, decided_by: "rule" as const, rule_id: "why_this_plan", latency_ms: 0, model: "rule", provider: "rule" as const }
@@ -788,11 +786,10 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     calls.push({ module: "evidence", status: r.status, mode: r.mode, packet_sources: r.packetSources, missing: r.missing, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
     await db.from("traces").update({ inputs: { message: i.message, session_id: i.sessionId, user_id: i.userId, team_id: i.teamId, role: i.role, selected_block_id: i.blockId, evidence_packet_sources: r.packetSources } as never }).eq("trace_id", traceId);
   } else {
-    if (!i.blockId) throw new Error("Select a block before using the coach.");
     // The Coach invites the Ask HuddleUp analyst into the chat when the manager needs team data or research.
     let analyst: { name: string; text: string; agent: "data" | "evidence"; payload: Json } | null = null;
     let analystUnavailable: string | null = null;
-    const handoff = i.forceAgent === "coach" ? (await import("./coach-handoff.rules")).coachHandoff(i.message) : null;
+    const handoff = i.forceAgent === "coach" ? coachHandoff(i.message, history) : null;
     if (handoff) {
       try {
         await authorizeAgent?.(handoff);
@@ -804,21 +801,48 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
         if (handoff === "data") {
           const r = await dataAgent(i.message, i.teamId, usageContext, convoText, persona, history);
           calls.push({ module: "data", via: "coach_handoff", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - ta });
-          if (r.status === "answered") analyst = { name: who.name, text: r.answer, agent: "data", payload: { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) } };
+          const text = r.status === "answered" ? r.answer : await say("data_status", r.status, r.answer, r.status === "no_rows" ? { searched_for: i.message, nearest: r.nearest ?? [] } : undefined);
+          analyst = { name: who.name, text, agent: "data", payload: { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) } };
         } else {
           const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona });
           calls.push({ module: "evidence", via: "coach_handoff", status: r.status, mode: r.mode, model: r.model, latency_ms: Date.now() - ta });
           if (r.status === "answered") analyst = { name: who.name, text: r.answer, agent: "evidence", payload: { status: r.status, mode: r.mode, items: r.items, note: r.note } };
         }
-      } catch { analyst = null; /* No access or failure: the Coach continues alone. */ }
+      } catch {
+        analyst = null;
+        calls.push({ module: handoff, via: "coach_handoff", status: "unavailable" });
+      }
       if (analyst) await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent: analyst.agent, content: analyst.text, trace_id: traceId, block_id: i.blockId });
     }
+    if (!i.blockId) {
+      const lang = targetLanguage(i.message, replyLanguage(i.message, history));
+      const ctx = await buildCoachPlanContext({ teamId: i.teamId, userId: i.userId, blockId: null, timeZone: i.timeZone ?? null, lang });
+      const identity = await coachIdentity(i.teamId, i.userId);
+      const facts = { team: ctx.context.team, plans: ctx.context.all_active_plans, analyst: analyst ? { name: analyst.name, text: analyst.text, status: analyst.payload["status"] } : null };
+      const allowed = [...valuesOf(facts), ...numbersIn(i.message)];
+      const runtime = await (await import('./agent-production.server')).productionLlm('coach', usageContext);
+      answer = lang === "es"
+        ? analyst ? `Gracias, ${analyst.name}. Podemos usar lo que acabas de revisar para preparar la conversación con el equipo. ¿Qué área te gustaría trabajar primero?` : analystUnavailable ? "No pude obtener la respuesta del analista ahora; no voy a inventar datos. ¿Quieres que preparemos la conversación mientras tanto?" : "Te escucho. ¿Qué te gustaría conversar sobre tu equipo hoy?"
+        : analyst ? `Thanks, ${analyst.name}. We can use what you just checked to prepare the team conversation. Which area would you like to work on first?` : analystUnavailable ? "I couldn't get the analyst's response right now, and I won't invent data. Would you like to prepare the conversation meanwhile?" : "I'm listening. What would you like to discuss about your team today?";
+      try {
+        const result = await runtime.call([{ role: "system", content: `You are ${identity.name}, the AI Coach, in a casual shared conversation with a manager and their AI analyst. Answer the manager's actual message in ${lang === "es" ? "Spanish" : "English"}, 30–90 words, at most one question. No headings. No step has been selected: never choose one, invent activities, or push a pending block. When the analyst has spoken, acknowledge them and interpret their verified finding for the manager; do not repeat their report or treat unavailable data as facts. On analyst failure, say so honestly. Ask which concern they want to explore or which existing plan to prepare. Use only these verified facts: ${JSON.stringify(facts)}. Conversation history is intent only, not verified facts. No invented numbers or causal claims. Return JSON {"answer":"..."}.` }, ...history.map(m => ({ role: m.role === "user" ? "user" as const : "assistant" as const, content: m.content })), { role: "user", content: i.message }], ANSWER_SCHEMA);
+        const out = JSON.parse(result.text) as { answer?: unknown };
+        const text = typeof out.answer === "string" ? out.answer : "";
+        const checks = conversationChecks(text, { managerMessage: i.message, previousReply: [...history].reverse().find(x => x.role === "assistant")?.content ?? null, sessionLang: lang });
+        if (text && !unsupportedNumbers(text, allowed).length && !CAUSAL.test(text) && checks.every(x => x.pass)) answer = text;
+        else await runtime.reject();
+        model = result.model;
+      } catch { /* Keep the honest, contextual Coach response and the analyst result. */ }
+      payload = { status: "conversation", ...(analyst ? { analyst: { name: analyst.name, agent: analyst.agent, answer: analyst.text, payload: analyst.payload } } : {}) };
+      calls.push({ module: "coach", status: "conversation", model, block_id: null, latency_ms: Date.now() - t0 });
+    } else {
     const r = await coachAgent(i.message, { sessionId: i.sessionId, teamId: i.teamId, blockId: i.blockId, userId: i.userId, planId, timeZone: i.timeZone ?? null, usageContext, analyst: analyst ? { name: analyst.name, text: analyst.text } : null, analystUnavailable });
     answer = r.answer;
     model = r.model;
     validators = r.validators;
     payload = { status: r.status, stage: r.stage, turn: r.turn, turnLimit: COACH_TURN_LIMIT, blockId: r.blockId, blockName: r.blockName, otherBlocks: r.status === "out_of_block" ? r.otherBlocks : [], coachSessionId: r.coachSessionId, ...(analyst ? { analyst: { name: analyst.name, agent: analyst.agent, answer: analyst.text, payload: analyst.payload } } : {}) };
     calls.push({ module: "coach", message_kind: r.messageKind, coach_session_id: r.coachSessionId, block_id: r.blockId, stage: r.stage, turn: r.turn, status: r.status, decided_by: r.decidedBy, rule_id: r.ruleId, used_fields: r.usedFields, retry: r.retried, model: r.model, latency_ms: Date.now() - t0 });
+    }
   }
   await db.from("traces").update({ module_calls: calls as never, validator_results: validators as never, model_version: d.model }).eq("trace_id", traceId);
   await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent, content: answer, trace_id: traceId, block_id: agent === "coach" ? (payload as { blockId?: string }).blockId ?? i.blockId : null });
