@@ -54,7 +54,7 @@ function Journey() {
     </div>
     <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map(c => <div key={c.label} className={`rounded-2xl p-4 ${c.tone}`}><div className="flex items-center gap-2 text-sm">{c.icon}{c.label}</div><div className="mt-2 text-2xl font-bold">{c.value}</div></div>)}</div>
     <LiveNowStrip {...(who === "all" ? {} : { userId: who })} />
-    <JourneyAgentMap usage={usage} names={names} selectedManager={selectedManager} online={who === "all" ? onlineCount : online(who) ? 1 : 0} />
+    <JourneyAgentMap usage={usage} names={names} {...(selectedManager ? { selectedManager } : {})} online={who === "all" ? onlineCount : online(who) ? 1 : 0} />
     <div className="mb-8 grid gap-6 lg:grid-cols-2">
       <section className="rounded-3xl border bg-card p-5"><h2 className="mb-3 font-display text-lg font-bold">Activity · last 24 hours</h2>
         <ResponsiveContainer width="100%" height={220}><AreaChart data={hours}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="hour" fontSize={11} interval={3} /><YAxis fontSize={11} allowDecimals={false} /><Tooltip /><Area type="monotone" dataKey="actions" name="Page visits & actions" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.25} /><Area type="monotone" dataKey="calls" name="Agent calls" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.25} /></AreaChart></ResponsiveContainer>
