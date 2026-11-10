@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { coachHandoff } from "./coach-handoff.rules";
+import { coachHandoff, coachPanelRoute } from "./coach-handoff.rules";
 
 describe("coachHandoff", () => {
+  it("keeps the Coach conversation route without a selected or pending block", () => {
+    expect(coachPanelRoute("coach")).toBe("coach");
+    expect(coachPanelRoute(undefined)).toBeNull();
+    expect(coachPanelRoute("evidence_plan")).toBeNull();
+  });
   it("brings the data analyst for team numbers", () => {
     expect(coachHandoff("¿Cómo salió mi equipo en la última encuesta?")).toBe("data");
     expect(coachHandoff("How is my team doing on Q04?")).toBe("data");
