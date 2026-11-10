@@ -21,4 +21,14 @@ describe("coachHandoff", () => {
     expect(coachHandoff("Ayúdame a preparar la reunión del martes")).toBeNull();
     expect(coachHandoff("What should I say first?")).toBeNull();
   });
+  it("invites the analyst by name", () => {
+    expect(coachHandoff("Invita a Diego a la conversación")).toBe("data");
+    expect(coachHandoff("Can you bring in the analyst?")).toBe("data");
+  });
+  it("recognizes everyday team check-ins and contextual follow-ups", () => {
+    expect(coachHandoff("What needs attention in my team?")).toBe("data");
+    expect(coachHandoff("¿Dónde estamos más flojos?")).toBe("data");
+    expect(coachHandoff("¿Y reconocimiento?", [{ role: "user", content: "¿Cómo va mi equipo?" }])).toBe("data");
+    expect(coachHandoff("What should I say first?", [{ role: "user", content: "How is my team doing?" }])).toBeNull();
+  });
 });
