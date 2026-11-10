@@ -1,5 +1,10 @@
 # Roadmap
 
+## Coach data analyst interaction repair
+- [ ] Reproduce missing analyst with the requesting manager's authenticated chat.
+- [ ] Repair handoff dispatch and preserve visible analyst results/failures and Coach continuity.
+- [ ] Run regression tests and verify the real conversation end-to-end.
+
 ## Human, plan-guided Coach
 - [x] Plan context, agenda greeting, new instructions, session notes, human small talk/repair, new reply checks, uncounted small talk, tests and live Spanish run.
 
