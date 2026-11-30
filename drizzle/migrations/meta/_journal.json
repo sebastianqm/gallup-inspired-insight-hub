@@ -414,6 +414,13 @@
       "when": 1794160061590,
       "tag": "0058_readonly_query_allows_with",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796077305910,
+      "tag": "0059_migration",
+      "breakpoints": true
     }
   ]
 }

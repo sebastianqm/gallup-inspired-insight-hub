@@ -3092,6 +3092,13 @@ export type Database = {
           url: string
         }[]
       }
+      signup_team_options: {
+        Args: never
+        Returns: {
+          name: string
+          team_id: string
+        }[]
+      }
       start_due_plans: { Args: never; Returns: number }
       team_engagement_comparison: {
         Args: { p_base: string; p_follow: string; p_team: string }
