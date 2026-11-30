@@ -801,8 +801,9 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
         if (handoff === "data") {
           const r = await dataAgent(i.message, i.teamId, usageContext, convoText, persona, history);
           calls.push({ module: "data", via: "coach_handoff", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - ta });
-          const text = r.status === "answered" ? r.answer : await say("data_status", r.status, r.answer, r.status === "no_rows" ? { searched_for: i.message, nearest: r.nearest ?? [] } : undefined);
-          analyst = { name: who.name, text, agent: "data", payload: { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) } };
+          // Only a real answer joins the chat; a non-data question lets the Coach carry on alone.
+          if (r.status === "answered") analyst = { name: who.name, text: r.answer, agent: "data", payload: { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) } };
+          else if (r.status === "not_a_data_question") analystUnavailable = null;
         } else {
           const r = await evidenceAgent(i.message, { conversation: convoText, teamId: i.teamId, planId, blockId: i.blockId, usageContext, persona });
           calls.push({ module: "evidence", via: "coach_handoff", status: r.status, mode: r.mode, model: r.model, latency_ms: Date.now() - ta });

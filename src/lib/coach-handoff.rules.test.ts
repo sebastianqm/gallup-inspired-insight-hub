@@ -13,6 +13,7 @@ describe("coachHandoff", () => {
     expect(coachHandoff("¿Cuál es el ítem más bajo?")).toBe("data");
     expect(coachHandoff("how the team is doing overall")).toBe("data");
     expect(coachHandoff("¿Cómo va el equipo?")).toBe("data");
+    expect(coachHandoff("¿Cómo le hablo a mi equipo sobre reconocimiento?")).toBeNull();
     expect(coachHandoff("Hello, how is the team doing overall?")).toBe("data");
     expect(coachHandoff("How are we doing?")).toBe("data");
     expect(coachHandoff("¿Cómo le fue al equipo?")).toBe("data");
