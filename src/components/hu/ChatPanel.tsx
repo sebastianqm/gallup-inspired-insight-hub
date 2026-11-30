@@ -248,7 +248,12 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
       const analystAnswer = analystMsg.filter((x) => x.r);
       // Always retain the actual speaker, including direct data results from older server responses.
       const reply: Msg = { role: "assistant", content: r.answer, at, question: v.message, r, face: replyFace(r.agent) };
-      const queue: Msg[] = wasEarly ? [...analystAnswer, reply, ...leave] : [...analystMsg, reply, ...leave];
+      // An early-invited analyst who found nothing useful says so briefly and steps out, so the Coach never thanks them for data.
+      const emptyHanded: Msg[] = wasEarly && !a ? [
+        { role: "assistant", face: "analyst", at, content: es ? "Aquí no tengo datos que sumar; los dejo con el coach 🙂" : "Nothing in the data to add here; I'll leave you with the coach 🙂" },
+        { role: "assistant", notice: "leave", who: name || analyst.name, at, content: es ? `${name || analyst.name} salió de la conversación` : `${name || analyst.name} left the conversation` },
+      ] : [];
+      const queue: Msg[] = wasEarly ? [...analystAnswer, ...emptyHanded, reply] : [...analystMsg, reply, ...leave];
       setPendingFace(null);
       setRevealing(true);
       for (let q = 0; q < queue.length; q++) {
