@@ -7,7 +7,7 @@ import { coachPortrait } from "@/lib/coach-portrait";
 import { analystPortrait } from "@/lib/analyst-portrait";
 import { ArrowRight, Database, Layers, MessageCircle, Pause, Play, Users as UsersIcon, Workflow } from "lucide-react";
 
-export type UsageRow = { id: string; agent: string; status: string; created_at: string; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; provider: string; model: string | null; trace_id: string | null; user_id: string; cost: number | null };
+export type UsageRow = { id: string; agent: string; status: string; created_at: string; input_tokens: number | null; output_tokens: number | null; latency_ms: number | null; provider: string; model: string | null; trace_id: string | null; user_id: string; cost: number | null; error?: string | null };
 type Agent = { id: string; icon: string; label: string; sub: string; x: number; y: number };
 export const MAP_AGENTS: Agent[] = [
   { id: "orchestrator", icon: "🧭", label: "Orchestrator", sub: "Routes only", x: 40, y: 50 },
@@ -23,7 +23,7 @@ function stats(rows: UsageRow[]) {
   const running = rows.some(r => r.status === "running" && Date.now() - new Date(r.created_at).getTime() < 300000);
   const live = !!last && Date.now() - new Date(last.created_at).getTime() < LIVE_MS;
   const lat = rows.map(r => r.latency_ms).filter((n): n is number => typeof n === "number");
-  return { last, running, live, calls: rows.length, tokens: rows.reduce((a, r) => a + tokens(r), 0), avg: lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null, failed: rows.filter(r => r.status === "failed").length };
+  return { last, running, live, calls: rows.length, tokens: rows.reduce((a, r) => a + tokens(r), 0), avg: lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) : null, failed: rows.filter(r => r.status === "failed").length, failing: rows.find(r => r.status !== "running")?.status === "failed" ? rows.find(r => r.status !== "running") ?? null : null };
 }
 
 const ICONS: Record<string, typeof Database> = { orchestrator: Workflow, data: Database, evidence: Layers, coach: MessageCircle };
@@ -67,9 +67,10 @@ export function JourneyAgentMap({ usage, names, online = 0, selectedManager }: {
           <div className="flex items-start gap-3">
             <div className={`flex items-center border-r pr-3 ${dark ? "border-primary-foreground/30" : ""}`}>{agentIcon(a.id, active)}</div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><b className="font-display text-base">{a.label}</b>{s.failed > 0 && <span className="rounded-full bg-peach px-2 py-0.5 text-[10px] font-semibold text-peach-foreground">Earlier failure</span>}</div>
+              <div className="flex flex-wrap items-center gap-2"><b className="font-display text-base">{a.label}</b>{s.failing ? <span title={s.failing.error ?? "Reason not recorded"} className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold text-destructive">Failing now</span> : s.failed > 0 && <span title="It failed before, and later calls worked." className="rounded-full bg-mint px-2 py-0.5 text-[10px] font-semibold text-mint-foreground">Recovered</span>}</div>
               <div className="flex items-center gap-1.5 text-sm"><span className={`size-2 rounded-full ${active ? "animate-pulse bg-success" : "bg-muted-foreground/50"}`} />{word(s, a.id)}</div>
               {!dark && <div className="text-xs opacity-70">{a.sub}</div>}
+              {s.failing && <div className={`mt-1 text-xs font-medium ${dark ? "" : "text-destructive"}`}>{s.failing.error ?? "Reason not recorded (older failure)."}</div>}
             </div>
           </div>
           <div className={`mt-3 border-t pt-2 text-sm ${dark ? "border-primary-foreground/30" : ""}`}>{s.calls} calls</div>

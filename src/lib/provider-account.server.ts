@@ -122,3 +122,10 @@ export async function testProviderAccount(actor:string,id:string) {
   await audit(actor,null,'provider_account_tested',{accountId:id,provider:data.provider,ok});
   return {ok,message,latencyMs:Date.now()-started};
 }
+
+/** Decrypted key for one enabled account; server-only, never returned to clients. */
+export async function credentialForAccount(id:string) {
+  const {data,error}=await db.from('ai_provider_accounts').select('provider,enabled,credential_ciphertext').eq('id',id).single();
+  if(error||!data?.enabled)throw new Error('Provider account unavailable.');
+  return decryptProviderKey(data.credential_ciphertext,`${id}:${data.provider}`);
+}

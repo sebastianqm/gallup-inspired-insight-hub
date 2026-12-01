@@ -38,8 +38,8 @@ export async function meterCall<T extends { model: string; usage?: ModelUsage; r
     await journeyEvent(ctx, "agents", "agent_finished", agent, "completed", { provider, model: result.model });
     return result;
   } catch (e) {
-    if (data) await db.from("agent_usage").update({ status: "failed", latency_ms: Date.now() - t0, completed_at: new Date().toISOString() }).eq("id", data.id);
-    await journeyEvent(ctx, "agents", "agent_failed", agent, "failed");
+    if (data) await db.from("agent_usage").update({ status: "failed", error: failureReason(e), latency_ms: Date.now() - t0, completed_at: new Date().toISOString() }).eq("id", data.id);
+    await journeyEvent(ctx, "agents", "agent_failed", agent, "failed", { error: failureReason(e) });
     throw e;
   }
 }
@@ -49,4 +49,14 @@ export function meteredLlm(ctx: UsageContext | undefined, agent: string) {
     const provider = await assignedConnection(agent).then(l => l.config.provider, () => "unassigned");
     return meterCall(ctx, agent, provider, () => llm(args[0], args[1], agent));
   };
+}
+
+/** Short plain reason for a failed call; never includes keys or request bodies. */
+export function failureReason(e: unknown) {
+  const m = (e instanceof Error ? e.message : String(e)).replace(/(sk|key|Bearer)[-_ ]?[A-Za-z0-9._-]{12,}/gi, "[hidden]");
+  if (/timeout|aborted/i.test(m)) return "The AI connection took too long to answer.";
+  if (/401|403|unauthori|api.key/i.test(m)) return "The AI connection rejected its key.";
+  if (/429|rate/i.test(m)) return "The AI connection is busy (rate limit).";
+  if (/402|credit|payment/i.test(m)) return "The AI account has no credit left.";
+  return m.slice(0, 200);
 }

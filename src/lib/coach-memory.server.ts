@@ -32,7 +32,16 @@ export async function forgetMemory(userId: string, teamId: string, scope: Forget
 }
 
 export async function transcribe(file: File) {
-  const { transcribeAudio } = await import("@lovable.dev/ai-gateway");
-  const r = await transcribeAudio({ model: "openai/gpt-transcribe", file });
-  return (r as { text?: string }).text ?? "";
+  // Azure only: Lovable AI is never used. Needs a transcription deployment (whisper / gpt-4o-transcribe) on the Azure connection.
+  const { data } = await db.from("ai_provider_accounts").select("id,endpoint,api_version").eq("provider", "azure").eq("enabled", true).order("updated_at", { ascending: false }).limit(1);
+  const a = data?.[0];
+  const deployment = process.env["AZURE_TRANSCRIBE_DEPLOYMENT"];
+  if (!a?.endpoint || !deployment) throw new Error("Audio needs a transcription model on your Azure connection. Paste the transcript as text for now.");
+  const { credentialForAccount } = await import("./provider-account.server");
+  const key = await credentialForAccount(a.id);
+  const form = new FormData(); form.append("file", file);
+  const base = a.endpoint.replace(/\/+$/, "").replace(/\/openai.*$/, "");
+  const r = await fetch(`${base}/openai/deployments/${encodeURIComponent(deployment)}/audio/transcriptions?api-version=${a.api_version ?? "2024-06-01"}`, { method: "POST", headers: { "api-key": key }, body: form });
+  if (!r.ok) throw new Error(`Azure could not transcribe this audio (${r.status}).`);
+  return ((await r.json()) as { text?: string }).text ?? "";
 }

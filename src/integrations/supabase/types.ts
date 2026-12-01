@@ -60,6 +60,7 @@ export type Database = {
           cost_kind: string
           created_at: string
           currency: string | null
+          error: string | null
           id: string
           input_tokens: number | null
           latency_ms: number | null
@@ -81,6 +82,7 @@ export type Database = {
           cost_kind?: string
           created_at?: string
           currency?: string | null
+          error?: string | null
           id?: string
           input_tokens?: number | null
           latency_ms?: number | null
@@ -101,6 +103,7 @@ export type Database = {
           cost_kind?: string
           created_at?: string
           currency?: string | null
+          error?: string | null
           id?: string
           input_tokens?: number | null
           latency_ms?: number | null

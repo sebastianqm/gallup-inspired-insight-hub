@@ -142,15 +142,37 @@ export async function assignedConnection(agent: string): Promise<LiveAgent> {
   return live;
 }
 
-/** Runs a prompt only through the agent's assigned connection; there is no other provider fallback. */
-export async function callAssigned(agent: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], opts: { signal?: AbortSignal; maxTokens?: number; schema?: unknown } = {}) {
-  const live = await assignedConnection(agent);
+/** The enabled Azure connection: the single backup for every agent. Never the Lovable AI. */
+async function azureBackup(): Promise<AgentConfiguration | null> {
+  const { data } = await db.from('ai_provider_accounts').select('id,deployment').eq('provider', 'azure').eq('enabled', true).order('updated_at', { ascending: false }).limit(1);
+  const a = data?.[0];
+  if (!a?.deployment) return null;
+  return { ...configurationSchema.parse({ provider: 'azure', model: a.deployment, credential: `account:${a.id}`, temperature: null, maxOutputTokens: 4096, timeoutSeconds: 60, retries: 0, fallbackModel: '', executionLimit: 100, tokenLimit: 100000, tools: [], sourceIds: [] }) };
+}
+
+async function runOn(c: AgentConfiguration, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], opts: { signal?: AbortSignal; maxTokens?: number; schema?: unknown }) {
   const { resolveModel } = await import('./agent-execution.server');
-  const c = live.config;
   const { model } = await resolveModel(c, { openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
   const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n') + (opts.schema ? `\nReturn JSON only, matching this exact schema: ${JSON.stringify(opts.schema)}` : '');
   const rest = messages.filter((m): m is { role: 'user' | 'assistant'; content: string } => m.role !== 'system');
   const r = await generateText({ model, system, messages: rest, abortSignal: opts.signal ?? AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: opts.maxTokens ?? c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
+  if (!r.text.trim()) throw new Error('empty response');
   const text = opts.schema ? r.text.replace(/^```(?:json)?\s*|\s*```$/g, '') : r.text;
   return { text, model: `${c.provider}:${r.response.modelId ?? c.model}`, provider: c.provider, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
+}
+
+/** Runs on the agent's assigned connection; if that fails (or none is assigned), the Azure connection is the backup. Lovable AI is never used. */
+export async function callAssigned(agent: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], opts: { signal?: AbortSignal; maxTokens?: number; schema?: unknown } = {}) {
+  let primary: AgentConfiguration | null = null;
+  try { primary = (await assignedConnection(agent)).config; } catch { primary = null; }
+  try {
+    if (!primary) throw new Error('No AI connection is assigned to this agent.');
+    return await runOn(primary, messages, opts);
+  } catch (e) {
+    if (opts.signal?.aborted) throw e;
+    const backup = await azureBackup();
+    if (!backup) throw e;
+    // Same Azure account: one more try covers a passing hiccup.
+    return await runOn(primary?.credential === backup.credential ? primary : backup, messages, { ...opts, signal: AbortSignal.timeout(30000) });
+  }
 }

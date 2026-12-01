@@ -8,6 +8,12 @@ import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import {getCheckProgress} from '@/lib/checks.functions';
 import {CoachDiagnostics} from '@/components/hu/CoachDiagnostics';
 import { AgentRouteMap } from '@/components/hu/AgentRouteMap';
+import { JourneyAgentMap, type UsageRow } from '@/components/hu/JourneyAgentMap';
+import { journeyQ } from '@/lib/admin.queries';
+import { repairAgents } from '@/lib/agent-repair.functions';
+import { useServerFn } from '@tanstack/react-start';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import {useApp} from '@/lib/app-state';
 import {cn} from '@/lib/utils';
 
@@ -75,9 +81,33 @@ function Tests() {
   return (
     <div>
       <PageTitle title="System Checks" sub="Live agent checks, confirmed step details and browser incidents." />
-      <AgentRouteMap />
+      {role==='Developer'?<LiveMap/>:<AgentRouteMap />}
       {role==='Developer'&&<CoachDiagnostics/>}
       <div className="space-y-4">{SUITES.map((s) => <Suite key={s.id} {...s} />)}</div>
     </div>
   );
+}
+
+/** Same live map as User journeys, plus automatic repair: a failing agent is re-tested (assigned connection, Azure backup) and the result shown. */
+function LiveMap() {
+  const qc=useQueryClient();
+  const {data}=useQuery(journeyQ);
+  const repair=useServerFn(repairAgents);
+  const fix=useMutation({mutationFn:()=>repair(),onSettled:()=>qc.invalidateQueries({queryKey:journeyQ.queryKey})});
+  const usage=(data?.usage??[]) as unknown as UsageRow[];
+  const failing=['orchestrator','data','evidence','coach'].filter(a=>usage.find(u=>u.agent===a&&u.status!=='running')?.status==='failed');
+  const tried=useRef(false);
+  useEffect(()=>{if(data&&failing.length&&!tried.current&&!fix.isPending){tried.current=true;fix.mutate();}},[data,failing.length,fix]);
+  const names=Object.fromEntries((data?.users??[]).map(u=>[u.id,u.fullName]));
+  const label:Record<string,string>={orchestrator:'Orchestrator',data:'Data agent',evidence:'Evidence',coach:'Coach'};
+  return <div className="mb-8">
+    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
+      <div className="min-w-0 flex-1 text-sm">{fix.isPending?<span className="flex items-center gap-2"><Loader2 className="size-4 animate-spin"/>Testing the agents and repairing what fails (Azure is the backup)…</span>
+        :fix.data?<div className="space-y-1">{fix.data.map(r=><div key={r.agent} className="flex items-start gap-2">{r.ok?<CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success"/>:<XCircle className="mt-0.5 size-4 shrink-0 text-destructive"/>}<span><b>{label[r.agent]}</b> · {r.ok?'Working':`Still failing: ${r.reason}`}</span></div>)}</div>
+        :fix.error?<span className="text-destructive">Repair could not run: {fix.error.message}</span>
+        :failing.length?<span>{failing.map(a=>label[a]).join(', ')} failing now.</span>:<span className="text-muted-foreground">All agents working. A failure here is tested and repaired automatically.</span>}</div>
+      <Button size="sm" variant="outline" onClick={()=>fix.mutate()} disabled={fix.isPending} help="Send one tiny request to each agent; if its connection fails, Azure takes over.">Test and repair</Button>
+    </div>
+    <JourneyAgentMap usage={usage} names={names}/>
+  </div>;
 }
