@@ -9,7 +9,7 @@ import { getManagerPlanHistory, getTeamLearningStats, getManagerEscalations, sen
 import { answerFollowup, logEvent } from "@/lib/huddle.functions";
 import { FOLLOW_UP_QUESTIONS, canSendPulseNow, closeReadiness, isPulseOpen, pulseWindow } from "@/lib/lifecycle.rules";
 import { closePulseNow, getPulseCount, sendPulseNow } from "@/lib/followup-actions.functions";
-import { blocksQ, plansQ } from "@/lib/queries";
+import { blocksQ, itemsQ, plansQ } from "@/lib/queries";
 import { planNumber } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,6 +40,7 @@ function FollowUp() {
   const plans = useQuery({queryKey:["manager-history",teamId],queryFn:()=>getManagerPlanHistory(),enabled:role==="Manager"});
   const escalations=useQuery({queryKey:["manager-escalations"],queryFn:()=>getManagerEscalations(),enabled:role==="Manager"});
   const { data: blocks } = useQuery(blocksQ);
+  const { data: items } = useQuery(itemsQ);
   const effects = useQuery({ queryKey: ["effects"], queryFn: () => getTeamLearningStats(), enabled: role === "Manager" });
   const ev = useMutation({
     mutationFn: (v: { planId: string; blockId: string; type: "completed" | "followup_sent"; outcome?: "completed" | "partial" | "not_done"; unitsDone?: number }) => logEvent({ data: { ...v, role } }),
@@ -63,63 +64,146 @@ function FollowUp() {
   });
   const name = (id: string) => blocks?.find((b) => b.block_id === id)?.name ?? id;
 
+  const isLegacy = (p: NonNullable<typeof plans.data>[number]) => p.is_simulated || p.plan_blocks.some((b) => b.block_id.startsWith("FUP_"));
+  const isClosed = (p: NonNullable<typeof plans.data>[number]) => ["completed", "removed"].includes(p.status) || isLegacy(p);
+  const current = (plans.data ?? []).filter((p) => !isClosed(p));
+  const pastPlans = (plans.data ?? []).filter((p) => isClosed(p));
+  const shown = past ? pastPlans : current;
+  const today = new Date().toISOString().slice(0, 10);
+  const liveOf = (p: NonNullable<typeof plans.data>[number]) => p.plan_blocks.filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position);
+  const doneOf = (p: NonNullable<typeof plans.data>[number]) => liveOf(p).filter((b) => b.completion_status).length;
+  const allActs = current.reduce((n, p) => n + liveOf(p).length, 0);
+  const allDone = current.reduce((n, p) => n + doneOf(p), 0);
+  const pulseDue = current.filter((p) => !p.plan_followups && !!p.follow_up_date && p.follow_up_date <= today).length;
+  const label = (id: string | null) => (id ? items?.find((i) => i.item_id === id)?.short_label ?? id : "");
+
   return (
-    <div>
-      <PageTitle title={copy("followup.title")} sub="Results are associations from synthetic data. They do not show that a block caused a change." />
+    <div className="space-y-6">
+      <PageTitle title={copy("followup.title")} sub="See what your team is doing, check the result, and close each plan." />
       {role !== "HR" && (
         <>
-        <div className="mb-4 flex gap-2"><Button variant={!past?"default":"outline"} onClick={()=>setPast(false)}>Current plans</Button><Button variant={past?"default":"outline"} onClick={()=>setPast(true)}>Past plans</Button></div>
-        <div className="space-y-5">
-          {plans.data?.length === 0 && <Empty>No plans for this team yet.</Empty>}
-          {plans.data?.filter(p=>{ const legacy = p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_")); const closed = ["completed","removed"].includes(p.status) || legacy; return past ? closed : !closed; }).map((p) => {
-            const legacy = p.is_simulated || p.plan_blocks.some(b=>b.block_id.startsWith("FUP_"));
-            const o = p.outcomes[0];
-            const live = p.plan_blocks.filter((b) => b.decision !== "removed").sort((a, b) => a.position - b.position);
-            return (
-              <Panel key={p.plan_id} tint>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-primary">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
-                  {p.is_simulated && <Pill>Simulated history</Pill>}<span className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</span>
-                  <Pill tone="navy">{p.status.replace("_", " ")}</Pill>{legacy && !p.is_simulated && <Pill help="Created before Follow-up became a fixed step. Kept read-only for history.">Legacy · read-only</Pill>}
-                </div>
-                {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <TeamProgress planId={p.plan_id} readOnly={p.status === "completed" || legacy} />}
-                {o ? [...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (
-                  <div key={o.outcome_id} className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
-                    <Stat label={`Baseline (n=${o.n_baseline})`} value={fmt(o.baseline, 2)} />
-                    <Stat label={`Follow-up (n=${o.n_followup})`} value={fmt(o.followup, 2)} />
-                    <Stat label="Delta" value={signed(o.delta)} tone={Number(o.delta) > 0 ? "up" : Number(o.delta) < 0 ? "down" : "flat"} />
-                    <Stat label="Window" value={o.window_label ?? `${o.window_days} d`} />
-                    <div><Label>Comparable</Label>{!o.comparable_flag && <p className="text-xs text-muted-foreground">Fewer than 5 answers, result hidden</p>}<div className="mt-2"><Pill tone={o.comparable_flag ? "ok" : "warn"}>{o.comparable_flag ? "Yes" : "No"}</Pill></div></div>
-                  </div>
-                )) : (
-                  <p className="mt-3 text-sm text-muted-foreground">No follow-up result yet. Metric: {o === undefined ? "pending pulse" : ""}</p>
-                )}
-                <div className="mt-5 space-y-2">
-                  {live.map((pb) => {
-                    const id = pb.replaced_by_block_id ?? pb.block_id;
-                    const result = pb.completion_status as "completed" | "partial" | "not_done" | null;
-                    return (
-                      <div key={pb.position} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2">
-                        <span className="font-mono text-xs font-semibold text-primary">{id}</span>
-                        <span className="flex-1 text-sm">{name(id)}</span>
-                        <BlockResult planId={p.plan_id} blockId={id} result={result} planned={pb.units_planned ?? 1} done={pb.units_done} readOnly={p.is_simulated || live.some(b=>b.block_id.startsWith("FUP_")) || !["accepted","in_progress"].includes(p.status)} pending={ev.isPending} onSave={v=>ev.mutate(v)} />
-                        {id === "RES_03" && <BarrierStep planId={p.plan_id} readOnly={p.is_simulated || live.some(b=>b.block_id.startsWith("FUP_")) || !["accepted","in_progress"].includes(p.status)} actions={escalations.data?.filter(a=>a.plan_id===p.plan_id) ?? []} />}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Summary label="Active plans" value={String(current.length)} />
+            <Summary label="Activities done" value={allActs ? `${allDone}/${allActs}` : "—"} pct={allActs ? allDone / allActs : null} />
+            <Summary label="Pulses due" value={String(pulseDue)} hint={pulseDue ? "Ready to measure" : "Nothing due"} />
+            <Summary label="Closed plans" value={String(pastPlans.length)} />
+          </div>
 
+          <div className="inline-flex rounded-full border bg-card p-1" role="tablist">
+            {([[false, `Current · ${current.length}`], [true, `Past · ${pastPlans.length}`]] as const).map(([v, t]) => (
+              <button key={t} role="tab" aria-selected={past === v} type="button" onClick={() => setPast(v)} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${past === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>{t}</button>
+            ))}
+          </div>
+
+          <div className="space-y-5">
+            {plans.isPending && <div className="h-64 animate-pulse rounded-3xl bg-muted" />}
+            {plans.data && shown.length === 0 && <Empty>{past ? "No closed plans yet." : "No plan running. Start one from Home."}</Empty>}
+            {shown.map((p) => {
+              const legacy = isLegacy(p);
+              const live = liveOf(p);
+              const done = doneOf(p);
+              const ro = legacy || !["accepted", "in_progress"].includes(p.status);
+              const stage = p.status === "completed" ? 3 : p.plan_followups ? 2 : done === live.length && live.length ? 1 : 0;
+              const steps = ["Do the activities", "Measure with a pulse", "Close the plan"];
+              return (
+                <section key={p.plan_id} className="overflow-hidden rounded-3xl border bg-card shadow-[var(--shadow-card)]">
+                  <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b bg-secondary/40 p-5 sm:p-6">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id} · started {new Date(p.created_at).toLocaleDateString()}</p>
+                      <h2 className="mt-1 truncate font-display text-2xl font-bold">{p.focus_item} · {label(p.focus_item)}</h2>
+                    </div>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Pill tone="navy">{p.status.replace("_", " ")}</Pill>
+                      {p.is_simulated && <Pill>Simulated history</Pill>}
+                      {legacy && !p.is_simulated && <Pill help="Created before Follow-up became a fixed step. Kept read-only for history.">Read-only</Pill>}
+                    </div>
+                    <ol className="col-span-2 mt-2 grid grid-cols-3 gap-2" aria-label="Plan steps">
+                      {steps.map((t, i) => (
+                        <li key={t} className="min-w-0">
+                          <div className={`h-1.5 rounded-full ${i < stage ? "bg-primary" : i === stage ? "bg-primary/40" : "bg-muted"}`} />
+                          <p className={`mt-1.5 truncate text-xs font-semibold ${i === stage ? "text-foreground" : "text-muted-foreground"}`}>{i < stage ? "✓ " : `${i + 1}. `}{t}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  </header>
+
+                  <div className="space-y-6 p-5 sm:p-6">
+                    <div>
+                      <StepTitle n={1} title="Activities" right={`${done}/${live.length} done`} />
+                      <div className="mt-3 space-y-2">
+                        {live.map((pb) => {
+                          const id = pb.replaced_by_block_id ?? pb.block_id;
+                          const result = pb.completion_status as "completed" | "partial" | "not_done" | null;
+                          return (
+                            <div key={pb.position} className="rounded-2xl border bg-background p-3">
+                              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex">
+                                <p className="min-w-0 flex-1 text-sm font-semibold">{name(id)} <span className="font-mono text-xs font-normal text-muted-foreground">{id}</span></p>
+                                <BlockResult planId={p.plan_id} blockId={id} result={result} planned={pb.units_planned ?? 1} done={pb.units_done} readOnly={ro} pending={ev.isPending} onSave={(v) => ev.mutate(v)} />
+                              </div>
+                              {id === "RES_03" && <BarrierStep planId={p.plan_id} readOnly={ro} actions={escalations.data?.filter((a) => a.plan_id === p.plan_id) ?? []} />}
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                  {!live.some((pb) => (pb.replaced_by_block_id ?? pb.block_id).startsWith("FUP")) && (
-                    <FollowUpStep plan={p} role={role} onSend={(planId) => ev.mutate({ planId, blockId: "FOLLOWUP", type: "followup_sent" })} onClose={(v) => close.mutate(v)} closing={close.isPending} />
-                  )}
-                </div>
-              </Panel>
-            );
-          })}
-        </div>
+                      {role === "Manager" && ["accepted", "in_progress", "completed"].includes(p.status) && <div className="mt-4"><TeamProgress planId={p.plan_id} readOnly={p.status === "completed" || legacy} /></div>}
+                    </div>
+
+                    {!live.some((pb) => (pb.replaced_by_block_id ?? pb.block_id).startsWith("FUP")) && (
+                      <div>
+                        <StepTitle n={2} title="Team pulse and closing" />
+                        <div className="mt-3"><FollowUpStep plan={p} role={role} onSend={(planId) => ev.mutate({ planId, blockId: "FOLLOWUP", type: "followup_sent" })} onClose={(v) => close.mutate(v)} closing={close.isPending} /></div>
+                      </div>
+                    )}
+
+                    {p.outcomes.length > 0 && (
+                      <div>
+                        <StepTitle n={3} title="Result" />
+                        <div className="mt-3 space-y-2">
+                          {[...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (
+                            <div key={o.outcome_id} className="grid grid-cols-2 gap-3 rounded-2xl bg-secondary/40 p-4 sm:grid-cols-4">
+                              <Stat label="Before" value={fmt(o.baseline, 2)} />
+                              <Stat label="After" value={o.comparable_flag ? fmt(o.followup, 2) : "Hidden"} />
+                              <Stat label="Change" value={o.comparable_flag ? signed(o.delta) : "—"} tone={Number(o.delta) > 0 ? "up" : Number(o.delta) < 0 ? "down" : "flat"} />
+                              <Stat label="Window" value={o.window_label ?? `${o.window_days} d`} help={o.comparable_flag ? `${o.n_baseline} answers before, ${o.n_followup} after.` : "Fewer than 5 answers, so the result is hidden."} />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </>
       )}
-      {role === "Manager" && <FinancialImpactPanel />}
-      <BlockAssociations effects={effects.data} name={name} />
+      <details className="group rounded-3xl border bg-card p-5 shadow-[var(--shadow-card)]">
+        <summary className="cursor-pointer list-none font-display text-lg font-bold">What we are learning <span className="text-sm font-normal text-muted-foreground">· costs and which activities go with better results</span></summary>
+        <p className="mt-2 text-xs text-muted-foreground">Based on synthetic data. These are associations, not proof that an activity caused a change.</p>
+        {role === "Manager" && <div className="mt-4"><FinancialImpactPanel /></div>}
+        <BlockAssociations effects={effects.data} name={name} />
+      </details>
+    </div>
+  );
+}
+
+function Summary({ label, value, hint, pct }: { label: string; value: string; hint?: string; pct?: number | null }) {
+  return (
+    <div className="rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
+      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+      <p className="mt-1 font-display text-3xl font-bold tabular-nums">{value}</p>
+      {pct != null && <div className="mt-2 h-1.5 rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(pct * 100)}%` }} /></div>}
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function StepTitle({ n, title, right }: { n: number; title: string; right?: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{n}</span>
+      <h3 className="flex-1 font-display text-base font-bold">{title}</h3>
+      {right && <span className="text-sm font-semibold tabular-nums text-muted-foreground">{right}</span>}
     </div>
   );
 }
