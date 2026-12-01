@@ -37,6 +37,7 @@ function FollowUp() {
   const { teamId, role } = useApp();
   const qc = useQueryClient();
   const [past,setPast] = useState(false);
+  const [selId, setSelId] = useState<string | null>(null);
   const plans = useQuery({queryKey:["manager-history",teamId],queryFn:()=>getManagerPlanHistory(),enabled:role==="Manager"});
   const escalations=useQuery({queryKey:["manager-escalations"],queryFn:()=>getManagerEscalations(),enabled:role==="Manager"});
   const { data: blocks } = useQuery(blocksQ);
@@ -75,6 +76,7 @@ function FollowUp() {
   const allActs = current.reduce((n, p) => n + liveOf(p).length, 0);
   const allDone = current.reduce((n, p) => n + doneOf(p), 0);
   const pulseDue = current.filter((p) => !p.plan_followups && !!p.follow_up_date && p.follow_up_date <= today).length;
+  const selP = shown.find((p) => p.plan_id === selId) ?? shown[0];
   const label = (id: string | null) => (id ? items?.find((i) => i.item_id === id)?.short_label ?? id : "");
 
   return (
@@ -95,10 +97,29 @@ function FollowUp() {
             ))}
           </div>
 
-          <div className="space-y-5">
-            {plans.isPending && <div className="h-64 animate-pulse rounded-3xl bg-muted" />}
-            {plans.data && shown.length === 0 && <Empty>{past ? "No closed plans yet." : "No plan running. Start one from Home."}</Empty>}
-            {shown.map((p) => {
+          {plans.isPending && <div className="h-96 animate-pulse rounded-3xl bg-muted" />}
+          {plans.data && shown.length === 0 && <Empty>{past ? "No closed plans yet." : "No plan running. Start one from Home."}</Empty>}
+          {shown.length > 0 && (
+          <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <nav aria-label="Plans" className="space-y-2 lg:sticky lg:top-4">
+              {shown.map((p) => {
+                const live = liveOf(p); const d = doneOf(p); const pct = live.length ? d / live.length : 0;
+                const on = (selP?.plan_id) === p.plan_id;
+                const nm = nextMove(p, live.length, d, today);
+                return (
+                  <button key={p.plan_id} type="button" onClick={() => setSelId(p.plan_id)} aria-current={on} className={`grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border p-3 text-left transition ${on ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-card)]" : "bg-card hover:bg-muted"}`}>
+                    <Ring pct={pct} on={on} />
+                    <span className="min-w-0">
+                      <span className={`block text-[11px] font-semibold ${on ? "text-primary-foreground/75" : "text-muted-foreground"}`}>Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id} · {p.focus_item}</span>
+                      <span className="block truncate font-display text-base font-bold">{label(p.focus_item)}</span>
+                      <span className={`block truncate text-xs ${on ? "text-primary-foreground/85" : "text-muted-foreground"}`}>→ {nm.short}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          <div className="min-w-0">
+            {(selP ? [selP] : []).map((p) => {
               const legacy = isLegacy(p);
               const live = liveOf(p);
               const done = doneOf(p);
@@ -126,8 +147,22 @@ function FollowUp() {
                       ))}
                     </ol>
                   </header>
+                  {(() => { const nm = nextMove(p, live.length, done, today); return (
+                    <div className="grid gap-4 border-b p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-6">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold uppercase tracking-wider text-primary">Your next move</p>
+                        <p className="mt-1 font-display text-xl font-bold leading-snug">{nm.title}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">{nm.why}</p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <MiniFig label="Activities" value={`${done}/${live.length}`} />
+                        <MiniFig label="Pulse" value={p.plan_followups ? "Done" : p.follow_up_date ? new Date(p.follow_up_date + "T00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—"} />
+                        <MiniFig label="Change" value={p.plan_followups?.comparable && p.plan_followups.delta != null ? signed(p.plan_followups.delta) : "—"} />
+                      </div>
+                    </div>
+                  ); })()}
 
-                  <div className="space-y-6 p-5 sm:p-6">
+                  <div className="grid gap-6 p-5 sm:p-6 xl:grid-cols-2">
                     <div>
                       <StepTitle n={1} title="Activities" right={`${done}/${live.length} done`} />
                       <div className="mt-3 space-y-2">
@@ -156,7 +191,7 @@ function FollowUp() {
                     )}
 
                     {p.outcomes.length > 0 && (
-                      <div>
+                      <div className="xl:col-span-2">
                         <StepTitle n={3} title="Result" />
                         <div className="mt-3 space-y-2">
                           {[...p.outcomes].sort((a, b) => Number(a.window_days) - Number(b.window_days)).map((o) => (
@@ -175,6 +210,8 @@ function FollowUp() {
               );
             })}
           </div>
+          </div>
+          )}
         </>
       )}
       <details className="group rounded-3xl border bg-card p-5 shadow-[var(--shadow-card)]">
@@ -185,6 +222,32 @@ function FollowUp() {
       </details>
     </div>
   );
+}
+
+type NextPlan = { status: string; follow_up_date: string | null; plan_followups: unknown };
+/** Plain-words next action for a plan, from its stage. */
+function nextMove(p: NextPlan, total: number, done: number, today: string) {
+  if (p.status === "completed") return { short: "Closed", title: "This plan is closed.", why: "Read the result below and take what worked to your next plan." };
+  if (!["accepted", "in_progress"].includes(p.status)) return { short: "Read-only", title: "This plan is kept for history.", why: "Nothing to do here." };
+  if (done < total) return { short: `Mark ${total - done} activit${total - done === 1 ? "y" : "ies"}`, title: `Finish and mark ${total - done} of ${total} activities.`, why: "Do each activity with your team, then mark how it went so the pulse can measure it." };
+  if (!p.plan_followups && p.follow_up_date && p.follow_up_date > today) return { short: `Pulse on ${p.follow_up_date}`, title: "Activities done. Wait for the team pulse.", why: `The one-question pulse opens on ${p.follow_up_date}. You can also send it now.` };
+  if (!p.plan_followups) return { short: "Send the pulse", title: "Measure the result: send the team pulse.", why: "Your team answers one question again so you can see if it improved." };
+  return { short: "Close the plan", title: "Answer two questions and close the plan.", why: "The pulse is in. Tell us if you did what you said and if it made a difference." };
+}
+
+function Ring({ pct, on }: { pct: number; on: boolean }) {
+  const r = 18, c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 44 44" className="size-11 shrink-0" aria-hidden>
+      <circle cx="22" cy="22" r={r} fill="none" strokeWidth="5" className={on ? "stroke-primary-foreground/25" : "stroke-muted"} />
+      <circle cx="22" cy="22" r={r} fill="none" strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct)} transform="rotate(-90 22 22)" className={on ? "stroke-primary-foreground" : "stroke-primary"} />
+      <text x="22" y="26" textAnchor="middle" className={`text-[11px] font-bold ${on ? "fill-primary-foreground" : "fill-foreground"}`}>{Math.round(pct * 100)}%</text>
+    </svg>
+  );
+}
+
+function MiniFig({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-xl bg-secondary/60 px-3 py-2"><p className="text-[11px] font-semibold text-muted-foreground">{label}</p><p className="font-display text-lg font-bold tabular-nums">{value}</p></div>;
 }
 
 function Summary({ label, value, hint, pct }: { label: string; value: string; hint?: string; pct?: number | null }) {
