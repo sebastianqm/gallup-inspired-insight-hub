@@ -5,6 +5,8 @@ type Filters = {
   range: RangeKey; compare: CompareKey; bench: BenchKey; selectedItem: string | null; focus: string | null;
   setRange: (r: RangeKey) => void; setCompare: (c: CompareKey) => void; setBench: (b: BenchKey) => void;
   setSelectedItem: (id: string | null) => void; setFocus: (id: string | null) => void;
+  chooser: boolean; setChooser: (open: boolean) => void;
+  benchmarkMode: 'shape' | 'gaps'; setBenchmarkMode: (mode: 'shape' | 'gaps') => void;
 };
 const Ctx = createContext<Filters | null>(null);
 
@@ -15,7 +17,9 @@ export function HomeFiltersProvider({ children }: { children: ReactNode }) {
   const [bench, setBench] = useState<BenchKey>("company");
   const [selectedItem, setSelectedItem] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  const value = useMemo(() => ({ range, compare, bench, selectedItem, focus, setRange, setCompare, setBench, setSelectedItem, setFocus }), [range, compare, bench, selectedItem, focus]);
+  const [chooser, setChooser] = useState(false);
+  const [benchmarkMode, setBenchmarkMode] = useState<'shape' | 'gaps'>('shape');
+  const value = useMemo(() => ({ range, compare, bench, selectedItem, focus, chooser, benchmarkMode, setChooser, setBenchmarkMode, setRange, setCompare, setBench, setSelectedItem, setFocus }), [range, compare, bench, selectedItem, focus, chooser, benchmarkMode]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowRight, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -22,7 +21,7 @@ export function Delta({ value }: { value: number | null }) {
 }
 export function HomeFocus({ m, rows, waves: _waves, teamId, label, plans, blocks }: HomeData) {
   const f = useHomeFilters(), nav = useNavigate();
-  const [chooser, setChooser] = useState(false);
+  const { chooser, setChooser } = f;
   const priority = m.priority;
   const focus = f.focus ?? priority?.item;
   const chosen = !!focus && focus !== priority?.item;
@@ -59,7 +58,7 @@ export function HomeFocus({ m, rows, waves: _waves, teamId, label, plans, blocks
         </div>
         <p className="mt-6 rounded-2xl bg-muted p-4 text-xs leading-relaxed text-muted-foreground">Read it from the base up. Like Gallup Access, HuddleUp looks at Q01 to Q06 first and only moves to the top levels when all six are strong.</p>
       </section>
-      <section className="min-w-0 rounded-3xl bg-primary text-primary-foreground shadow-card" aria-label="Current focus">
+      <section id="home-focus" className="scroll-mt-32 min-w-0 rounded-3xl bg-primary text-primary-foreground shadow-card" aria-label="Current focus">
         <div className="p-6 sm:p-7">
           <span className={cn('rounded-full px-3 py-1 text-xs font-extrabold', chosen ? 'bg-lavender text-lavender-foreground' : 'bg-mint text-mint-foreground')}>{chosen ? 'Your choice' : 'Start here'}</span>
           <p className="mt-5 text-xs font-semibold text-primary-foreground/75">{focus} · {levelName(focus)}</p><h3 className="mt-1 font-display text-4xl font-bold leading-tight">{label(focus)}</h3>

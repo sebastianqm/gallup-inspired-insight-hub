@@ -63,6 +63,7 @@
   --color-mint-foreground: var(--mint-foreground);
   --color-lavender: var(--lavender);
   --color-lavender-foreground: var(--lavender-foreground);
+  --color-analyst-panel: var(--analyst-panel);
   --color-peach: var(--peach);
   --color-peach-foreground: var(--peach-foreground);
   --color-sun: var(--sun);
@@ -108,6 +109,7 @@
   --mint: oklch(0.93 0.05 160);
   --mint-foreground: oklch(0.35 0.08 160);
   --lavender: oklch(0.93 0.04 290);
+  --analyst-panel: #EEEBFA;
   --lavender-foreground: oklch(0.42 0.14 290);
   --peach: oklch(0.94 0.04 60);
   --peach-foreground: oklch(0.48 0.11 50);
@@ -130,6 +132,7 @@
 }
 
 .dark {
+  --analyst-panel: oklch(0.29 0.04 290);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);

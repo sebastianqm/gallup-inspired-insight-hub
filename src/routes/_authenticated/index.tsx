@@ -13,12 +13,13 @@ import { blocksQ, itemsQ, plansQ, scoresQ, teamsQ, waveShortLabel, wavesQ } from
 import { HomeFiltersProvider, useHomeFilters } from "@/components/hu/home/HomeFilters";
 import { useTimeframe } from "@/components/hu/home/useTimeframe";
 import { KpiCards, StickyFilterBar, TimeFrameCard } from "@/components/hu/home/TimeFrame";
-import { direction, type ScoreRow, type TeamRow, type WaveRow } from "@/lib/timeframe.rules";
+import { direction, itemValue, favorable, type ScoreRow, type TeamRow, type WaveRow } from "@/lib/timeframe.rules";
 import { AnalystPortrait } from "@/components/hu/AnalystPortrait";
 import { HomeBackdrop, SectionLabel } from "@/components/hu/home/HomeVisuals";
 import { HomeFocus } from "@/components/hu/home/HomeFocus";
 import { HomeTrend, HomeBenchmark, HomeHeatmap } from "@/components/hu/home/HomeCharts";
 import { HomePlans } from "@/components/hu/home/HomePlans";
+import { HomeAnalyst, scrollHome } from "@/components/hu/home/HomeAnalyst";
 import hero from "@/assets/home/huddle-hero.svg";
 import { Button } from "@/components/ui/button";
 import { PageTitle, Panel, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
@@ -58,6 +59,7 @@ function ManagerHome() {
   const planNo = useCallback((id: string) => planNumber(plans.data, id) ?? null, [plans.data]);
   const m = useTimeframe({ teamId, headcount: team?.headcount ?? 0, rows: (companyQ.data ?? []) as ScoreRow[], waves: (waves ?? []) as WaveRow[], teams: (teams ?? []) as TeamRow[], plans: plans.data ?? [], planNo });
   const cardRef = useRef<HTMLElement | null>(null);
+  const analystInputRef = useRef<HTMLInputElement | null>(null);
   // Every 12-item number uses the chosen window; the pyramid and Gallup priority read the same values.
   const pyScores = m.itemScores;
   const pyPri = m.priority;
@@ -68,20 +70,18 @@ function ManagerHome() {
   const downloadPdf = async () => {
     if (!signal.data || signal.data.refused || !team) { toast.info("Your team data is still loading. Try again in a moment."); return; }
     toast.loading("Building your executive one-pager…", { id: "one-pager" });
-    const sg = signal.data;
     try {
-      const [all, progress, fin] = await Promise.all([qc.fetchQuery(scoresQ()), qc.fetchQuery(teamProgressQ).catch(() => null), getMyFinancialImpact().catch(() => null)]);
+      const [progress, fin] = await Promise.all([qc.fetchQuery(teamProgressQ).catch(() => null), getMyFinancialImpact().catch(() => null)]);
       const mine = (scores.data ?? []).filter((r) => !r.suppressed);
       const ids = (items ?? []).map((i) => i.item_id).sort();
       const doc = await buildOnePager({
         team: { name: team.name, function: team.function, headcount: team.headcount, manager: fullName || team.manager_name },
-        respondents: sg.respondents ?? null,
+        respondents: mine.filter(r => r.wave_id != null && m.view.ids.includes(r.wave_id)).reduce<number | null>((min,r) => r.respondents == null ? min : min == null ? r.respondents : Math.min(min,r.respondents), null),
+        scope: { window: m.view.label, compare: m.cmp.label, benchmark: m.benchOn ? m.bench.label : "Benchmark off" },
         items: ids.map((id) => {
-          const t = mine.find((r) => r.wave_id === "W0" && r.item_id === id);
-          const co = (all ?? []).filter((r) => r.wave_id === "W0" && r.item_id === id && !r.suppressed).map((r) => Number(r.mean_score));
-          return { id, label: label(id) ?? id, team: t ? Number(t.mean_score) : null, company: co.length ? co.reduce((x, y) => x + y, 0) / co.length : null, favorable: t?.favorable_pct != null ? Number(t.favorable_pct) : null };
+          return { id, label: label(id) ?? id, team: itemValue(homeData.rows, [teamId], id, m.view.ids), company: m.benchOn ? itemValue(homeData.rows, m.bench.teamIds, id, m.view.ids) : null, favorable: favorable(homeData.rows.filter(r => r.item_id === id), [teamId], m.view.ids) };
         }),
-        focus: { id: sg.focusItem, label: label(sg.focusItem) ?? sg.focusItem, suggested: sg.focusItem === sg.suggestedItem, trend: mine.filter((r) => r.item_id === sg.focusItem).sort((x, y) => String(x.wave_id).localeCompare(String(y.wave_id))).slice(-9).map((r) => ({ wave: waveShortLabel(String(r.wave_id)), value: Number(r.mean_score) })) },
+        focus: focusArea ? { id: focusArea, label: label(focusArea) ?? focusArea, suggested: focusArea === m.priority?.item, trend: m.view.ids.flatMap(wave => { const value = itemValue(homeData.rows,[teamId],focusArea,[wave]); return value == null ? [] : [{ wave: waveShortLabel(wave), value }]; }) } : null,
         plans: (plans.data ?? []).filter((p) => p.status !== "removed").sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).map((p) => {
           const pr = progress?.plans[p.plan_id];
           return { number: planNumber(plans.data, p.plan_id) ?? 0, area: p.focus_item ?? "", areaLabel: label(p.focus_item ?? undefined) ?? "", status: p.status === "proposed" ? (p.is_draft ? "draft" : "new") : p.status, progress: pr ? pr.teamProgress : null, members: pr?.members ?? null, viewed: pr?.viewed ?? null, blocks: [] };
@@ -121,7 +121,7 @@ function ManagerHome() {
           {summary && !companyQ.isPending && <p className="mt-3 max-w-3xl text-[15px] text-muted-foreground" data-testid="home-summary">{summary}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button help="Download a one-page executive snapshot of how your team is doing today." variant="outline" className="rounded-full bg-card" disabled={!s} onClick={downloadPdf}><Download /> One-pager</Button>
-          <Button aria-label="Ask the analyst" help="Open the Ask HuddleUp chat with your analyst." className="rounded-full" onClick={() => window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" }))}><AnalystPortrait className="size-6" label={false} /> Ask the analyst</Button>
+          <Button aria-label="Ask the analyst" help="Ask your analyst about the surveys shown on Home." className="rounded-full" disabled={companyQ.isPending || !waves || !teams} onClick={() => { scrollHome('home-analyst'); analystInputRef.current?.focus({ preventScroll: true }); }}><AnalystPortrait className="size-6" label={false} /> Ask the analyst</Button>
         </div>
         </div>
         <img src={hero} alt="Illustration of a team huddling around a rising chart" className="mx-auto hidden w-full max-w-[360px] sm:block lg:max-w-[420px]" />
@@ -132,7 +132,7 @@ function ManagerHome() {
       ) : (<>
         <StickyFilterBar m={m} cardRef={cardRef} />
         <TimeFrameCard m={m} cardRef={cardRef} />
-        {/* Step 3 adds the Home analyst section here. */}
+        <HomeAnalyst {...homeData} inputRef={analystInputRef} headcount={team?.headcount ?? 0} />
         <section><SectionLabel n={1} /><KpiCards m={m} /></section>
       </>)}
 
@@ -141,7 +141,7 @@ function ManagerHome() {
 
       {!companyQ.isPending && pyScores.length === 12 && <>
         <section><SectionLabel n={2} /><HomeFocus {...homeData} /></section>
-        <section><SectionLabel n={3} /><div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"><HomeTrend {...homeData} /><HomeBenchmark {...homeData} /></div></section>
+        <section><SectionLabel n={3} /><div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"><HomeTrend {...homeData} /><div id="home-benchmark" className="grid scroll-mt-32"><HomeBenchmark {...homeData} /></div></div></section>
         <section><SectionLabel n={4} /><HomeHeatmap {...homeData} /></section>
         <section><SectionLabel n={5} /><HomePlans {...homeData} /></section>
       </>}

@@ -9,6 +9,7 @@ export type OnePagerInput = {
   team: { name: string; function: string; headcount: number; manager: string };
   items: { id: string; label: string; team: number | null; company: number | null; favorable: number | null }[];
   respondents: number | null;
+  scope?: { window: string; compare: string; benchmark: string };
   focus: { id: string; label: string; trend: { wave: string; value: number }[]; suggested: boolean } | null;
   plans: { number: number; area: string; areaLabel: string; status: string; progress: number | null; members: number | null; viewed: number | null; blocks: string[] }[];
   financial?: { total: number | null; illustrative: boolean };
@@ -35,13 +36,14 @@ export async function buildOnePager(d: OnePagerInput) {
   const teamMean = avg(vis.map(i => i.team)), coMean = avg(vis.map(i => i.company)), fav = avg(vis.map(i => i.favorable));
   const gaps = vis.map(i => ({ ...i, gap: (i.team ?? 0) - (i.company ?? i.team ?? 0) }));
   const strong = [...gaps].sort((a, b) => b.gap - a.gap || (b.team ?? 0) - (a.team ?? 0)).slice(0, 2);
-  const weak = [...gaps.filter(g => g.gap < -0.05).sort((a, b) => a.gap - b.gap), ...[...gaps].sort((a, b) => (a.team ?? 0) - (b.team ?? 0))].filter((g, i, arr) => arr.findIndex(x => x.id === g.id) === i).slice(0, 2);
-  const below = gaps.filter(g => g.gap < -0.05).length;
+  const weak = [...gaps.filter(g => (d.scope ? g.gap <= -0.05 + 1e-9 : g.gap < -0.05)).sort((a, b) => a.gap - b.gap), ...[...gaps].sort((a, b) => (a.team ?? 0) - (b.team ?? 0))].filter((g, i, arr) => arr.findIndex(x => x.id === g.id) === i).slice(0, 2);
+  const below = gaps.filter(g => (d.scope ? g.gap <= -0.05 + 1e-9 : g.gap < -0.05)).length;
   const active = d.plans.filter(p => ["accepted", "in_progress"].includes(p.status));
   const totMembers = active.reduce((a, p) => a + (p.members ?? 0), 0), totViewed = active.reduce((a, p) => a + (p.viewed ?? 0), 0);
   const participation = totMembers ? totViewed / totMembers : null;
   const avgProg = avg(active.map(p => p.progress));
-  const verdict = teamMean == null || coMean == null ? "Results are limited for this team." : teamMean - coMean >= 0.05 ? "above the company average" : teamMean - coMean <= -0.05 ? "below the company average" : "in line with the company average";
+  const benchmarkName = d.scope?.benchmark ?? "the company average";
+  const verdict = d.scope?.benchmark === "Benchmark off" ? "not compared (benchmark off)" : teamMean == null || coMean == null ? "Results are limited for this team." : teamMean - coMean >= 0.05 ? `above ${benchmarkName}` : teamMean - coMean <= -0.05 ? `below ${benchmarkName}` : `in line with ${benchmarkName}`;
 
   // Background + header
   fill(C.bg); doc.rect(0, 0, W, 297, "F");
@@ -51,6 +53,8 @@ export async function buildOnePager(d: OnePagerInput) {
   text(`${d.team.function} · ${d.team.headcount} people · Manager: ${d.team.manager}`, M, 28, { size: 9, c: [210, 232, 220] });
   text(new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }), W - M, 21, { size: 9, c: [210, 232, 220], align: "right" });
   text("Gallup Q12 · 1–5 scale", W - M, 28, { size: 8, c: [160, 220, 190], align: "right" });
+
+  if (d.scope) text(`${d.scope.window} | vs ${d.scope.compare} | ${d.scope.benchmark}`, M, 36.5, { size: 6.5, c: C.muted, maxW: W - 2 * M });
 
   // Bottom line
   let y = 43;
@@ -64,9 +68,9 @@ export async function buildOnePager(d: OnePagerInput) {
   // KPI tiles
   y = 70;
   const kpis: { k: string; v: string; s: string; tone: RGB }[] = [
-    { k: "Engagement mean", v: f2(teamMean), s: coMean != null && teamMean != null ? `${sgn(teamMean - coMean)} vs. company` : "", tone: C.mint },
+    { k: "Engagement mean", v: f2(teamMean), s: coMean != null && teamMean != null ? `${sgn(teamMean - coMean)} vs. ${d.scope ? "benchmark" : "company"}` : "", tone: C.mint },
     { k: "Favorable (4–5)", v: fav != null ? `${Math.round(fav)}%` : "—", s: "avg. across Q12 items", tone: C.lav },
-    { k: "Items below company", v: `${below}/${vis.length}`, s: "gap greater than 0.05", tone: C.peach },
+    { k: d.scope ? "Items below benchmark" : "Items below company", v: d.scope?.benchmark === "Benchmark off" ? "—" : `${below}/${vis.length}`, s: d.scope ? "gap of -0.05 or less" : "gap greater than 0.05", tone: C.peach },
     { k: "Plans underway", v: String(active.length), s: avgProg != null ? `${Math.round(avgProg * 100)}% avg. progress` : "none active", tone: C.mint },
     { k: "Team participation", v: participation != null ? `${Math.round(participation * 100)}%` : "—", s: "opened their plan", tone: C.lav },
   ];
@@ -84,15 +88,15 @@ export async function buildOnePager(d: OnePagerInput) {
 
   // Chart: Q12 profile team vs company
   y = 102;
-  text("Q12 profile — team vs. company", M, y, { size: 11, bold: true });
-  text("Bar = team mean · tick = company mean · orange = below company", M, y + 4.5, { size: 7.5, c: C.muted });
+  text(d.scope ? `Q12 profile — team vs. ${benchmarkName}` : "Q12 profile — team vs. company", M, y, { size: d.scope ? 9 : 11, bold: true });
+  text(d.scope ? "Bar = team mean · tick = benchmark · orange = below benchmark" : "Bar = team mean · tick = company mean · orange = below company", M, y + 4.5, { size: 7.5, c: C.muted });
   const cx = M + 62, cw = 92, rowH = 6.1;
   let ry = y + 10;
   [1, 2, 3, 4, 5].forEach(t => { const gx = cx + ((t - 1) / 4) * cw; doc.setDrawColor(...C.line); doc.setLineWidth(0.2); doc.line(gx, ry - 1, gx, ry + d.items.length * rowH); text(String(t), gx, ry + d.items.length * rowH + 3.5, { size: 6.5, c: C.muted, align: "center" }); });
   for (const it of d.items) {
     text(`${it.id}  ${it.label}`, M, ry + 3.6, { size: 7.5, c: C.ink, maxW: 60 });
     if (it.team == null) { text("Hidden (n<5)", cx + 1, ry + 3.6, { size: 7, c: C.muted }); ry += rowH; continue; }
-    const isBelow = it.company != null && it.team - it.company < -0.05;
+    const isBelow = it.company != null && (d.scope ? it.team - it.company <= -0.05 + 1e-9 : it.team - it.company < -0.05);
     const isFocus = d.focus?.id === it.id;
     fill(isBelow ? [232, 150, 96] : C.green); doc.roundedRect(cx, ry + 0.8, Math.max(1, ((it.team - 1) / 4) * cw), 3.8, 1, 1, "F");
     if (it.company != null) { const tx = cx + ((it.company - 1) / 4) * cw; doc.setDrawColor(...C.ink); doc.setLineWidth(0.6); doc.line(tx, ry, tx, ry + 5.4); }
@@ -117,7 +121,8 @@ export async function buildOnePager(d: OnePagerInput) {
       text(t.value.toFixed(2), x + step * 0.3, by - h - 1.5, { size: 7.5, bold: true, align: "center" });
       text(t.wave, x + step * 0.3, by + 4, { size: 6.5, c: C.muted, align: "center" });
     });
-    if (tr.length > 1) { const dlt = tr[tr.length - 1]!.value - tr[0]!.value; text(`Change since baseline: ${sgn(dlt)}`, M + 4, y + 11, { size: 7.5, bold: true, c: dlt >= 0 ? C.mintFg : C.red }); }
+    const firstPoint = tr[0], lastPoint = tr.at(-1);
+    if (tr.length > 1 && firstPoint && lastPoint) { const dlt = lastPoint.value - firstPoint.value; text(`${d.scope ? "First to last shown survey" : "Change since baseline"}: ${sgn(dlt)}`, M + 4, y + 11, { size: 7.5, bold: true, c: dlt >= 0 ? C.mintFg : C.red }); }
   } else text("No focus area visible.", M + 4, y + 16, { size: 8, c: C.muted });
 
   const px = M + half + 6;
