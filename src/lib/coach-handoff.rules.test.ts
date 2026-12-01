@@ -38,3 +38,18 @@ describe("coachHandoff", () => {
     expect(coachHandoff("What should I say first?", [{ role: "user", content: "How is my team doing?" }])).toBeNull();
   });
 });
+
+import { handoffQuestion } from "./coach-handoff.rules";
+describe("coach handoff for performance questions", () => {
+  it("brings the analyst for team performance and single-digit items", () => {
+    expect(coachHandoff("I want know more about my team performance")).toBe("data");
+    expect(coachHandoff("Can you tel more about my team performance?")).toBe("data");
+    expect(coachHandoff("Can I know more bout the performance about Q4?")).toBe("data");
+    expect(coachHandoff("¿Cómo es el desempeño de mi equipo?")).toBe("data");
+  });
+  it("an invite alone forwards the previous real question", () => {
+    const h = [{ role: "user", content: "How did Q4 go?" }, { role: "assistant", content: "..." }];
+    expect(handoffQuestion("Ask Diego", h)).toBe("How did Q4 go?");
+    expect(handoffQuestion("How did Q4 go?", h)).toBe("How did Q4 go?");
+  });
+});

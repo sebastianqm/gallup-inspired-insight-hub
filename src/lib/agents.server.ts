@@ -1,6 +1,6 @@
 import { languageFollowUp, withLanguage } from "./chat-chart.rules";
 import { conversationContext } from "./chat-context.rules";
-import { coachHandoff, coachPanelRoute } from "./coach-handoff.rules";
+import { coachHandoff, coachPanelRoute, handoffQuestion } from "./coach-handoff.rules";
 import { chatLocale, humanColumn, humanValue, visibleResultColumns } from "./chat-presentation.rules";
 import { readAllRows } from "./pagination";
 import { coachIdentity } from "./coach-greeting.server";
@@ -807,7 +807,7 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
         const persona = await analystPersona(i.teamId, i.userId ?? null);
         const ta = Date.now();
         if (handoff === "data") {
-          const r = await dataAgent(i.message, i.teamId, usageContext, convoText, persona, history);
+          const r = await dataAgent(handoffQuestion(i.message, history), i.teamId, usageContext, convoText, persona, history);
           calls.push({ module: "data", via: "coach_handoff", status: r.status, sql: r.sql, row_count: r.rows.length, model: r.model, ...r.checks, latency_ms: Date.now() - ta });
           // Only a real answer joins the chat; a non-data question lets the Coach carry on alone.
           if (r.status === "answered") analyst = { name: who.name, text: r.answer, agent: "data", payload: { status: r.status, sql: r.sql, columns: r.columns, rows: r.rows.slice(0, 50) } };
