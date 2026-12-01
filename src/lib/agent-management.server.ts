@@ -15,7 +15,7 @@ export async function agentRecord(id: string) {
   return data;
 }
 export async function audit(actor: string, id: string | null, action: string, detail: Json = {}) {
-  const { error } = await db.from('ai_agent_audit').insert({ actor_id: actor, agent_id: id, action, detail });
+  const { error } = await db.from('ai_agent_audit').insert({ actor_id: actor, agent_id: id, action, detail: detail as never });
   if (error) throw new Error('Audit could not be recorded.');
 }
 export async function adminChange(actor: string, id: string | null, action: string, payload: unknown) {
@@ -41,7 +41,7 @@ export async function saveVersion(actor: string,id: string,kind: 'prompt'|'confi
 }
 export async function appendEvent(actor: string,id: string,kind: string,payload: Record<string,Json|undefined>,opts: {conversationId?:string;executionId?:string;versionId?:string;key?:string}={}) {
   assertNoSecrets(payload);
-  const { data, error } = await db.from('ai_agent_events').insert({agent_id:id,owner_id:actor,kind,payload:payload as Json,conversation_id:opts.conversationId ?? null,execution_id:opts.executionId ?? null,version_id:opts.versionId ?? null,idempotency_key:opts.key ?? crypto.randomUUID()}).select().single();
+  const { data, error } = await db.from('ai_agent_events').insert({agent_id:id,owner_id:actor,kind,payload:payload as never,conversation_id:opts.conversationId ?? null,execution_id:opts.executionId ?? null,version_id:opts.versionId ?? null,idempotency_key:opts.key ?? crypto.randomUUID()}).select().single();
   if(error) throw new Error('Could not persist the agent event.');
   return data;
 }

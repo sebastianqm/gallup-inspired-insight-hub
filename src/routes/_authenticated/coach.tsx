@@ -9,7 +9,8 @@ import { blocksQ, plansQ, itemsQ } from "@/lib/queries";
 import { planStage } from "@/lib/lifecycle.rules";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "@/components/hu/ChatPanel";
-import { PageTitle, Empty } from "@/components/hu/kit";
+import { CoachMemory } from "@/components/hu/CoachMemory";
+import { PageTitle } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/coach")({
   validateSearch: (s: Record<string, unknown>): { plan?: string } => (typeof s["plan"] === "string" ? { plan: s["plan"] } : {}),
@@ -63,9 +64,7 @@ function Coach() {
   return (
     <div>
       <PageTitle title={copy("coach.title")} sub={copy("coach.sub")} />
-      {plans.isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-muted" /> : !active.length ? (
-        <Empty>No accepted or in-progress plans yet. <Link to="/builder" className="font-semibold text-primary hover:underline">Accept a plan</Link> to start coaching.</Empty>
-      ) : (
+      {plans.isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-muted" /> : (
         <section className="flex h-[720px] flex-col overflow-hidden rounded-3xl border bg-card shadow-[var(--shadow-card)]">
           <header className="space-y-3 border-b bg-mint/40 p-5">
             <div className="flex items-center gap-3">
@@ -74,10 +73,13 @@ function Coach() {
                 <div className="text-xs font-semibold text-muted-foreground">Talking about</div>
                 <div className="font-display text-lg font-bold leading-tight">{b ? b.name : plan ? label(plan.focus_item) : "Your team and plans"}</div>
               </div>
+              <CoachMemory />
               {b && <Link to="/blocks/$blockId" params={{ blockId: b.block_id }} className="shrink-0 rounded-full border bg-card px-3 py-1.5 text-xs font-semibold hover:bg-muted">Details</Link>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {!plan ? (
+              {!plan ? !active.length ? (
+                <span className="text-xs text-muted-foreground">No plan running. Talk about your team in general, or share notes and transcripts. <Link to="/builder" className="font-semibold text-primary hover:underline">Start a plan</Link></span>
+              ) : (
                 <>
                   <span className="text-xs text-muted-foreground">Optional — your plans in progress:</span>
                   {active.map((p) => (

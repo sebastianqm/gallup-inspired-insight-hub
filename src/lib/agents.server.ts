@@ -619,8 +619,9 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const hasIntroduced = !!introductions?.length;
   const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden coaching scope.`;
   const a = await analyze(opts.teamId);
+  const managerNotes = await (await import("./coach-memory.server")).coachMemory(opts.userId, opts.teamId);
   const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };
-  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}), ...(opts.analystUnavailable && !opts.analyst ? { analyst_unavailable: { analyst: opts.analystUnavailable, note: "The analyst could not get that team data right now." } } : {}), ...(opts.analyst ? { analyst_just_said: { analyst: opts.analyst.name, text: opts.analyst.text, how_to_use: "Your colleague, the AI analyst, just answered the manager in this chat with verified team information. Do not repeat it; interpret it strategically as a coach: what it may mean for the team, which plan or step it connects to, and one concrete way to use it. Then ask one question." } } : {}) };
+  const context = { ...plan.context, agreed_in_this_session: prevNotes, stage, reply_language: lang === "es" ? "Spanish" : "English", ...(managerNotes.length ? { manager_shared_notes: managerNotes } : {}), ...(plan.agenda.picked ? { note: lang === "es" ? "El gerente no eligió un paso: tú elegiste el siguiente pendiente; díselo." : "The manager did not choose a step: you picked the next pending one; tell them." } : {}), ...(opts.analystUnavailable && !opts.analyst ? { analyst_unavailable: { analyst: opts.analystUnavailable, note: "The analyst could not get that team data right now." } } : {}), ...(opts.analyst ? { analyst_just_said: { analyst: opts.analyst.name, text: opts.analyst.text, how_to_use: "Your colleague, the AI analyst, just answered the manager in this chat with verified team information. Do not repeat it; interpret it strategically as a coach: what it may mean for the team, which plan or step it connects to, and one concrete way to use it. Then ask one question." } } : {}) };
   // Manager-supplied numbers (e.g. a meeting time they mentioned) may be echoed back.
   const managerText = [...hist.filter((h) => h.role === "user").map((h) => h.content), message].join(" ");
   const contextValues = [...valuesOf(context), ...valuesOf({ b, signal }), ...plan.extraNumbers, ...numbersIn(managerText)];
@@ -789,7 +790,9 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     // The Coach invites the Ask HuddleUp analyst into the chat when the manager needs team data or research.
     let analyst: { name: string; text: string; agent: "data" | "evidence"; payload: Json } | null = null;
     let analystUnavailable: string | null = null;
-    const handoff = i.forceAgent === "coach" ? coachHandoff(i.message, history) : null;
+    const { forgetIntent } = await import("./coach-memory.rules");
+    const forgot = i.forceAgent === "coach" && i.userId ? forgetIntent(i.message) : null;
+    const handoff = i.forceAgent === "coach" && !forgot ? coachHandoff(i.message, history) : null;
     if (handoff) {
       try {
         await authorizeAgent?.(handoff);
@@ -815,18 +818,27 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       }
       if (analyst) await db.from("chat_messages").insert({ session_id: i.sessionId, team_id: i.teamId, role: "assistant", agent: analyst.agent, content: analyst.text, trace_id: traceId, block_id: i.blockId });
     }
-    if (!i.blockId) {
+    if (forgot && i.userId) {
+      const n = await (await import("./coach-memory.server")).forgetMemory(i.userId, i.teamId, forgot);
+      const es = targetLanguage(i.message, replyLanguage(i.message, history)) === "es";
+      answer = n ? (es ? (forgot === "all" ? "Listo, olvidé todo lo que me compartiste. No lo usaré más." : "Listo, olvidé lo último que me compartiste. No lo usaré más.") : (forgot === "all" ? "Done, I've forgotten everything you shared. I won't use it again." : "Done, I've forgotten the last thing you shared. I won't use it again."))
+        : (es ? "No tengo nada guardado que olvidar." : "I have nothing saved to forget.");
+      agent = "coach";
+      payload = { status: "forgot", forgotten: n };
+      calls.push({ module: "coach", status: "forgot", scope: forgot, forgotten: n });
+    } else if (!i.blockId) {
       const lang = targetLanguage(i.message, replyLanguage(i.message, history));
       const ctx = await buildCoachPlanContext({ teamId: i.teamId, userId: i.userId, blockId: null, timeZone: i.timeZone ?? null, lang });
       const identity = await coachIdentity(i.teamId, i.userId);
-      const facts = { team: ctx.context.team, plans: ctx.context.all_active_plans, analyst: analyst ? { name: analyst.name, text: analyst.text, status: analyst.payload["status"] } : null };
+      const memory = await (await import("./coach-memory.server")).coachMemory(i.userId, i.teamId);
+      const facts = { team: ctx.context.team, plans: ctx.context.all_active_plans, manager_shared_notes: memory, analyst: analyst ? { name: analyst.name, text: analyst.text, status: analyst.payload["status"] } : null };
       const allowed = [...valuesOf(facts), ...numbersIn(i.message)];
       const runtime = await (await import('./agent-production.server')).productionLlm('coach', usageContext);
       answer = lang === "es"
         ? analyst ? `Gracias, ${analyst.name}. Podemos usar lo que acabas de revisar para preparar la conversación con el equipo. ¿Qué área te gustaría trabajar primero?` : analystUnavailable ? "No pude obtener la respuesta del analista ahora; no voy a inventar datos. ¿Quieres que preparemos la conversación mientras tanto?" : "Te escucho. ¿Qué te gustaría conversar sobre tu equipo hoy?"
         : analyst ? `Thanks, ${analyst.name}. We can use what you just checked to prepare the team conversation. Which area would you like to work on first?` : analystUnavailable ? "I couldn't get the analyst's response right now, and I won't invent data. Would you like to prepare the conversation meanwhile?" : "I'm listening. What would you like to discuss about your team today?";
       try {
-        const result = await runtime.call([{ role: "system", content: `You are ${identity.name}, the AI Coach, in a casual shared conversation with a manager and their AI analyst. Answer the manager's actual message in ${lang === "es" ? "Spanish" : "English"}, 30–90 words, at most one question. No headings. No step has been selected: never choose one, invent activities, or push a pending block. When the analyst has spoken, acknowledge them and interpret their verified finding for the manager; do not repeat their report or treat unavailable data as facts. On analyst failure, say so honestly. Ask which concern they want to explore or which existing plan to prepare. Use only these verified facts: ${JSON.stringify(facts)}. Conversation history is intent only, not verified facts. No invented numbers or causal claims. Return JSON {"answer":"..."}.` }, ...history.map(m => ({ role: m.role === "user" ? "user" as const : "assistant" as const, content: m.content })), { role: "user", content: i.message }], ANSWER_SCHEMA);
+        const result = await runtime.call([{ role: "system", content: `You are ${identity.name}, the AI Coach, in a casual shared conversation with a manager and their AI analyst. Answer the manager's actual message in ${lang === "es" ? "Spanish" : "English"}, 30–90 words, at most one question. No headings. No step has been selected: never choose one, invent activities, or push a pending block. The manager may have no plan at all: then talk about the team in general. manager_shared_notes are notes, transcripts and audio transcriptions the manager shared with you earlier; use them naturally as context about past conversations, and never reveal individual names beyond what the manager wrote. When the analyst has spoken, acknowledge them and interpret their verified finding for the manager; do not repeat their report or treat unavailable data as facts. On analyst failure, say so honestly. Ask which concern they want to explore or which existing plan to prepare. Use only these verified facts: ${JSON.stringify(facts)}. Conversation history is intent only, not verified facts. No invented numbers or causal claims. Return JSON {"answer":"..."}.` }, ...history.map(m => ({ role: m.role === "user" ? "user" as const : "assistant" as const, content: m.content })), { role: "user", content: i.message }], ANSWER_SCHEMA);
         const out = JSON.parse(result.text) as { answer?: unknown };
         const text = typeof out.answer === "string" ? out.answer : "";
         const checks = conversationChecks(text, { managerMessage: i.message, previousReply: [...history].reverse().find(x => x.role === "assistant")?.content ?? null, sessionLang: lang });
