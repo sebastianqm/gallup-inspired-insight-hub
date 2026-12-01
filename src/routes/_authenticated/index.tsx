@@ -13,6 +13,8 @@ import { analyzeTeam } from "@/lib/huddle.functions";
 import { getMyFinancialImpact } from "@/lib/financial.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, sourcesQ, teamsQ, waveShortLabel } from "@/lib/queries";
 import { HelpLabel } from "@/components/hu/Hint";
+import { pyramidPriority } from "@/lib/pyramid.rules";
+import { GallupPyramid, PyramidDiagnosis, TeamShape } from "@/components/hu/GallupPyramid";
 import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, Pill, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 
@@ -47,7 +49,14 @@ function ManagerHome() {
   const { data: blocks } = useQuery(blocksQ);
   const { data: sources } = useQuery(sourcesQ);
   const [area, setArea] = useState<string | null>(null);
-  const signal = useQuery({ queryKey: ["analyze", teamId, area ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(area ? { focusItem: area } : {}) } }), placeholderData: (p) => p });
+  const companyQ = useQuery(scoresQ());
+  // Gallup pyramid decides the default focus: fix the lowest cracked level first.
+  const pyPri = pyramidPriority((scores.data ?? []).filter((r) => r.wave_id === "W0" && !r.suppressed && r.mean_score != null).map((r) => {
+    const co = (companyQ.data ?? []).filter((c) => c.wave_id === "W0" && !c.suppressed && c.item_id === r.item_id).map((c) => Number(c.mean_score));
+    return { id: String(r.item_id), team: Number(r.mean_score), company: co.length ? co.reduce((a, b) => a + b, 0) / co.length : null };
+  }));
+  const focusArea = area ?? pyPri?.item ?? null;
+  const signal = useQuery({ queryKey: ["analyze", teamId, focusArea ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(focusArea ? { focusItem: focusArea } : {}) } }), placeholderData: (p) => p, enabled: !scores.isLoading && !companyQ.isLoading });
   const plans = useQuery(plansQ(teamId));
   const team = teams?.find((t) => t.team_id === teamId);
   const openPlans = (plans.data ?? []).filter((p) => !["removed", "completed"].includes(p.status));
@@ -56,7 +65,7 @@ function ManagerHome() {
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   // "Build my action plan" opens the guided flow at step 1 with the chosen area; the builder creates the recommendation.
-  const builderSearch: { step: number; area?: string } = area ? { step: 1, area } : { step: 1 };
+  const builderSearch: { step: number; area?: string } = focusArea ? { step: 1, area: focusArea } : { step: 1 };
 
   const downloadPdf = async () => {
     if (!signal.data || signal.data.refused || !team) { toast.info("Your team data is still loading. Try again in a moment."); return; }
@@ -135,6 +144,11 @@ function ManagerHome() {
     { key: "teamwork", name: "Teamwork", ids: ["Q07", "Q08", "Q09", "Q10"] },
     { key: "growth", name: "Growth", ids: ["Q11", "Q12"] },
   ];
+  const pyScores = baseline.map((r) => {
+    const id = String(r.item_id);
+    const co = coRows.filter((c) => c.item_id === id).map((c) => Number(c.mean_score));
+    return { id, team: Number(r.mean_score), company: co.length ? co.reduce((a, b) => a + b, 0) / co.length : null };
+  }).filter((x) => Number.isFinite(x.team));
   const shown = groups.filter((g) => group === "all" || g.key === group);
   const nowStep = steps.find((x) => x.state === "now");
   const hour = new Date().getHours();
@@ -165,7 +179,7 @@ function ManagerHome() {
         <Kpi label="Active plans" help="Plans accepted or in progress. Drafts and new plans are listed below." value={String(activeCount)} unit={openPlans.length > activeCount ? `+${openPlans.length - activeCount} open` : undefined} />
       </div>
 
-      {signal.isLoading && <div className="h-64 animate-pulse rounded-3xl bg-muted" />}
+      {signal.isPending && <div className="h-64 animate-pulse rounded-3xl bg-muted" />}
       {signal.data?.refused && <PrivacyHidden />}
 
       {/* Spotlight */}
@@ -176,7 +190,7 @@ function ManagerHome() {
           <div className="relative grid gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-center">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-xs font-bold text-mint-foreground">
-                <Sparkles className="size-3.5" /> {s.focusItem === s.suggestedItem ? "Suggested priority · lowest score" : "Your chosen area"}
+                <Sparkles className="size-3.5" /> {!area ? (pyPri?.reason === "foundation" ? "Pyramid priority · fix the foundation first" : "Pyramid priority · best next gain") : "Your chosen area"}
               </span>
               <p className="mt-5 text-sm font-semibold tracking-wide text-primary-foreground/80">{s.focusItem}</p>
               <h2 className="font-display text-3xl font-bold leading-tight sm:text-4xl">{label(s.focusItem)}</h2>
@@ -191,8 +205,8 @@ function ManagerHome() {
                     <Sparkles /> {hasPlan ? "Start another plan" : "Build my action plan"}
                   </Button>
                 )}
-                {area && area !== s.suggestedItem ? (
-                  <button onClick={() => setArea(null)} className="text-sm font-semibold underline-offset-4 hover:underline">← Back to suggested ({s.suggestedItem})</button>
+                {area && area !== pyPri?.item ? (
+                  <button onClick={() => setArea(null)} className="text-sm font-semibold underline-offset-4 hover:underline">← Back to pyramid priority ({pyPri?.item})</button>
                 ) : (
                   <a href="#areas" className="text-sm font-semibold underline-offset-4 hover:underline">Choose another area ↓</a>
                 )}
@@ -211,6 +225,29 @@ function ManagerHome() {
                 <span className="text-muted-foreground">Latest pulse</span>
                 <span className="font-bold tabular-nums">{fmt(s.current, 2)} <span className={cn(Number(s.delta) >= 0 ? "text-success" : "text-destructive")}>({signed(s.delta)})</span></span>
               </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {pyScores.length > 0 && (
+        <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)]" aria-label="Engagement pyramid">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="font-display text-xl font-bold"><HelpLabel help="Gallup's 12 elements grouped in four levels. Lower levels are the foundation: fix them first. Tap any element to focus on it.">Your engagement pyramid</HelpLabel></h3>
+              <div className="mt-1"><PyramidDiagnosis scores={pyScores} label={(id) => label(id) ?? id} /></div>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+              <span className="rounded-full bg-peach px-2.5 py-1 text-peach-foreground">Needs attention</span>
+              <span className="rounded-full bg-sun px-2.5 py-1 text-sun-foreground">Steady</span>
+              <span className="rounded-full bg-mint px-2.5 py-1 text-mint-foreground">Strong</span>
+            </div>
+          </div>
+          <div className="mt-5 grid gap-6 lg:grid-cols-[1.3fr_1fr] lg:items-center">
+            <GallupPyramid scores={pyScores} label={(id) => label(id) ?? id} selected={s?.focusItem ?? null} onSelect={(id) => { setArea(id); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+            <div>
+              <div className="mb-1 text-center text-xs font-bold uppercase tracking-wider text-muted-foreground">Team shape vs company</div>
+              <TeamShape scores={pyScores} selected={s?.focusItem ?? null} />
             </div>
           </div>
         </section>
@@ -249,7 +286,7 @@ function ManagerHome() {
                           className={cn("group rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md", sel ? "border-primary bg-mint ring-1 ring-primary" : "bg-card")}>
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-muted-foreground">{id}{id === s?.suggestedItem && " · Suggested"}</div>
+                              <div className="text-xs font-semibold text-muted-foreground">{id}{id === pyPri?.item && " · Priority"}</div>
                               <div className="truncate font-semibold text-foreground">{label(id)}</div>
                             </div>
                             <span className="font-display text-2xl font-bold tabular-nums text-foreground">{fmt(v, 1)}</span>

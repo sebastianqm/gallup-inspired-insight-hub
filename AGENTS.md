@@ -37,3 +37,4 @@
 - New plan-screen reads use ordered readAllRows pagination before aggregation to avoid the Data API row cap; escalation responses use shared plain-word DTOs rather than exposing encoded action details.
 - Manager–member plan conversations and reminders live in append-only `plan_member_messages` (service-role only, reached through `followup-actions.functions.ts`); plan close conditions are pure `closeReadiness` checks so the UI and server agree.
 - Chat agents use paginated full session history for intent/language only, never verified facts; Coach stays block-scoped. Pure chat-presentation/chart rules humanize results without changing raw data or privacy validators.
+- Manager Home default focus comes from the tested pure Gallup pyramid rule in `src/lib/pyramid.rules.ts` (lowest cracked level first, else lowest item); a manager-picked area always overrides it.
