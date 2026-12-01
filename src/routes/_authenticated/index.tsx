@@ -2,7 +2,7 @@ import { teamProgressQ } from "@/components/hu/TeamProgress";
 import { buildOnePager } from "@/lib/one-pager";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { planNumber } from "@/lib/utils";
 import { toast } from "sonner";
@@ -60,6 +60,10 @@ function ManagerHome() {
   const m = useTimeframe({ teamId, headcount: team?.headcount ?? 0, rows: (companyQ.data ?? []) as ScoreRow[], waves: (waves ?? []) as WaveRow[], teams: (teams ?? []) as TeamRow[], plans: plans.data ?? [], planNo });
   const cardRef = useRef<HTMLElement | null>(null);
   const analystInputRef = useRef<HTMLInputElement | null>(null);
+  const [analystExpanded, setAnalystExpanded] = useState(false);
+  useEffect(() => {
+    if (analystExpanded) analystInputRef.current?.focus({ preventScroll: true });
+  }, [analystExpanded]);
   // Every 12-item number uses the chosen window; the pyramid and Gallup priority read the same values.
   const pyScores = m.itemScores;
   const pyPri = m.priority;
@@ -121,7 +125,7 @@ function ManagerHome() {
           {summary && !companyQ.isPending && <p className="mt-3 max-w-3xl text-[15px] text-muted-foreground" data-testid="home-summary">{summary}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button help="Download a one-page executive snapshot of how your team is doing today." variant="outline" className="rounded-full bg-card" disabled={!s} onClick={downloadPdf}><Download /> One-pager</Button>
-          <Button aria-label="Ask the analyst" help="Ask your analyst about the surveys shown on Home." className="rounded-full" disabled={companyQ.isPending || !waves || !teams} onClick={() => { scrollHome('home-analyst'); analystInputRef.current?.focus({ preventScroll: true }); }}><AnalystPortrait className="size-6" label={false} /> Ask the analyst</Button>
+          <Button aria-label="Ask the analyst" help="Ask your analyst about the surveys shown on Home." className="rounded-full" disabled={companyQ.isPending || !waves || !teams} onClick={() => { setAnalystExpanded(true); scrollHome('home-analyst'); if (analystExpanded) analystInputRef.current?.focus({ preventScroll: true }); }}><AnalystPortrait className="size-6" label={false} /> Ask the analyst</Button>
         </div>
         </div>
         <img src={hero} alt="Illustration of a team huddling around a rising chart" className="mx-auto hidden w-full max-w-[360px] sm:block lg:max-w-[420px]" />
@@ -132,7 +136,7 @@ function ManagerHome() {
       ) : (<>
         <StickyFilterBar m={m} cardRef={cardRef} />
         <TimeFrameCard m={m} cardRef={cardRef} />
-        <HomeAnalyst {...homeData} inputRef={analystInputRef} headcount={team?.headcount ?? 0} />
+        <HomeAnalyst {...homeData} inputRef={analystInputRef} headcount={team?.headcount ?? 0} expanded={analystExpanded} onExpandedChange={setAnalystExpanded} />
         <section><SectionLabel n={1} /><KpiCards m={m} /></section>
       </>)}
 
