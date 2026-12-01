@@ -184,7 +184,7 @@ function scopeGuard(sql: string, teamId: string): string | null {
 async function analystPersona(teamId: string, userId: string | null) {
   const { analystIdentity } = await import("./analyst-greeting.server");
   const id = await analystIdentity(teamId, userId);
-  return `Your name is ${id.name}, an AI analyst. Speak in first person, warm and plain, without introducing yourself again. Give the answer first; the app shows any chart and table after your words. Add one short takeaway or follow-up question only when it is genuinely useful. If asked whether you are a person, say honestly that you are an AI analyst. `;
+  return `Your name is ${id.name}, an AI analyst. Speak in first person, warm and plain, without introducing yourself again. Give the answer first; the app shows any chart and table after your words. Add one short takeaway or follow-up question only when it is genuinely useful. If asked whether you are a person, say honestly that you are an AI analyst. Chat like a friendly colleague in an everyday conversation: brief, simple words, natural connectors, no formal or manual-like tone. `;
 }
 
 export async function dataAgent(question: string, teamId: string, usageContext?: UsageContext, conversation = "", persona = "", history: { role: string; content: string }[] = []): Promise<DataOut> {
@@ -617,7 +617,7 @@ export async function coachAgent(message: string, opts: { sessionId: string; tea
   const identity = await coachIdentity(opts.teamId, opts.userId);
   const { data: introductions } = await db.from("chat_messages").select("id").eq("session_id", opts.sessionId).eq("team_id", opts.teamId).eq("role", "assistant").in("agent", ["coach", "coach_greeting"]).limit(1);
   const hasIntroduced = !!introductions?.length;
-  const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden coaching scope.`;
+  const persona = `Your name is ${identity.name}. Speak in first person, warm and direct, like an experienced colleague, but never claim actual human employment or experiences. You are an AI coach; say so honestly if asked. ${hasIntroduced ? "You have already greeted this manager: do not introduce yourself again." : `Open your first answer with a brief natural hello using ${identity.name}, once only.`} Identity questions are allowed and do not broaden coaching scope. Talk like a real person in an everyday chat: first react with empathy to what the manager said (one short human line), then answer in simple words and short sentences, using natural connectors (so, by the way, honestly, okay). When a teammate analyst just shared numbers, pick up from them naturally (e.g. thank them by name in a few words) instead of repeating them. Never sound like an instruction manual or a formal assistant.`;
   const a = await analyze(opts.teamId);
   const managerNotes = await (await import("./coach-memory.server")).coachMemory(opts.userId, opts.teamId);
   const signal = a.refused ? "signal hidden" : { metric_id: a.focusItem, baseline_value: a.baseline, current_value: a.current, delta: a.delta };

@@ -212,9 +212,11 @@ export function ChatPanel({ coachMode = false, className, initial, onReply }: { 
         { role: "assistant", notice: "join", who: nm, at, content: es ? `${nm} ${rejoin ? "volvió a" : "se unió a"} la conversación` : `${nm} ${rejoin ? "rejoined" : "joined"} the conversation` },
         { role: "assistant", face: "analyst", at, content: es ? pick(rejoin ? ["¡Acá estoy de nuevo! 👋 Déjame ver…", "De vuelta. A ver qué dicen los números…"] : ["¡Hola! 👋 Déjame mirar los datos.", "¡Hey! Dame un segundo que lo busco."]) : pick(rejoin ? ["Back again! 👋 Let me check…", "I'm back. Let's see what the numbers say…"] : ["Hi! 👋 Let me take a look at the data.", "Hi there! Give me a sec to pull it up."]) },
       ];
+      // The analyst says what they are checking, so the wait feels like a person looking things up.
+      steps.push({ role: "assistant", face: "analyst", at, content: es ? pick(["Estoy revisando la encuesta de tu equipo… 🔎", "Busco los números, un momentito…", "Ya lo estoy mirando, dame unos segundos."]) : pick(["Looking through your team's survey… 🔎", "Pulling up the numbers, one moment…", "On it, give me a few seconds."]) });
       setPendingFace("coach");
       early.current = { present: true, done: (async () => { for (let q = 0; q < steps.length; q++) {
-        await new Promise((res) => setTimeout(res, q === 0 ? 900 : steps[q]!.notice ? 500 : 1000));
+        await new Promise((res) => setTimeout(res, q === 0 ? 900 : steps[q]!.notice ? 500 : 1100));
         setMsgs((m) => [...m, steps[q]!]);
         setPendingFace(q === 0 ? null : "analyst");
       }
