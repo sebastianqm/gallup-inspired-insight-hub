@@ -18,3 +18,11 @@ describe("everyday questions are conversation", () => {
     for (const m of ["¿Qué día es hoy?", "¿Cómo está el clima hoy?", "What's the weather like?", "¿Va a llover?"]) expect(conversationIntent(m)).toBe("small_talk");
   });
 });
+
+import { unquoteReply } from "./conversation.rules";
+describe("unquoteReply", () => {
+  it("strips wrapping quotes only", () => {
+    expect(unquoteReply('"Hoy es martes."')).toBe("Hoy es martes.");
+    expect(unquoteReply('Dijo "hola" y siguió.')).toBe('Dijo "hola" y siguió.');
+  });
+});

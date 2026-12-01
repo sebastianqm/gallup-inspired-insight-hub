@@ -142,3 +142,6 @@ export function latestWave(rows: { wave_id: string; item_id: string }[]): WaveFa
   const items = [...best[1]].sort();
   return { wave_id: best[0], date: waveDate(best[0])!, kind: items.length >= 12 ? "full" : "pulse", areas: items.length >= 12 ? [] : items };
 }
+
+/** Removes quotes a model sometimes wraps around a whole chat reply. */
+export const unquoteReply = (t: string) => { const s = t.trim(); const m = /^["“«'](.*)["”»']$/s.exec(s); return m && !/["“”«»]/.test(m[1]!) ? m[1]!.trim() : s; };

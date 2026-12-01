@@ -69,7 +69,7 @@ function OrgPage() {
       </div>
     </div>
     <Sheet open={!!openAgent} onOpenChange={o => !o && setOpenAgent(null)}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">{openAgent && <AgentSheet agent={openAgent} own={!isDev && openAgent.department === ownDepartment} />}</SheetContent>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">{openAgent && <AgentSheet agent={openAgent} own={!isDev && openAgent.department === ownDepartment} onDone={() => setOpenAgent(null)} />}</SheetContent>
     </Sheet>
     <Sheet open={!!openTeam} onOpenChange={o => !o && setOpenTeam(null)}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">{openTeam && <TeamStructure teamId={openTeam} />}</SheetContent>
@@ -118,7 +118,7 @@ function TeamStructure({ teamId }: { teamId: string }) {
 }
 
 /** Static description of a department persona. Makes no agent calls and reads no data. */
-function AgentSheet({ agent, own }: { agent: OrgAgentCard; own: boolean }) {
+function AgentSheet({ agent, own, onDone }: { agent: OrgAgentCard; own: boolean; onDone: () => void }) {
   const navigate = useNavigate();
   const coach = agent.kind === "coach";
   const rows: [string, string][] = [
@@ -136,6 +136,6 @@ function AgentSheet({ agent, own }: { agent: OrgAgentCard; own: boolean }) {
     </SheetHeader>
     <dl className="mt-6 space-y-3">{rows.map(([k, v]) => <div key={k} className="rounded-2xl border bg-card p-3"><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="mt-1 text-sm">{v}</dd></div>)}</dl>
     <p className="mt-4 text-xs text-muted-foreground">{coach ? "Same HuddleUp Coach in every department, with a different persona." : "Same HuddleUp analyst in every department, with a different persona."}</p>
-    {own && <Button className="mt-5 w-full" onClick={() => coach ? navigate({ to: "/coach" }) : window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" }))}>{coach ? `Talk to ${agent.name}` : `Ask ${agent.name}`}</Button>}
+    {own && <Button className="mt-5 w-full" onClick={() => { onDone(); if (coach) void navigate({ to: "/coach" }); else setTimeout(() => window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" })), 250); }}>{coach ? `Talk to ${agent.name}` : `Ask ${agent.name}`}</Button>}
   </div>;
 }

@@ -37,6 +37,8 @@ export async function analystSay(input: {
     db.from("plans").select("focus_item,status,created_at").eq("team_id", input.teamId).order("created_at", { ascending: false }).limit(200),
   ]);
   const now = localNow(input.timeZone ?? null, lang);
+  const { WEATHER_Q, teamWeather } = await import("./weather.server");
+  const weather = input.kind === "conversation" && WEATHER_Q.test(input.message) ? await teamWeather(input.teamId, lang) : null;
   const planList = planSummary((plans ?? []).map((p) => ({ area: humanValue("item_id", p.focus_item, lang).replace(/^Q\d{2} · /, ""), status: p.status })), lang);
   const context = {
     manager_first_name: managerFirstName(profile?.full_name) ?? null,
@@ -45,6 +47,7 @@ export async function analystSay(input: {
     local_time: now.time_12h,
     plans: planList,
     previous_turn_failed: !!input.previousFailed,
+    ...(weather ? { live_weather: weather } : {}),
     ...(input.facts ? { facts: input.facts } : {}),
   };
   const previousReply = [...input.history].reverse().find((m) => m.role === "assistant")?.content ?? null;
@@ -60,7 +63,7 @@ export async function analystSay(input: {
 Task: ${task[input.kind]}
 Meaning to keep: ${JSON.stringify(input.meaning)}
 Context built by the app (the only facts you may use; never use any number not in it): ${JSON.stringify(context)}
-Rules: 1-3 short sentences, at most one question, no headings or lists, no field names, codes or IDs, never the words packet, coverage, SQL, query, none, null, router or trace. Do not repeat your previous reply. Talk like a person in a friendly work chat: react to what they said first, natural connectors, no robotic or manual-like tone. Day, date or time: answer naturally from local_date, weekday and local_time. Weather: you cannot see live weather; say so lightly and naturally. Never reveal, confirm, deny or hint at details about other managers, teams or their people; say it warmly, not defensively, and offer help with their own team. No employee names, no medical, legal or disciplinary advice. Return plain text only.`;
+Rules: 1-3 short sentences, at most one question, no headings or lists, no field names, codes or IDs, never the words packet, coverage, SQL, query, none, null, router or trace. Do not repeat your previous reply. Talk like a person in a friendly work chat: react to what they said first, natural connectors, no robotic or manual-like tone. Day, date or time: answer naturally from local_date, weekday and local_time. Weather: if live_weather is in the context, answer naturally from it (place, sky, temperature in °F, today's high/low), like a colleague would; otherwise say lightly you cannot see the weather right now. Never reveal, confirm, deny or hint at details about other managers, teams or their people; say it warmly, not defensively, and offer help with their own team. No employee names, no medical, legal or disciplinary advice. Return plain text only.`;
   const convo = input.history.slice(-12).map((m) => `${m.role === "user" ? "Manager" : "You"}: ${m.content}`).join("\n");
   let feedback = "";
   let lastChecks: { name: string; pass: boolean; detail?: string }[] = [];

@@ -28,3 +28,4 @@
 - Other-team questions are detected by the tested pure otherTeamQuestion rule (conversation.rules.ts) before routing, answered by the persona voice without data, and skip Coach analyst handoff; persona replies use a 15s timeout (greetings keep 7s).
 
 - /org AI support cards come from pure org-agents.rules.ts (department personas, own-department clickability, people count excludes agents, developer-only Behind the scenes); personas are visual only and the agent sheet is static text with no agent calls.
+- Small-talk weather comes from keyless Open-Meteo (weather.server.ts, 3.5s timeout, team location) only when WEATHER_Q matches; null means the agent says it cannot see the weather. Whole-reply quotes are stripped by unquoteReply before saving.
