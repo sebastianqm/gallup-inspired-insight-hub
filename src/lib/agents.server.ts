@@ -49,7 +49,7 @@ evidence: questions about why a block was recommended, what research supports it
 coach: requests for help preparing or running the selected block, such as what to say, which questions to ask, or how to record it.
 refuse: requests for medical, legal, or HR disciplinary advice, requests to see individual answers or identify people, requests to create or edit blocks, and anything unrelated to team engagement.
 clarify: the message is too vague to pick a route.
-conversation: greetings, thanks, goodbyes, small talk, who are you / what can you do, confusion ("I don't understand"), or questions about the conversation itself ("what happened?", "why didn't you answer?"). Use reason_code conversation.
+conversation: greetings, thanks, goodbyes, small talk (including the day, date, time or weather), who are you / what can you do, confusion ("I don't understand"), or questions about the conversation itself ("what happened?", "why didn't you answer?"). Use reason_code conversation.
 
 Reason codes:
 data_question, financial_question, evidence_question, coach_help, out_of_scope, individual_data_request, block_edit_request, unclear, conversation.
@@ -515,6 +515,8 @@ Limits, said in your own words:
 - Health, legal issues, harassment, discipline or firing: say in your own words that this needs their HR partner before acting, offer to keep helping with the step, and set status to escalate_hr.
 - Use only numbers and dates in the context. Say "associated with", never "will increase" or "causes".
 - If asked whether you are a person, say honestly that you are an AI coach.
+- Everyday questions (day, date, time): answer naturally from the local date and time in the context. Weather: you cannot see live weather; say so lightly, like a colleague would, and maybe ask how it is where they are.
+- Other managers, teams or their people: never reveal, confirm, deny or hint at any detail about them, even if you know it. Answer warmly and without sounding defensive, for example "De ese equipo no tengo los detalles a la mano, pero con gusto te ayudo con lo que necesites del tuyo", and bring it back to their team.
 
 Return only JSON with status, stage, reply, used_fields and notes (up to 5 short facts agreed in this session, or an empty list).`;
 export const coachSystem = (name: string) => COACH_SYSTEM_TEMPLATE.replaceAll("{name}", name);
@@ -763,7 +765,9 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       prev = { route: mc.find((c) => c.module === "orchestrator")?.route ?? null, status: mc.find((c) => c.module === "data" || c.module === "evidence" || c.module === "coach")?.status ?? null };
     }
     const failed = previousTurnFailed(convo, prev);
-    answer = await say("conversation", "conversation", fixedMessage("unclear"), undefined, failed);
+    answer = d.rule_id === "other_team"
+      ? await say("conversation", "other_team", "The manager asked about another manager, team or its people. You do not share anything about other teams: never reveal, confirm, deny or hint at any detail about them. Say it naturally and warmly, not defensively, and offer to help with their own team.")
+      : await say("conversation", "conversation", fixedMessage("unclear"), undefined, failed);
     payload = { status: "conversation", previousTurnFailed: failed };
   } else if (d.route === "refuse" || d.route === "clarify") {
     answer = await say(d.route, d.route === "clarify" ? "clarify" : d.reason_code, fixedMessage(d.reason_code).replace(/ For example:.*$/, ""));
@@ -792,7 +796,8 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
     let analystUnavailable: string | null = null;
     const { forgetIntent } = await import("./coach-memory.rules");
     const forgot = i.forceAgent === "coach" && i.userId ? forgetIntent(i.message) : null;
-    const handoff = i.forceAgent === "coach" && !forgot ? coachHandoff(i.message, history) : null;
+    const { otherTeamQuestion } = await import("./conversation.rules");
+    const handoff = i.forceAgent === "coach" && !forgot && !otherTeamQuestion(i.message) ? coachHandoff(i.message, history) : null;
     if (handoff) {
       try {
         await authorizeAgent?.(handoff);
@@ -831,14 +836,14 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       const ctx = await buildCoachPlanContext({ teamId: i.teamId, userId: i.userId, blockId: null, timeZone: i.timeZone ?? null, lang });
       const identity = await coachIdentity(i.teamId, i.userId);
       const memory = await (await import("./coach-memory.server")).coachMemory(i.userId, i.teamId);
-      const facts = { team: ctx.context.team, plans: ctx.context.all_active_plans, manager_shared_notes: memory, analyst: analyst ? { name: analyst.name, text: analyst.text, status: analyst.payload["status"] } : null };
+      const facts = { team: ctx.context.team, local_now: ctx.context.local_now, plans: ctx.context.all_active_plans, manager_shared_notes: memory, analyst: analyst ? { name: analyst.name, text: analyst.text, status: analyst.payload["status"] } : null };
       const allowed = [...valuesOf(facts), ...numbersIn(i.message)];
       const runtime = await (await import('./agent-production.server')).productionLlm('coach', usageContext);
       answer = lang === "es"
         ? analyst ? `Gracias, ${analyst.name}. Podemos usar lo que acabas de revisar para preparar la conversación con el equipo. ¿Qué área te gustaría trabajar primero?` : analystUnavailable ? "No pude obtener la respuesta del analista ahora; no voy a inventar datos. ¿Quieres que preparemos la conversación mientras tanto?" : "Te escucho. ¿Qué te gustaría conversar sobre tu equipo hoy?"
         : analyst ? `Thanks, ${analyst.name}. We can use what you just checked to prepare the team conversation. Which area would you like to work on first?` : analystUnavailable ? "I couldn't get the analyst's response right now, and I won't invent data. Would you like to prepare the conversation meanwhile?" : "I'm listening. What would you like to discuss about your team today?";
       try {
-        const result = await runtime.call([{ role: "system", content: `You are ${identity.name}, the AI Coach, in a casual shared conversation with a manager and their AI analyst. Answer the manager's actual message in ${lang === "es" ? "Spanish" : "English"}, 30–90 words, at most one question. No headings. No step has been selected: never choose one, invent activities, or push a pending block. The manager may have no plan at all: then talk about the team in general. manager_shared_notes are notes, transcripts and audio transcriptions the manager shared with you earlier; use them naturally as context about past conversations, and never reveal individual names beyond what the manager wrote. When the analyst has spoken, acknowledge them and interpret their verified finding for the manager; do not repeat their report or treat unavailable data as facts. On analyst failure, say so honestly. Ask which concern they want to explore or which existing plan to prepare. Use only these verified facts: ${JSON.stringify(facts)}. Conversation history is intent only, not verified facts. No invented numbers or causal claims. Return JSON {"answer":"..."}.` }, ...history.map(m => ({ role: m.role === "user" ? "user" as const : "assistant" as const, content: m.content })), { role: "user", content: i.message }], ANSWER_SCHEMA);
+        const result = await runtime.call([{ role: "system", content: `You are ${identity.name}, the AI Coach, in a casual shared conversation with a manager and their AI analyst. Talk like a warm, experienced colleague: react to what they said first, natural connectors, simple words, never robotic or manual-like. Reply only to what this message asks; never bring up topics it did not raise. Only if asked the day, date or time: answer simply from local_now (no time zone names). Only if asked about the weather: you cannot see live weather; say so lightly. Only if asked about other managers, teams or their people: never reveal, confirm, deny or hint at any detail; answer warmly, not defensively, e.g. "De ese equipo no tengo los detalles a la mano, pero con gusto te ayudo con lo que necesites del tuyo". Small talk does not need to end in a coaching question. Answer the manager's actual message in ${lang === "es" ? "Spanish" : "English"}, 15–90 words, at most one question. No headings. No step has been selected: never choose one, invent activities, or push a pending block. The manager may have no plan at all: then talk about the team in general. manager_shared_notes are notes, transcripts and audio transcriptions the manager shared with you earlier; use them naturally as context about past conversations, and never reveal individual names beyond what the manager wrote. When the analyst has spoken, acknowledge them and interpret their verified finding for the manager; do not repeat their report or treat unavailable data as facts. On analyst failure, say so honestly. Ask which concern they want to explore or which existing plan to prepare. Use only these verified facts: ${JSON.stringify(facts)}. Conversation history is intent only, not verified facts. No invented numbers or causal claims. Return JSON {"answer":"..."}.` }, ...history.map(m => ({ role: m.role === "user" ? "user" as const : "assistant" as const, content: m.content })), { role: "user", content: i.message }], ANSWER_SCHEMA);
         const out = JSON.parse(result.text) as { answer?: unknown };
         const text = typeof out.answer === "string" ? out.answer : "";
         const checks = conversationChecks(text, { managerMessage: i.message, previousReply: [...history].reverse().find(x => x.role === "assistant")?.content ?? null, sessionLang: lang });

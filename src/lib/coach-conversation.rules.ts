@@ -62,7 +62,7 @@ export function localNow(timeZone: string | null | undefined, lang: CoachLang, n
 }
 
 // ---------- message kinds (turn counting) ----------
-const SMALL_TALK = /^(hola|hi|hello|hey|buen[oa]s (d[ií]as|tardes|noches)|good (morning|afternoon|evening)|gracias|thanks?( you)?|muchas gracias|ok(ay)?|vale|perfecto|genial|great|adi[oó]s|bye|chao|nos vemos)\b[\s!.,¡]*$|qu[eé] hora es|what time is it|qu[eé] (d[ií]a|fecha) es hoy|what('s| is) (the date|today)|qui[eé]n eres|who are you|eres (una persona|humano|real|un bot|una ia)|are you (a )?(real|human|person|bot|an ai)|c[oó]mo est[aá]s|how are you/i;
+const SMALL_TALK = /^(hola|hi|hello|hey|buen[oa]s (d[ií]as|tardes|noches)|good (morning|afternoon|evening)|gracias|thanks?( you)?|muchas gracias|ok(ay)?|vale|perfecto|genial|great|adi[oó]s|bye|chao|nos vemos)\b[\s!.,¡]*$|qu[eé] hora es|what time is it|qu[eé] (d[ií]a|fecha) es hoy|what('s| is) (the date|today)|qui[eé]n eres|who are you|eres (una persona|humano|real|un bot|una ia)|are you (a )?(real|human|person|bot|an ai)|c[oó]mo est[aá]s|how are you|\bclima\b|\bweather\b|va a llover|qu[eé] tiempo hace/i;
 const REPAIR = /no (te )?entiendo|no entend[ií]|i don'?t (understand|get it)|what do you mean|qu[eé] quieres decir|de qu[eé] (tema )?estamos hablando|what are we talking about|m[aá]s (simple|f[aá]cil)|explain (that )?(again|simpler)|expl[ií]camelo|no me qued[oó] claro|^\s*¿?(c[oó]mo|what|huh|eh)\s*\??\s*$/i;
 export type CoachMessageKind = "small_talk" | "repair" | "coaching";
 export function coachMessageKind(message: string): CoachMessageKind {

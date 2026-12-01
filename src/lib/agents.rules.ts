@@ -1,7 +1,7 @@
 // Pure rules for the four AI agents. No I/O. Everything here is tested in agents.rules.test.ts.
 
 export type Route = "data" | "evidence" | "coach" | "refuse" | "clarify" | "conversation";
-import { conversationIntent } from "./conversation.rules";
+import { conversationIntent, otherTeamQuestion } from "./conversation.rules";
 export type ReasonCode =
   | "data_question"
   | "financial_question"
@@ -43,6 +43,7 @@ export function preRoute(message: string, role: string, ctx: { blockId?: string 
   if (m && m.length <= 1000 && ctx.coachSessionOpen && ctx.blockId && /\b[A-Z]{2,4}_\d{2}\b/i.test(m) && !BLOCK_EDIT.test(m) && role !== "Auditor")
     return { route: "coach", reason_code: "coach_help", confidence: null, decided_by: "rule", rule_id: "coach_block_mention" };
   if (!m || m.length > 1000) return { route: "clarify", reason_code: "invalid_input", confidence: null, decided_by: "rule", rule_id: "3a" };
+  if (otherTeamQuestion(m)) return { route: "conversation", reason_code: "conversation", confidence: null, decided_by: "rule", rule_id: "other_team" };
   if (conversationIntent(m)) return { route: "conversation", reason_code: "conversation", confidence: null, decided_by: "rule", rule_id: "conversation" };
   if (BLOCK_EDIT.test(m)) return { route: "refuse", reason_code: "block_edit_request", confidence: null, decided_by: "rule", rule_id: "3b" };
   if (role === "Auditor" && COACHING.test(m)) return { route: "refuse", reason_code: "role_not_allowed", confidence: null, decided_by: "rule", rule_id: "3c" };

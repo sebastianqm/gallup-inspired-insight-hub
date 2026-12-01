@@ -1,3 +1,5 @@
+// Conversational replies (not greetings) get more time: the assigned reasoning model often needs 5-8s.
+const VOICE_TIMEOUT_MS = 15000;
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { analystIdentity } from "./analyst-greeting.server";
 import { managerFirstName, GREETING_TIMEOUT_MS } from "./coach-greeting.rules";
@@ -58,14 +60,14 @@ export async function analystSay(input: {
 Task: ${task[input.kind]}
 Meaning to keep: ${JSON.stringify(input.meaning)}
 Context built by the app (the only facts you may use; never use any number not in it): ${JSON.stringify(context)}
-Rules: 1-3 short sentences, at most one question, no headings or lists, no field names, codes or IDs, never the words packet, coverage, SQL, query, none, null, router or trace. Do not repeat your previous reply. No employee names, no medical, legal or disciplinary advice. Return plain text only.`;
+Rules: 1-3 short sentences, at most one question, no headings or lists, no field names, codes or IDs, never the words packet, coverage, SQL, query, none, null, router or trace. Do not repeat your previous reply. Talk like a person in a friendly work chat: react to what they said first, natural connectors, no robotic or manual-like tone. Day, date or time: answer naturally from local_date, weekday and local_time. Weather: you cannot see live weather; say so lightly and naturally. Never reveal, confirm, deny or hint at details about other managers, teams or their people; say it warmly, not defensively, and offer help with their own team. No employee names, no medical, legal or disciplinary advice. Return plain text only.`;
   const convo = input.history.slice(-12).map((m) => `${m.role === "user" ? "Manager" : "You"}: ${m.content}`).join("\n");
   let feedback = "";
   let lastChecks: { name: string; pass: boolean; detail?: string }[] = [];
   let model = "rule";
   for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), GREETING_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), VOICE_TIMEOUT_MS);
     try {
       const r = await fastGreeting(input.usageContext as UsageContext, "orchestrator", system, controller.signal, `${convo ? `Conversation so far:\n${convo}\n\n` : ""}Manager's new message: ${input.message}${feedback}`, 220);
       model = r.model;

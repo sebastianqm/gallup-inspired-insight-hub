@@ -15,7 +15,16 @@ const PATTERNS: [ConversationKind, RegExp][] = [
   ["goodbye", /^(adi[oó]s|bye|goodbye|chao|chau|hasta (luego|ma[nñ]ana|pronto)|nos vemos|see you( later)?|that'?s all|eso es todo)$/],
   ["greeting", /^(hola|hi|hello|hey|holi|buen[oa]s( d[ií]as| tardes| noches)?|good (morning|afternoon|evening)|qu[eé] tal|hola,? (qu[eé] tal|c[oó]mo est[aá]s))$/],
   ["small_talk", /^(c[oó]mo est[aá]s|how are you|qu[eé] hora es|what time is it|qu[eé] (d[ií]a|fecha) es hoy|what('s| is) (the date|today'?s date|today)|ok(ay)?|vale|genial|great|cool|perfecto)$/],
+  ["small_talk", /^(y )?(qu[eé] (d[ií]a|fecha|hora) es( hoy)?|a qu[eé] (d[ií]a|fecha) estamos|qu[eé] d[ií]a es mañana|c[oó]mo (est[aá]|va) el (clima|tiempo)|qu[eé] (clima|tiempo) hace|va a llover|hace (fr[ií]o|calor)|what('s| is) the weather( like)?|how'?s the weather|is it (going to )?rain(ing)?|is it (cold|hot)|what day is (it|today|tomorrow)|c[oó]mo te va|c[oó]mo vas|how'?s (it going|your day)|c[oó]mo (estuvo|va) tu d[ií]a)( hoy| today| ahora| now| afuera| outside| por aqu[ií])?$/],
 ];
+
+/** Questions about another manager, team, store or its people. Answered warmly without revealing, confirming or hinting anything about them. */
+const OTHER_TEAM = /\b(otr[oa]s? (equipos?|managers?|gerentes?|jef[ae]s?|tiendas?|[aá]reas?|departamentos?|sucursal(es)?)|los dem[aá]s (equipos|managers|gerentes)|(el|al|del) (equipo|personal|gente|manager|gerente) de [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+|other (teams?|managers?|stores?|departments?)|another (team|manager|store|department)|the (team|people|staff) of [A-Z][a-z]+|[A-Z][a-z]+'s (team|store|people|staff|results|scores))\b/;
+export function otherTeamQuestion(message: string): boolean {
+  const m = message.replace(LANG_SUFFIX, "");
+  if (/\b(compa[nñ][ií]a|empresa|company|organizaci[oó]n|organization|promedio|average)\b/i.test(m) && !/\b(otr[oa]s? equipos?|other teams?|another team)\b/i.test(m)) return false;
+  return OTHER_TEAM.test(m);
+}
 
 /** Conversational messages answered by the area analyst instead of the data/evidence agents. */
 export function conversationIntent(message: string): ConversationKind | null {
@@ -53,6 +62,7 @@ export const FALLBACK: Record<string, Record<CoachLang, string>> = {
   role_not_allowed: { en: "Your role can view data and evidence, but not coaching.", es: "Tu rol puede ver datos y evidencia, pero no usar el coaching." },
   coach_without_block: { en: "Select a block first, then I can help you prepare it.", es: "Elige primero un paso de tu plan y te ayudo a prepararlo." },
   clarify: { en: "Can you tell me a bit more about what you'd like to know?", es: "¿Me cuentas un poco más sobre lo que quieres saber?" },
+  other_team: { en: "I don't have that team's details at hand, but I'm happy to help with anything about yours.", es: "De ese equipo no tengo los detalles a la mano, pero con gusto te ayudo con lo que necesites del tuyo." },
   conversation: { en: "I'm here to help you understand your team's results and plans. What would you like to look at?", es: "Estoy aquí para ayudarte a entender los resultados y planes de tu equipo. ¿Qué te gustaría revisar?" },
   not_a_data_question: { en: "That is not a numbers question. I can explain why a step was recommended, and your plan shows what to do.", es: "Eso no es una pregunta de números. Puedo explicarte por qué se recomendó un paso, y tu plan muestra qué hacer." },
   no_rows: { en: "I didn't find data that matches that for your team.", es: "No encontré datos que coincidan con eso para tu equipo." },
