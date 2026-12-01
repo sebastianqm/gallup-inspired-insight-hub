@@ -1,13 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Briefcase, Building2, ChevronRight, Laptop, MapPin, UserRound, Users } from "lucide-react";
+import { Bot, Boxes, ChevronDown, Database, Library, Route as RouteIcon, Briefcase, Building2, ChevronRight, Laptop, MapPin, UserRound, Users } from "lucide-react";
 import { teamsQ } from "@/lib/queries";
 import { useApp } from "@/lib/app-state";
 import { getTeamStructure } from "@/lib/org.functions";
 import { PageTitle, Pill } from "@/components/hu/kit";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { orgAgentCards, orgSummary, behindTheScenes, type OrgAgentCard } from "@/lib/org-agents.rules";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/org")({
   loader: ({ context }) => context.queryClient.ensureQueryData(teamsQ),
@@ -22,17 +24,34 @@ function OrgPage() {
   const [openTeam, setOpenTeam] = useState<string | null>(null);
   const company = teams[0]?.company ?? "Organization";
   const depts = [...new Set(teams.map(t => t.department ?? "Other"))].sort();
-  const total = teams.reduce((a, t) => a + t.headcount, 0);
+  const ownDepartment = teams.find(t => t.team_id === teamId)?.department ?? null;
+  const [openAgent, setOpenAgent] = useState<OrgAgentCard | null>(null);
+  const hidden = behindTheScenes(isDev);
   const canOpen = (id: string) => isDev || id === teamId;
   return <div>
-    <PageTitle title="Organization" right={<Pill tone="soft">{teams.length} teams · {total} people</Pill>} />
+    <PageTitle title="Organization" right={<Pill tone="soft">{orgSummary(teams)}</Pill>} />
     <p className="mb-8 max-w-2xl text-muted-foreground">{isDev ? "Click any manager to see their team structure." : "Where every team sits. Click your name to see your team structure."} Teams with fewer than 5 people keep their results hidden for privacy.</p>
     <div className="flex flex-col items-center">
       <div className="flex items-center gap-3 rounded-2xl bg-primary px-6 py-4 text-primary-foreground"><Building2 /><span className="font-display text-lg font-bold">{company}</span></div>
+      {hidden.length > 0 && <details className="mt-3 w-full max-w-xl rounded-2xl border border-dashed bg-card px-4 py-2 text-sm" data-testid="behind-the-scenes">
+        <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold"><ChevronDown className="size-4" />Behind the scenes <span className="font-normal text-muted-foreground">· agents managers never talk to directly</span></summary>
+        <div className="mt-3 grid gap-2 pb-2 sm:grid-cols-2">{hidden.map((n, k) => { const Icon = [RouteIcon, Database, Library, Boxes][k] ?? Bot; return <Link key={n} to="/agents" className="flex items-center gap-2 rounded-xl border bg-background p-2.5 hover:bg-muted"><Icon className="size-4 text-primary" /><span className="font-semibold">{n}</span><span className="ml-auto text-xs text-muted-foreground">{n === "Data agent" || n === "Evidence agent" ? "Behind the analyst" : "AI Agents Management"}</span></Link>; })}</div>
+      </details>}
       <div className="h-8 w-px bg-border" />
       <div className="grid w-full gap-6 border-t pt-8 sm:grid-cols-2 lg:grid-cols-3">
         {depts.map(d => <div key={d} className="rounded-3xl border bg-card p-5">
           <h2 className="mb-4 font-display text-lg font-bold">{d}</h2>
+          <div className="relative mb-4 border-b border-dotted pb-4" data-testid="ai-support">
+            <span className="absolute -top-3 left-6 h-3 border-l-2 border-dotted border-muted-foreground/40" aria-hidden />
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">AI support</div>
+            <div className="grid gap-2">{orgAgentCards(d, { isDev, ownDepartment }).map(a => {
+              const body = <><img src={a.src} alt={a.alt} width={48} height={48} className="size-12 shrink-0 rounded-full border-2 border-primary object-cover" /><div className="min-w-0"><div className="flex items-center gap-1"><b className="truncate text-sm">{a.name}</b><span className="rounded bg-lavender px-1 text-[10px] font-bold text-lavender-foreground">AI</span></div><div className="truncate text-xs text-muted-foreground">{a.label}</div></div></>;
+              const cls = "flex items-center gap-2 rounded-2xl border-2 border-dashed bg-background p-2 text-left";
+              return a.clickable
+                ? <button key={a.kind} onClick={() => setOpenAgent(a)} aria-label={`About ${a.name}, ${a.kind === "coach" ? "AI coach" : "AI analyst"} for ${d}`} className={cn(cls, "transition hover:-translate-y-0.5 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>{body}</button>
+                : <div key={a.kind} className={cls} data-agent-card={a.kind}>{body}</div>;
+            })}</div>
+          </div>
           <div className="space-y-3">{teams.filter(t => (t.department ?? "Other") === d).map(t => {
             const mine = t.team_id === teamId && !isDev;
             const clickable = canOpen(t.team_id);
@@ -49,6 +68,9 @@ function OrgPage() {
         </div>)}
       </div>
     </div>
+    <Sheet open={!!openAgent} onOpenChange={o => !o && setOpenAgent(null)}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">{openAgent && <AgentSheet agent={openAgent} own={!isDev && openAgent.department === ownDepartment} />}</SheetContent>
+    </Sheet>
     <Sheet open={!!openTeam} onOpenChange={o => !o && setOpenTeam(null)}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">{openTeam && <TeamStructure teamId={openTeam} />}</SheetContent>
     </Sheet>
@@ -92,5 +114,28 @@ function TeamStructure({ teamId }: { teamId: string }) {
       ))}
     </ul>
     <p className="mt-4 text-xs text-muted-foreground">Roster only. Individual survey answers are never shown.</p>
+  </div>;
+}
+
+/** Static description of a department persona. Makes no agent calls and reads no data. */
+function AgentSheet({ agent, own }: { agent: OrgAgentCard; own: boolean }) {
+  const navigate = useNavigate();
+  const coach = agent.kind === "coach";
+  const rows: [string, string][] = [
+    ["What it does", coach ? "Helps the manager prepare and run each step of the plan, and can invite the analyst into the chat." : "Answers questions about the team's results and the research behind each block."],
+    ["What it can see", "Team-level results only, hidden under 5 respondents, approved blocks only."],
+    ["What it never does", "Show individual answers, name employees, make decisions for the manager, invent new activities."],
+    ["Escalates to", "The HR partner."],
+    ["Owners", "Business owner HR. Technical owner HuddleUp admin (AI Agents Management)."],
+  ];
+  return <div>
+    <SheetHeader className="items-center text-center">
+      <img src={agent.src} alt={agent.alt} width={80} height={80} className="size-20 rounded-full border-4 border-primary object-cover" />
+      <SheetTitle className="font-display text-2xl">{agent.name}</SheetTitle>
+      <SheetDescription>{coach ? "AI coach" : "AI analyst"} for {agent.department}</SheetDescription>
+    </SheetHeader>
+    <dl className="mt-6 space-y-3">{rows.map(([k, v]) => <div key={k} className="rounded-2xl border bg-card p-3"><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="mt-1 text-sm">{v}</dd></div>)}</dl>
+    <p className="mt-4 text-xs text-muted-foreground">{coach ? "Same HuddleUp Coach in every department, with a different persona." : "Same HuddleUp analyst in every department, with a different persona."}</p>
+    {own && <Button className="mt-5 w-full" onClick={() => coach ? navigate({ to: "/coach" }) : window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" }))}>{coach ? `Talk to ${agent.name}` : `Ask ${agent.name}`}</Button>}
   </div>;
 }

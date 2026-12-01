@@ -26,3 +26,5 @@
 - Home default focus: tested pure pyramid rule (src/lib/pyramid.rules.ts), lowest cracked level first; a picked area overrides.
 - Coach memory: manager-shared notes/transcripts/audio live in service-role-only `coach_memory` (user+team scoped, soft-forgotten via forgotten_at) reached through coach-memory.functions.ts; forget intent and context trimming are tested pure rules in coach-memory.rules.ts. Audio transcription uses the Lovable AI Gateway (not an agent turn).
 - Other-team questions are detected by the tested pure otherTeamQuestion rule (conversation.rules.ts) before routing, answered by the persona voice without data, and skip Coach analyst handoff; persona replies use a 15s timeout (greetings keep 7s).
+
+- /org AI support cards come from pure org-agents.rules.ts (department personas, own-department clickability, people count excludes agents, developer-only Behind the scenes); personas are visual only and the agent sheet is static text with no agent calls.
