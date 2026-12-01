@@ -120,12 +120,22 @@ export async function productionLlm(key: DeployableKey, ctx?: UsageContext) {
   };
 }
 
+const isBusy = (e: unknown) => /429|rate.?limit|too many requests|busy/i.test(e instanceof Error ? `${e.message} ${String((e as { statusCode?: unknown }).statusCode ?? '')}` : String(e));
 /** Runs the deployed model with the deployed prompt. JSON contract and validators stay in production code. */
 export async function runLive(live: LiveAgent, system: string, messages: { role: 'user' | 'assistant'; content: string }[], signal?: AbortSignal) {
   const { resolveModel } = await import('./agent-execution.server');
   const c = live.config;
   const { model } = await resolveModel(c, { openai: process.env['OPENAI_API_KEY'], anthropic: process.env['ANTHROPIC_API_KEY'], google: process.env['GOOGLE_API_KEY'] });
-  const r = await generateText({ model, system, messages, abortSignal: signal ?? AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000), maxOutputTokens: c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) });
+  const sig = signal ?? AbortSignal.timeout(Math.min(c.timeoutSeconds, 30) * 1000);
+  // A busy Azure connection (rate limit) gets a few short, spaced retries before counting as a failure.
+  let r: Awaited<ReturnType<typeof generateText>>;
+  for (let attempt = 0; ; attempt++) {
+    try { r = await generateText({ model, system, messages, abortSignal: sig, maxOutputTokens: c.maxOutputTokens, maxRetries: 0, ...(c.temperature === null ? {} : { temperature: c.temperature }) }); break; }
+    catch (e) {
+      if (attempt >= 3 || !isBusy(e) || sig.aborted) throw e;
+      await new Promise(res => setTimeout(res, 800 * 2 ** attempt + Math.random() * 600));
+    }
+  }
   if (!r.text.trim()) throw new Error('empty response');
   return { text: r.text.replace(/^```(?:json)?\s*|\s*```$/g, ''), model: `${c.provider}:${r.response.modelId ?? c.model}`, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
 }
@@ -161,7 +171,6 @@ async function runOn(c: AgentConfiguration, messages: { role: 'system' | 'user' 
   return { text, model: `${c.provider}:${r.response.modelId ?? c.model}`, provider: c.provider, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
 }
 
-const isBusy = (e: unknown) => /429|rate.?limit|too many requests|busy/i.test(e instanceof Error ? `${e.message} ${String((e as { statusCode?: unknown }).statusCode ?? '')}` : String(e));
 /** When many managers talk at once the connection may be busy: wait briefly and try again instead of failing. */
 async function runOnPatient(c: AgentConfiguration, messages: Parameters<typeof runOn>[1], opts: Parameters<typeof runOn>[2]) {
   for (let attempt = 0; ; attempt++) {
