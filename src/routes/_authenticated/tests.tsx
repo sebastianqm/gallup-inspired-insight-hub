@@ -7,10 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import {getCheckProgress} from '@/lib/checks.functions';
 import {CoachDiagnostics} from '@/components/hu/CoachDiagnostics';
-import { AgentRouteMap } from '@/components/hu/AgentRouteMap';
 import { JourneyAgentMap, type UsageRow } from '@/components/hu/JourneyAgentMap';
-import { journeyQ } from '@/lib/admin.queries';
-import { repairAgents } from '@/lib/agent-repair.functions';
+import { getSystemMap, repairAgents } from '@/lib/agent-repair.functions';
 import { useServerFn } from '@tanstack/react-start';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -81,7 +79,7 @@ function Tests() {
   return (
     <div>
       <PageTitle title="System Checks" sub="Live agent checks, confirmed step details and browser incidents." />
-      {role==='Developer'?<LiveMap/>:<AgentRouteMap />}
+      <LiveMap/>
       {role==='Developer'&&<CoachDiagnostics/>}
       <div className="space-y-4">{SUITES.map((s) => <Suite key={s.id} {...s} />)}</div>
     </div>
@@ -91,14 +89,14 @@ function Tests() {
 /** Same live map as User journeys, plus automatic repair: a failing agent is re-tested (assigned connection, Azure backup) and the result shown. */
 function LiveMap() {
   const qc=useQueryClient();
-  const {data}=useQuery(journeyQ);
+  const {data,error:mapError}=useQuery({queryKey:['system-map'],queryFn:()=>getSystemMap(),refetchInterval:5000});
   const repair=useServerFn(repairAgents);
-  const fix=useMutation({mutationFn:()=>repair(),onSettled:()=>qc.invalidateQueries({queryKey:journeyQ.queryKey})});
-  const usage=(data?.usage??[]) as unknown as UsageRow[];
+  const fix=useMutation({mutationFn:()=>repair(),onSettled:()=>qc.invalidateQueries({queryKey:['system-map']})});
+  const usage=(data??[]) as UsageRow[];
   const failing=['orchestrator','data','evidence','coach'].filter(a=>usage.find(u=>u.agent===a&&u.status!=='running')?.status==='failed');
   const tried=useRef(false);
   useEffect(()=>{if(data&&failing.length&&!tried.current&&!fix.isPending){tried.current=true;fix.mutate();}},[data,failing.length,fix]);
-  const names=Object.fromEntries((data?.users??[]).map(u=>[u.id,u.fullName]));
+  const names:Record<string,string>={};
   const label:Record<string,string>={orchestrator:'Orchestrator',data:'Data agent',evidence:'Evidence',coach:'Coach'};
   return <div className="mb-8">
     <div className="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-4">
@@ -108,6 +106,7 @@ function LiveMap() {
         :failing.length?<span>{failing.map(a=>label[a]).join(', ')} failing now.</span>:<span className="text-muted-foreground">All agents working. A failure here is tested and repaired automatically.</span>}</div>
       <Button size="sm" variant="outline" onClick={()=>fix.mutate()} disabled={fix.isPending} help="Send one tiny request to each agent; if its connection fails, Azure takes over.">Test and repair</Button>
     </div>
+    {mapError&&<p className="mb-3 text-sm text-destructive">Agent activity could not load: {mapError.message}</p>}
     <JourneyAgentMap usage={usage} names={names}/>
   </div>;
 }

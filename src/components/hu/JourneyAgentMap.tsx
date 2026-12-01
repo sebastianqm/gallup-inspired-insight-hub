@@ -97,7 +97,7 @@ export function JourneyAgentMap({ usage, names, online = 0, selectedManager }: {
         <button onClick={() => { setFrozen(usage); setPaused(p => !p); }} aria-label={paused ? "Resume live updates" : "Pause live updates"} className="rounded-xl border bg-card p-2 hover:bg-muted">{paused ? <Play className="size-4" /> : <Pause className="size-4" />}</button>
       </div>
     </div>
-    <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
+    <div className="grid gap-4 2xl:grid-cols-[1fr_320px]">
       <div className="overflow-x-auto rounded-3xl border bg-card [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:18px_18px]">
         <div className="relative min-w-[760px]" style={{ aspectRatio: "1000 / 720" }}>
           <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 720" aria-hidden>
