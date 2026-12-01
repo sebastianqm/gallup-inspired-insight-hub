@@ -176,3 +176,26 @@
   }
   h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
 }
+
+/* Manager Home only: the clipped decoration is a sibling, never a sticky ancestor. */
+.home-dots { position: absolute; inset: 0 0 auto; height: 560px; background-image: radial-gradient(color-mix(in oklab, var(--primary) 11%, transparent) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(to bottom, black, transparent); }
+.home-glow { position: absolute; width: 650px; height: 650px; opacity: .38; border-radius: 50%; }
+.home-glow-mint-top { top: -120px; right: -220px; background: radial-gradient(ellipse, var(--mint), transparent 70%); }
+.home-glow-lavender { top: 330px; left: -260px; background: radial-gradient(ellipse, var(--lavender), transparent 70%); }
+.home-glow-peach { top: 42%; right: -260px; background: radial-gradient(ellipse, var(--peach), transparent 70%); }
+.home-glow-sun { top: 65%; left: -270px; background: radial-gradient(ellipse, var(--sun), transparent 70%); }
+.home-glow-mint-bottom { bottom: 0; right: -200px; background: radial-gradient(ellipse, var(--mint), transparent 70%); }
+.home-pyramid-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 48px; gap: 8px; align-items: center; }
+.home-pyramid-tray { display: flex; gap: 5px; width: 100%; margin: auto; padding: 10px 5px; border-radius: 16px; background: var(--muted); }
+.home-pyramid-growth { max-width: 66%; }
+.home-pyramid-teamwork { max-width: 93%; }
+.home-pyramid-individual { max-width: 100%; }
+.home-pyramid-basic { padding-left: 15%; padding-right: 15%; }
+@media (max-width: 639px) {
+  .home-pyramid-row { grid-template-columns: minmax(0, 1fr) 50px; }
+  .home-pyramid-row > :first-child { grid-column: 1; }
+  .home-pyramid-row > :last-child { grid-row: 1; grid-column: 2; }
+  .home-pyramid-tray { grid-column: 1 / -1; grid-row: 2; }
+  .home-pyramid-growth { max-width: 75%; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

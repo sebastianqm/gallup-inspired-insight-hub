@@ -4,6 +4,7 @@ import { Hint } from "@/components/hu/Hint";
 import { fmt, signed } from "@/components/hu/kit";
 import { direction, type BenchKey, type CompareKey, type RangeKey } from "@/lib/timeframe.rules";
 import { useHomeFilters } from "./HomeFilters";
+import { KPI_ICONS, TONES } from "./HomeVisuals";
 import type { TimeframeModel } from "./useTimeframe";
 
 type Opt<K extends string> = { key: K; label: string; available: boolean; reason: string | null };
@@ -144,15 +145,15 @@ export function KpiCards({ m }: { m: TimeframeModel }) {
   ];
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((c) => (
+      {cards.map((c, i) => { const Icon = KPI_ICONS[i]; return (
         <div key={c.label} className="flex flex-col rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]" data-testid={`kpi-${c.label}`}>
-          <div className="text-xs font-semibold text-muted-foreground"><Hint text={c.help}><span>{c.label}</span></Hint></div>
+          <div className="flex items-start gap-2.5">{Icon && <span className={cn("flex size-[34px] shrink-0 items-center justify-center rounded-[11px]", TONES[i])}><Icon className="size-4" /></span>}<div><div className="text-sm font-bold"><Hint text={c.help}><span>{c.label}</span></Hint></div><p className="mt-0.5 text-[10px] text-muted-foreground">{m.view.label}</p></div></div>
           <div className="mt-1 flex items-baseline gap-1.5"><span className="font-display text-3xl font-bold tabular-nums text-foreground" data-testid="kpi-value">{c.value}</span>{c.unit && <span className="text-sm text-muted-foreground">{c.unit}</span>}</div>
           <div className="mt-1">{c.spark.length ? <Spark data={c.spark} /> : <div className="h-8" />}</div>
           <div className="mt-1">{c.change}</div>
           <div className="mt-3 border-t pt-2 text-xs text-muted-foreground">{c.bottom}</div>
         </div>
-      ))}
+      ); })}
     </div>
   );
 }

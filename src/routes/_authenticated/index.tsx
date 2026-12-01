@@ -1,26 +1,27 @@
 import { teamProgressQ } from "@/components/hu/TeamProgress";
 import { buildOnePager } from "@/lib/one-pager";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef } from "react";
-import { Download, Sparkles, ArrowRight } from "lucide-react";
-import { cn, planNumber } from "@/lib/utils";
-import { availableBlock } from "@/lib/maturity.rules";
+import { Download } from "lucide-react";
+import { planNumber } from "@/lib/utils";
 import { toast } from "sonner";
 import { useApp } from "@/lib/app-state";
 import { analyzeTeam } from "@/lib/huddle.functions";
 import { getMyFinancialImpact } from "@/lib/financial.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, teamsQ, waveShortLabel, wavesQ } from "@/lib/queries";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { HelpLabel } from "@/components/hu/Hint";
 import { HomeFiltersProvider, useHomeFilters } from "@/components/hu/home/HomeFilters";
 import { useTimeframe } from "@/components/hu/home/useTimeframe";
 import { KpiCards, StickyFilterBar, TimeFrameCard } from "@/components/hu/home/TimeFrame";
 import { direction, type ScoreRow, type TeamRow, type WaveRow } from "@/lib/timeframe.rules";
-import { MessageCircle } from "lucide-react";
-import { GallupPyramid, PyramidDiagnosis, TeamShape } from "@/components/hu/GallupPyramid";
+import { AnalystPortrait } from "@/components/hu/AnalystPortrait";
+import { HomeBackdrop, SectionLabel } from "@/components/hu/home/HomeVisuals";
+import { HomeFocus } from "@/components/hu/home/HomeFocus";
+import { HomeTrend, HomeBenchmark, HomeHeatmap } from "@/components/hu/home/HomeCharts";
+import { HomePlans } from "@/components/hu/home/HomePlans";
+import hero from "@/assets/home/huddle-hero.svg";
 import { Button } from "@/components/ui/button";
-import { Empty, PageTitle, Panel, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
+import { PageTitle, Panel, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
@@ -44,7 +45,6 @@ function Home() {
 function ManagerHome() {
   const { teamId, fullName } = useApp();
   const scores = useQuery(scoresQ(teamId));
-  const nav = useNavigate();
   const qc = useQueryClient();
   const { data: teams } = useQuery(teamsQ);
   const { data: items } = useQuery(itemsQ);
@@ -52,7 +52,6 @@ function ManagerHome() {
   const { data: waves } = useQuery(wavesQ);
   const filters = useHomeFilters();
   const area = filters.focus;
-  const setArea = (id: string | null) => { filters.setFocus(id); filters.setSelectedItem(id); };
   const companyQ = useQuery(scoresQ());
   const plans = useQuery(plansQ(teamId));
   const team = teams?.find((t) => t.team_id === teamId);
@@ -64,8 +63,6 @@ function ManagerHome() {
   const pyPri = m.priority;
   const focusArea = area ?? pyPri?.item ?? null;
   const signal = useQuery({ queryKey: ["analyze", teamId, focusArea ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(focusArea ? { focusItem: focusArea } : {}) } }), placeholderData: (p) => p, enabled: !scores.isLoading && !companyQ.isLoading });
-  const openPlans = (plans.data ?? []).filter((p) => !["removed", "completed"].includes(p.status));
-  const approved = new Set((blocks ?? []).filter((b) => availableBlock(b, Date.now()) && b.q12_item !== "any").map((b) => b.q12_item));
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 
   const downloadPdf = async () => {
@@ -100,18 +97,8 @@ function ManagerHome() {
 
   const first = (fullName || "").split(" ")[0] || "there";
   const s = signal.data && !signal.data.refused ? signal.data : null;
-  const gap = s && s.baseline != null && s.companyAvg != null ? Number(s.baseline) - Number(s.companyAvg) : null;
-  const strength = [...pyScores].sort((a, b) => b.team - a.team)[0];
-  const focusPlan = s ? openPlans.find((p) => p.focus_item === s.focusItem) : undefined;
-  const canPlan = s ? approved.has(s.focusItem) : false;
-  const running = openPlans.filter((p) => ["accepted", "in_progress"].includes(p.status));
-  const waiting = openPlans.length - running.length;
-  const waveIds = (waves ?? []).map((w) => w.wave_id);
-  const trend = s ? waveIds.map((w) => { const r = (scores.data ?? []).find((x) => x.wave_id === w && x.item_id === s.focusItem && !x.suppressed); return r?.mean_score != null ? { wave: waveShortLabel(String(w)), team: Number(r.mean_score) } : null; }).filter((x): x is { wave: string; team: number } => !!x).slice(-12) : [];
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const pick = (id: string) => setArea(id);
-  const why = !s ? "" : area && area !== pyPri?.item ? "You chose this area." : pyPri?.reason === "lower_half_first" ? "Lowest of the first six elements. The levels above rest on these." : "The first six elements are all 4.0 or higher. This is your lowest element overall.";
   const k = m.kpis.engagement;
   const dir = direction(k.change);
   const line1 = dir === "up" ? "Your team is improving." : dir === "down" ? "Your team is slipping." : "Your team is holding steady.";
@@ -120,21 +107,24 @@ function ManagerHome() {
   const benchGap = k.value != null && k.bench != null ? k.value - k.bench : null;
   const summary = k.value == null ? null : `Engagement averaged ${fmt(k.value, 2)} for ${m.view.span}${k.change != null && m.cmp.available ? `, ${signed(k.change)} vs ${m.cmp.span}` : ""}${benchGap != null ? `, ${Math.abs(benchGap).toFixed(2)} ${benchGap < 0 ? "below" : "above"} ${m.bench.key === "company" ? "company overall" : m.bench.label}` : ""}.`;
 
+  const homeData = { m, rows: (companyQ.data ?? []) as ScoreRow[], waves: (waves ?? []) as WaveRow[], teamId, label: (id: string) => label(id) ?? id, plans: plans.data ?? [], blocks: blocks ?? [] };
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <div className="relative isolate space-y-9">
+      <HomeBackdrop />
+      <header className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.6fr)]">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-muted-foreground">{greet}, {first}{team ? <> · <b className="text-foreground">{team.name}</b> · {team.headcount} people</> : null}</p>
-          <h1 className="mt-1 font-display text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl" data-testid="home-headline">
+          <p className="inline-block rounded-full border bg-card px-4 py-2 text-xs font-semibold text-muted-foreground">👋 {greet}, {first}{team ? <> · <b className="text-foreground">{team.name}</b> · {team.headcount} people</> : null}</p>
+          <h1 className="mt-4 font-display text-4xl font-bold leading-tight text-foreground sm:text-5xl" data-testid="home-headline">
             <span className="block">{companyQ.isPending ? "Loading your team…" : line1}</span>
             {line2 && !companyQ.isPending && <span className="block text-peach-foreground">{line2}</span>}
           </h1>
           {summary && !companyQ.isPending && <p className="mt-3 max-w-3xl text-[15px] text-muted-foreground" data-testid="home-summary">{summary}</p>}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button help="Download a one-page executive snapshot of how your team is doing today." variant="outline" className="rounded-full bg-card" disabled={!s} onClick={downloadPdf}><Download /> One-pager</Button>
+          <Button aria-label="Ask the analyst" help="Open the Ask HuddleUp chat with your analyst." className="rounded-full" onClick={() => window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" }))}><AnalystPortrait className="size-6" label={false} /> Ask the analyst</Button>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {s && <Button help="Download a one-page executive snapshot of how your team is doing today." variant="outline" className="rounded-full bg-card" onClick={downloadPdf}><Download /> One-pager</Button>}
-          <Button help="Open the Ask HuddleUp chat with your analyst." className="rounded-full" onClick={() => window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" }))}><MessageCircle /> Ask the analyst</Button>
         </div>
+        <img src={hero} alt="Illustration of a team huddling around a rising chart" className="mx-auto hidden w-full max-w-[360px] sm:block lg:max-w-[420px]" />
       </header>
 
       {companyQ.isPending || !waves || !teams ? (
@@ -142,112 +132,24 @@ function ManagerHome() {
       ) : (<>
         <StickyFilterBar m={m} cardRef={cardRef} />
         <TimeFrameCard m={m} cardRef={cardRef} />
-        <KpiCards m={m} />
+        {/* Step 3 adds the Home analyst section here. */}
+        <section><SectionLabel n={1} /><KpiCards m={m} /></section>
       </>)}
 
       {signal.isPending && <div className="h-96 animate-pulse rounded-3xl bg-muted" />}
       {signal.data?.refused && <PrivacyHidden />}
 
-      {/* 2 · Where is it and 3 · where do I work? */}
-      {s && pyScores.length > 0 && (
-        <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr]">
-          <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)]" aria-label="Engagement pyramid">
-            <h2 className="font-display text-xl font-bold"><HelpLabel help="Gallup's 12 elements in four levels. Lower levels are the foundation. Tap any element to see it.">Where your team stands</HelpLabel></h2>
-            <div className="mt-1 mb-4"><PyramidDiagnosis scores={pyScores} label={(id) => label(id) ?? id} /></div>
-            <GallupPyramid scores={pyScores} label={(id) => label(id) ?? id} selected={s.focusItem} onSelect={pick} />
-            <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-xs font-semibold">
-              <span className="rounded-full bg-peach px-2.5 py-1 text-peach-foreground">Needs attention</span>
-              <span className="rounded-full bg-sun px-2.5 py-1 text-sun-foreground">Steady</span>
-              <span className="rounded-full bg-mint px-2.5 py-1 text-mint-foreground">Strong</span>
-            </div>
-          </section>
-
-          <section key={s.focusItem} className="flex flex-col rounded-3xl bg-primary p-6 text-primary-foreground shadow-[var(--shadow-card)] animate-in fade-in duration-300 sm:p-8" aria-label="Where to work">
-            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-xs font-bold text-mint-foreground">
-              <Sparkles className="size-3.5" /> {area && area !== pyPri?.item ? "Your chosen area" : "Work here first"}
-            </span>
-            <p className="mt-4 text-sm font-semibold text-primary-foreground/80">{s.focusItem}</p>
-            <h2 className="font-display text-3xl font-bold leading-tight">{label(s.focusItem)}</h2>
-            <p className="mt-2 text-[15px] text-primary-foreground/85">{why}</p>
-
-            <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-card p-4 text-card-foreground">
-              <Fig label="Your team" value={fmt(s.baseline, 2)} />
-              <Fig label="Company" value={fmt(s.companyAvg, 2)} muted />
-              <Fig label="Gap" value={gap == null ? "—" : signed(gap)} tone={gap == null ? undefined : gap >= 0 ? "up" : "down"} />
-              {trend.length > 1 && (
-                <div className="col-span-3 mt-2">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Last {trend.length} surveys</span><span className="font-bold tabular-nums text-foreground">{signed(trend.at(-1)!.team - trend[0]!.team)}</span></div>
-                  <div className="h-28"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
-                    <XAxis dataKey="wave" tick={{ fontSize: 10 }} interval="preserveStartEnd" /><YAxis domain={[1, 5]} hide /><Tooltip formatter={(v) => fmt(v as number, 2)} />
-                    <Area type="monotone" dataKey="team" name="Your team" stroke="var(--primary)" fill="var(--primary)" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
-                  </AreaChart></ResponsiveContainer></div>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-auto flex flex-wrap items-center gap-3 pt-6">
-              {focusPlan ? (
-                <Button size="lg" variant="secondary" className="rounded-full" onClick={() => nav({ to: "/builder", search: { plan: focusPlan.plan_id } })}>Open Plan #{planNumber(plans.data, focusPlan.plan_id) ?? focusPlan.plan_id} <ArrowRight /></Button>
-              ) : (
-                <Button size="lg" variant="secondary" className="rounded-full" disabled={!canPlan} onClick={() => nav({ to: "/builder", search: { step: 1, area: s.focusItem } })}><Sparkles /> Build my action plan</Button>
-              )}
-              <Link to="/coach" className="text-sm font-semibold underline-offset-4 hover:underline">Talk it through with the coach</Link>
-              {area && area !== pyPri?.item && <button type="button" onClick={() => setArea(null)} className="text-sm font-semibold underline-offset-4 hover:underline">← Back to priority ({pyPri?.item})</button>}
-            </div>
-            {!canPlan && !focusPlan && <p className="mt-2 text-xs text-primary-foreground/80">No approved activities for this area yet.</p>}
-          </section>
-        </div>
-      )}
-
-      {s && pyScores.length > 0 && (
-        <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)]" aria-label="Team shape">
-          <h2 className="font-display text-xl font-bold"><HelpLabel help="Your team's 12 scores against the company. A dent shows where your team falls behind.">Team shape vs. company</HelpLabel></h2>
-          <p className="mt-1 text-sm text-muted-foreground">{strength ? <>Strongest: <b className="text-foreground">{strength.id} {label(strength.id)}</b>. </> : null}Focus: <b className="text-foreground">{s.focusItem} {label(s.focusItem)}</b>.</p>
-          <div className="mt-3"><TeamShape scores={pyScores} selected={s.focusItem} /></div>
-        </section>
-      )}
-
-      {/* 4 · What is already moving? */}
-      <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-xl font-bold">Plans in motion <span className="text-muted-foreground">· {running.length}</span></h2>
-          <Link to="/builder" className="text-sm font-semibold text-primary hover:underline">{waiting > 0 ? `${waiting} more waiting for review →` : "All plans →"}</Link>
-        </div>
-        {!running.length ? <div className="mt-3"><Empty>No plan running yet. Start with the area above.</Empty></div> : (
-          <ul className="mt-3 divide-y">
-            {running.map((pl) => {
-              const live = [...pl.plan_blocks].filter((pb) => pb.decision !== "removed");
-              const doneN = live.filter((pb) => pl.events.some((e) => e.block_id === (pb.replaced_by_block_id ?? pb.block_id) && e.event_type === "completed")).length;
-              const pct = live.length ? Math.round((doneN / live.length) * 100) : 0;
-              return (
-                <li key={pl.plan_id}>
-                  <Link to="/builder" search={{ plan: pl.plan_id }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl px-2 py-3 transition hover:bg-muted sm:grid-cols-[minmax(0,1fr)_12rem_auto]">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-muted-foreground">Plan #{planNumber(plans.data, pl.plan_id) ?? pl.plan_id} · {pl.focus_item} · {pl.status === "accepted" ? "starting" : "in progress"}</div>
-                      <div className="truncate font-semibold text-foreground">{label(pl.focus_item ?? undefined)}</div>
-                    </div>
-                    <div className="hidden h-2 overflow-hidden rounded-full bg-muted sm:block"><div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
-                    <span className="text-sm font-bold tabular-nums">{doneN}/{live.length}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      {!companyQ.isPending && pyScores.length === 12 && <>
+        <section><SectionLabel n={2} /><HomeFocus {...homeData} /></section>
+        <section><SectionLabel n={3} /><div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"><HomeTrend {...homeData} /><HomeBenchmark {...homeData} /></div></section>
+        <section><SectionLabel n={4} /><HomeHeatmap {...homeData} /></section>
+        <section><SectionLabel n={5} /><HomePlans {...homeData} /></section>
+      </>}
+      <p className="pt-3 text-center text-xs text-muted-foreground">Team results show only with 5 or more responses.</p>
     </div>
   );
 }
 
-
-function Fig({ label: l, value, muted, tone }: { label: string; value: string; muted?: boolean; tone?: "up" | "down" | undefined }) {
-  return (
-    <div>
-      <div className="text-xs font-semibold text-muted-foreground">{l}</div>
-      <div className={cn("font-display text-2xl font-bold tabular-nums", muted ? "text-muted-foreground" : "text-foreground", tone === "up" && "text-success", tone === "down" && "text-destructive")}>{value}</div>
-    </div>
-  );
-}
 
 function HrHome() {
   const { data: items } = useQuery(itemsQ);

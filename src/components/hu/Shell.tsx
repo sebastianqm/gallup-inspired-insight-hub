@@ -13,6 +13,7 @@ import { ChatPanel } from "./ChatPanel";
 import { AnalystPortrait } from "./AnalystPortrait";
 import { CoachPortrait } from "./CoachPortrait";
 import { cn } from "@/lib/utils";
+import plant from "@/assets/home/sidebar-plant.svg";
 import { Hint } from "./Hint";
 import { NotificationBell } from "./NotificationBell";
 import { HuddleMark } from "./HuddleMark";
@@ -119,7 +120,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <button type="button" onClick={toggleNav} aria-label={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed} className="mt-6 hidden items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground/70 transition hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring md:flex md:navc:justify-center md:navc:px-0">
           <ChevronLeft className="size-4 shrink-0 transition-transform duration-[250ms] navc:rotate-180" /><span className="whitespace-nowrap md:navc:hidden">Collapse menu</span>
         </button>
-        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-4 md:flex-col md:gap-4 md:overflow-visible md:p-0">
+        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-4 md:flex-col md:gap-4 md:min-h-0 md:overflow-y-auto md:p-0">
           {groups.map((gr) => (
             <div key={gr.id} className="flex gap-1 md:flex-col">
               {groups.length > 1 && <div className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50 md:block md:navc:hidden!">{gr.title}</div>}
@@ -137,8 +138,12 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           ))}
         </nav>
-        <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block md:navc:hidden!">
-          {copy("app.sidebar_note")}
+        <div className="mt-auto hidden shrink-0 pt-5 md:block md:navc:hidden!">
+          <div className="flex items-center gap-2 rounded-2xl bg-sidebar-accent p-3">
+            <img src={plant} alt="" className="size-16 shrink-0" />
+            <div><p className="text-xs font-bold">Small steps, every week</p><p className="mt-1 text-[11px] text-sidebar-foreground/70">One short activity at a time.</p></div>
+          </div>
+          <div className="mt-3 border-t border-sidebar-border px-2 pt-3"><p className="text-xs font-semibold">{fullName}</p><p className="text-[10px] text-sidebar-foreground/70">{role}</p></div>
         </div>
       </aside>
 
