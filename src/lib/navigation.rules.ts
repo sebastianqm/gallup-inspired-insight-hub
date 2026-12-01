@@ -15,7 +15,7 @@ const g = (id: string, title: string, modules: string[]): NavGroup => ({ id, tit
 export const DEFAULT_MENUS: Record<ManagedRole, RoleNav> = {
   manager: { hidden: [], groups: [
     g("start", "Start", ["home"]),
-    g("understand", "1 · Understand", ["insights", "org"]),
+    g("understand", "1 · Understand", ["org"]),
     g("plan", "2 · Plan", ["builder"]),
     g("talk", "3 · Talk", ["coach"]),
     g("followup", "4 · Follow up and learn", ["followup"]),
@@ -94,15 +94,18 @@ export function navigationPublishIssues(nav: NavigationConfig): string[] {
   return issues;
 }
 
+export const MERGED_INTO_HOME = ["insights"];
+
 /** Effective menu for a role: configured or default, filtered by real access, with a "More" group for anything else the user can open. */
 export function menuForRole(role: ManagedRole, nav: NavigationConfig | undefined, access: AccessMap = {}, enabled = true): NavGroup[] {
   const base = nav?.[role] ?? DEFAULT_MENUS[role];
-  const hidden = new Set(base.hidden);
+  // Insight Explorer was merged into Home: never list it as its own page.
+  const hidden = new Set([...base.hidden, ...MERGED_INTO_HOME]);
   const can = (id: string) => hasAccess(role, `module:${id}`, access, enabled);
   const groups = base.groups
     .map((gr) => ({ ...gr, modules: gr.modules.filter((id) => !hidden.has(id) && can(id)) }))
     .filter((gr) => gr.modules.length > 0);
-  const listed: Set<string> = new Set([...base.groups.flatMap((gr) => gr.modules), ...base.hidden]);
+  const listed: Set<string> = new Set([...base.groups.flatMap((gr) => gr.modules), ...hidden]);
   const more = MODULES.filter((m) => !listed.has(m.id) && can(m.id)).map((m) => m.id);
   if (more.length) groups.push({ id: "more", title: "More", modules: more });
   return groups;

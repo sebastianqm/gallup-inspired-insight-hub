@@ -37,3 +37,4 @@
 - New plan-screen reads use ordered readAllRows pagination before aggregation to avoid the Data API row cap; escalation responses use shared plain-word DTOs rather than exposing encoded action details.
 - Manager–member plan conversations and reminders live in append-only `plan_member_messages` (service-role only, reached through `followup-actions.functions.ts`); plan close conditions are pure `closeReadiness` checks so the UI and server agree.
 - Chat agents use paginated full session history for intent/language only, never verified facts; Coach stays block-scoped. Pure chat-presentation/chart rules humanize results without changing raw data or privacy validators.
+- Home is the only manager analytics page; /insights redirects and MERGED_INTO_HOME hides it, for one clear view.

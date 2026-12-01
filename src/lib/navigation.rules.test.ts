@@ -7,7 +7,7 @@ describe("Default menus per role", () => {
     const menu = menuForRole("manager", undefined);
     expect(menu.map((g) => g.title)).toEqual(["Start", "1 · Understand", "2 · Plan", "3 · Talk", "4 · Follow up and learn", "More"]);
     expect(menu[0]!.modules).toEqual(["home"]);
-    expect(menu[1]!.modules).toEqual(["insights", "org"]);
+    expect(menu[1]!.modules).toEqual(["org"]);
     expect(menu[2]!.modules).toEqual(["builder"]);
     expect(menu[3]!.modules).toEqual(["coach"]);
     expect(menu[4]!.modules).toEqual(["followup"]);
