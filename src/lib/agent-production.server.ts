@@ -161,18 +161,31 @@ async function runOn(c: AgentConfiguration, messages: { role: 'system' | 'user' 
   return { text, model: `${c.provider}:${r.response.modelId ?? c.model}`, provider: c.provider, usage: { input: r.usage.inputTokens ?? null, output: r.usage.outputTokens ?? null, cached: null } };
 }
 
+const isBusy = (e: unknown) => /429|rate.?limit|too many requests|busy/i.test(e instanceof Error ? `${e.message} ${String((e as { statusCode?: unknown }).statusCode ?? '')}` : String(e));
+/** When many managers talk at once the connection may be busy: wait briefly and try again instead of failing. */
+async function runOnPatient(c: AgentConfiguration, messages: Parameters<typeof runOn>[1], opts: Parameters<typeof runOn>[2]) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await runOn(c, messages, opts); }
+    catch (e) {
+      if (attempt >= 3 || !isBusy(e) || opts.signal?.aborted) throw e;
+      await new Promise(r => setTimeout(r, 800 * 2 ** attempt + Math.random() * 600));
+      if (opts.signal?.aborted) throw e;
+    }
+  }
+}
+
 /** Runs on the agent's assigned connection; if that fails (or none is assigned), the Azure connection is the backup. Lovable AI is never used. */
 export async function callAssigned(agent: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], opts: { signal?: AbortSignal; maxTokens?: number; schema?: unknown } = {}) {
   let primary: AgentConfiguration | null = null;
   try { primary = (await assignedConnection(agent)).config; } catch { primary = null; }
   try {
     if (!primary) throw new Error('No AI connection is assigned to this agent.');
-    return await runOn(primary, messages, opts);
+    return await runOnPatient(primary, messages, opts);
   } catch (e) {
     if (opts.signal?.aborted) throw e;
     const backup = await azureBackup();
     if (!backup) throw e;
     // Same Azure account: one more try covers a passing hiccup.
-    return await runOn(primary?.credential === backup.credential ? primary : backup, messages, { ...opts, signal: AbortSignal.timeout(30000) });
+    return await runOnPatient(primary?.credential === backup.credential ? primary : backup, messages, { ...opts, signal: opts.signal ?? AbortSignal.timeout(30000) });
   }
 }

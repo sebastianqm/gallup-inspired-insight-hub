@@ -29,3 +29,4 @@
 
 - /org AI support cards come from pure org-agents.rules.ts (department personas, own-department clickability, people count excludes agents, developer-only Behind the scenes); personas are visual only and the agent sheet is static text with no agent calls.
 - Small-talk weather comes from keyless Open-Meteo (weather.server.ts, 3.5s timeout, team location) only when WEATHER_Q matches; null means the agent says it cannot see the weather. Whole-reply quotes are stripped by unquoteReply before saving.
+- Busy (429) connections get up to 3 short backoff retries in callAssigned; if a model still cannot answer, day/date/time/weather small talk uses the tested smallTalkAnswer rule instead of a generic phrase.

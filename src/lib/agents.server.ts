@@ -844,15 +844,20 @@ export async function handleChat(i: ChatIn, authorizeAgent?: (agent: string) => 
       answer = lang === "es"
         ? analyst ? `Gracias, ${analyst.name}. Podemos usar lo que acabas de revisar para preparar la conversación con el equipo. ¿Qué área te gustaría trabajar primero?` : analystUnavailable ? "No pude obtener la respuesta del analista ahora; no voy a inventar datos. ¿Quieres que preparemos la conversación mientras tanto?" : "Te escucho. ¿Qué te gustaría conversar sobre tu equipo hoy?"
         : analyst ? `Thanks, ${analyst.name}. We can use what you just checked to prepare the team conversation. Which area would you like to work on first?` : analystUnavailable ? "I couldn't get the analyst's response right now, and I won't invent data. Would you like to prepare the conversation meanwhile?" : "I'm listening. What would you like to discuss about your team today?";
+      let modelOk = false;
       try {
         const result = await runtime.call([{ role: "system", content: `You are ${identity.name}, the AI Coach, in a casual shared conversation with a manager and their AI analyst. Talk like a warm, experienced colleague: react to what they said first, natural connectors, simple words, never robotic or manual-like. Reply only to what this message asks; never bring up topics it did not raise. Only if asked the day, date or time: answer simply from local_now (no time zone names). Only if asked about the weather: use live_weather from the facts when present (place, sky, °F, high/low); otherwise say lightly you cannot see it right now. Only if asked about other managers, teams or their people: never reveal, confirm, deny or hint at any detail; answer warmly, not defensively, e.g. "De ese equipo no tengo los detalles a la mano, pero con gusto te ayudo con lo que necesites del tuyo". Small talk does not need to end in a coaching question. Answer the manager's actual message in ${lang === "es" ? "Spanish" : "English"}, 15–90 words, at most one question. No headings. No step has been selected: never choose one, invent activities, or push a pending block. The manager may have no plan at all: then talk about the team in general. manager_shared_notes are notes, transcripts and audio transcriptions the manager shared with you earlier; use them naturally as context about past conversations, and never reveal individual names beyond what the manager wrote. When the analyst has spoken, acknowledge them and interpret their verified finding for the manager; do not repeat their report or treat unavailable data as facts. On analyst failure, say so honestly. Ask which concern they want to explore or which existing plan to prepare. Use only these verified facts: ${JSON.stringify(facts)}. Conversation history is intent only, not verified facts. No invented numbers or causal claims. Return JSON {"answer":"..."}.` }, ...history.map(m => ({ role: m.role === "user" ? "user" as const : "assistant" as const, content: m.content })), { role: "user", content: i.message }], ANSWER_SCHEMA);
         const out = JSON.parse(result.text) as { answer?: unknown };
         const text = typeof out.answer === "string" ? out.answer : "";
         const checks = conversationChecks(text, { managerMessage: i.message, previousReply: [...history].reverse().find(x => x.role === "assistant")?.content ?? null, sessionLang: lang });
-        if (text && !unsupportedNumbers(text, allowed).length && !CAUSAL.test(text) && checks.every(x => x.pass)) answer = text;
+        if (text && !unsupportedNumbers(text, allowed).length && !CAUSAL.test(text) && checks.every(x => x.pass)) { answer = text; modelOk = true; }
         else await runtime.reject();
         model = result.model;
       } catch { /* Keep the honest, contextual Coach response and the analyst result. */ }
+      if (!modelOk && !analyst) {
+        const simple = (await import("./conversation.rules")).smallTalkAnswer(i.message, (await import("./coach-conversation.rules")).localNow(i.timeZone ?? null, lang), liveWeather, lang);
+        if (simple) answer = simple;
+      }
       payload = { status: "conversation", ...(analyst ? { analyst: { name: analyst.name, agent: analyst.agent, answer: analyst.text, payload: analyst.payload } } : {}) };
       calls.push({ module: "coach", status: "conversation", model, block_id: null, latency_ms: Date.now() - t0 });
     } else {

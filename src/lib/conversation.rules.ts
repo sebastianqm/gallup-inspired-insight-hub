@@ -145,3 +145,22 @@ export function latestWave(rows: { wave_id: string; item_id: string }[]): WaveFa
 
 /** Removes quotes a model sometimes wraps around a whole chat reply. */
 export const unquoteReply = (t: string) => { const s = t.trim(); const m = /^["“«'](.*)["”»']$/s.exec(s); return m && !/["“”«»]/.test(m[1]!) ? m[1]!.trim() : s; };
+
+export type LiveWeather = { place: string; now_f: number; high_f: number; low_f: number; sky: string };
+const ASK_TIME = /\b(qu[eé] hora|what time|la hora)\b/i;
+const ASK_DATE = /\b(qu[eé] (d[ií]a|fecha)|a qu[eé] (d[ií]a|fecha) estamos|what('?s| is) (the )?(date|day)|what day|today'?s date)\b/i;
+const ASK_WEATHER = /\b(clima|el tiempo|tiempo hace|llover|lluvia|llueve|fr[ií]o|calor|temperatura|weather|rain|temperature)\b/i;
+
+/** Plain, always-correct answer for day/date/time/weather small talk; used when the model cannot answer in time. */
+export function smallTalkAnswer(message: string, now: { plain_date: string; weekday: string; time_12h: string }, weather: LiveWeather | null, lang: "es" | "en"): string | null {
+  const parts: string[] = [];
+  const date = ASK_DATE.test(message), time = ASK_TIME.test(message), wx = ASK_WEATHER.test(message);
+  if (!date && !time && !wx) return null;
+  if (date) parts.push(lang === "es" ? `Hoy es ${now.weekday} ${now.plain_date}.` : `Today is ${now.weekday}, ${now.plain_date}.`);
+  if (time) parts.push(lang === "es" ? `Son las ${now.time_12h}.` : `It's ${now.time_12h}.`);
+  if (wx) parts.push(weather
+    ? (lang === "es" ? `En ${weather.place} está ${weather.sky}, con ${weather.now_f}°F ahora (máxima ${weather.high_f}°F, mínima ${weather.low_f}°F).` : `In ${weather.place} it's ${weather.sky}, ${weather.now_f}°F right now (high ${weather.high_f}°F, low ${weather.low_f}°F).`)
+    : (lang === "es" ? "Ahora mismo no puedo ver el clima de donde estás, ¿cómo está por allá?" : "I can't see the weather where you are right now. How is it over there?"));
+  parts.push(lang === "es" ? "¿Te ayudo con algo de tu equipo?" : "Anything I can help with for your team?");
+  return parts.join(" ");
+}

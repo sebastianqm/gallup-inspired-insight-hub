@@ -84,5 +84,7 @@ Rules: 1-3 short sentences, at most one question, no headings or lists, no field
       clearTimeout(timer);
     }
   }
+  const simple = input.kind === "conversation" ? (await import("./conversation.rules")).smallTalkAnswer(input.message, now, weather, lang) : null;
+  if (simple) return { text: simple, source: "fallback" as const, model, lang, checks: lastChecks, retried: true };
   return { text: fallback, source: "fallback" as const, model, lang, checks: lastChecks, retried: true };
 }

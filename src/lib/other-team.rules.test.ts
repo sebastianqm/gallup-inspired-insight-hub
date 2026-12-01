@@ -26,3 +26,15 @@ describe("unquoteReply", () => {
     expect(unquoteReply('Dijo "hola" y siguió.')).toBe('Dijo "hola" y siguió.');
   });
 });
+
+import { smallTalkAnswer } from "./conversation.rules";
+describe("smallTalkAnswer", () => {
+  const now = { plain_date: "1 de diciembre de 2026", weekday: "martes", time_12h: "2:11 PM" };
+  it("answers time, date and weather for any team", () => {
+    expect(smallTalkAnswer("¿Qué hora es?", now, null, "es")).toContain("Son las 2:11 PM");
+    expect(smallTalkAnswer("¿Qué día es hoy?", now, null, "es")).toContain("Hoy es martes 1 de diciembre de 2026");
+    expect(smallTalkAnswer("¿Y el clima?", now, { place: "Baltimore, MD", now_f: 50, high_f: 52, low_f: 40, sky: "despejado" }, "es")).toContain("En Baltimore, MD está despejado, con 50°F");
+    expect(smallTalkAnswer("How's the weather?", now, null, "en")).toContain("can't see the weather");
+  });
+  it("ignores normal questions", () => { expect(smallTalkAnswer("¿Cómo está mi equipo?", now, null, "es")).toBeNull(); });
+});
