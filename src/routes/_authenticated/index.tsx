@@ -2,7 +2,7 @@ import { teamProgressQ } from "@/components/hu/TeamProgress";
 import { buildOnePager } from "@/lib/one-pager";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useRef } from "react";
 import { Download, Sparkles, ArrowRight } from "lucide-react";
 import { cn, planNumber } from "@/lib/utils";
 import { availableBlock } from "@/lib/maturity.rules";
@@ -13,7 +13,11 @@ import { getMyFinancialImpact } from "@/lib/financial.functions";
 import { blocksQ, itemsQ, plansQ, scoresQ, teamsQ, waveShortLabel, wavesQ } from "@/lib/queries";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { HelpLabel } from "@/components/hu/Hint";
-import { pyramidPriority } from "@/lib/pyramid.rules";
+import { HomeFiltersProvider, useHomeFilters } from "@/components/hu/home/HomeFilters";
+import { useTimeframe } from "@/components/hu/home/useTimeframe";
+import { KpiCards, StickyFilterBar, TimeFrameCard } from "@/components/hu/home/TimeFrame";
+import { direction, type ScoreRow, type TeamRow, type WaveRow } from "@/lib/timeframe.rules";
+import { MessageCircle } from "lucide-react";
 import { GallupPyramid, PyramidDiagnosis, TeamShape } from "@/components/hu/GallupPyramid";
 import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
@@ -34,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/")({
 
 function Home() {
   const { role } = useApp();
-  return role === "HR" ? <HrHome /> : <ManagerHome />;
+  return role === "HR" ? <HrHome /> : <HomeFiltersProvider><ManagerHome /></HomeFiltersProvider>;
 }
 
 function ManagerHome() {
@@ -46,18 +50,20 @@ function ManagerHome() {
   const { data: items } = useQuery(itemsQ);
   const { data: blocks } = useQuery(blocksQ);
   const { data: waves } = useQuery(wavesQ);
-  const [area, setArea] = useState<string | null>(null);
+  const filters = useHomeFilters();
+  const area = filters.focus;
+  const setArea = (id: string | null) => { filters.setFocus(id); filters.setSelectedItem(id); };
   const companyQ = useQuery(scoresQ());
-  const coRows = (companyQ.data ?? []).filter((r) => r.wave_id === "W0" && !r.suppressed);
-  const coAvg = (id: string) => { const v = coRows.filter((c) => c.item_id === id).map((c) => Number(c.mean_score)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const baseline = (scores.data ?? []).filter((r) => r.wave_id === "W0" && !r.suppressed && r.mean_score != null).sort((x, y) => String(x.item_id).localeCompare(String(y.item_id)));
-  const pyScores = baseline.map((r) => ({ id: String(r.item_id), team: Number(r.mean_score), company: coAvg(String(r.item_id)) })).filter((x) => Number.isFinite(x.team));
-  // Gallup pyramid decides the default focus: fix the lowest cracked level first.
-  const pyPri = pyramidPriority(pyScores);
-  const focusArea = area ?? pyPri?.item ?? null;
-  const signal = useQuery({ queryKey: ["analyze", teamId, focusArea ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(focusArea ? { focusItem: focusArea } : {}) } }), placeholderData: (p) => p, enabled: !scores.isLoading && !companyQ.isLoading });
   const plans = useQuery(plansQ(teamId));
   const team = teams?.find((t) => t.team_id === teamId);
+  const planNo = useCallback((id: string) => planNumber(plans.data, id) ?? null, [plans.data]);
+  const m = useTimeframe({ teamId, headcount: team?.headcount ?? 0, rows: (companyQ.data ?? []) as ScoreRow[], waves: (waves ?? []) as WaveRow[], teams: (teams ?? []) as TeamRow[], plans: plans.data ?? [], planNo });
+  const cardRef = useRef<HTMLElement | null>(null);
+  // Every 12-item number uses the chosen window; the pyramid and Gallup priority read the same values.
+  const pyScores = m.itemScores;
+  const pyPri = m.priority;
+  const focusArea = area ?? pyPri?.item ?? null;
+  const signal = useQuery({ queryKey: ["analyze", teamId, focusArea ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(focusArea ? { focusItem: focusArea } : {}) } }), placeholderData: (p) => p, enabled: !scores.isLoading && !companyQ.isLoading });
   const openPlans = (plans.data ?? []).filter((p) => !["removed", "completed"].includes(p.status));
   const approved = new Set((blocks ?? []).filter((b) => availableBlock(b, Date.now()) && b.q12_item !== "any").map((b) => b.q12_item));
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
@@ -94,11 +100,6 @@ function ManagerHome() {
 
   const first = (fullName || "").split(" ")[0] || "there";
   const s = signal.data && !signal.data.refused ? signal.data : null;
-  const teamMean = pyScores.length ? pyScores.reduce((a, r) => a + r.team, 0) / pyScores.length : null;
-  const coMean = coRows.length ? coRows.reduce((a, r) => a + Number(r.mean_score), 0) / coRows.length : null;
-  const vsCo = teamMean != null && coMean != null ? teamMean - coMean : null;
-  const favorable = baseline.length ? baseline.reduce((a, r) => a + Number(r.favorable_pct ?? 0), 0) / baseline.length : null;
-  const participation = s?.respondents && team?.headcount ? Math.min(100, Math.round((s.respondents / team.headcount) * 100)) : null;
   const gap = s && s.baseline != null && s.companyAvg != null ? Number(s.baseline) - Number(s.companyAvg) : null;
   const strength = [...pyScores].sort((a, b) => b.team - a.team)[0];
   const focusPlan = s ? openPlans.find((p) => p.focus_item === s.focusItem) : undefined;
@@ -110,26 +111,39 @@ function ManagerHome() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const pick = (id: string) => setArea(id);
-  const why = !s ? "" : area && area !== pyPri?.item ? "You chose this area." : pyPri?.reason === "foundation" ? "Your foundation has a crack. Fix this first: everything above it depends on it." : "Your foundation is solid. This is your best next gain.";
+  const why = !s ? "" : area && area !== pyPri?.item ? "You chose this area." : pyPri?.reason === "lower_half_first" ? "Lowest of the first six elements. The levels above rest on these." : "The first six elements are all 4.0 or higher. This is your lowest element overall.";
+  const k = m.kpis.engagement;
+  const dir = direction(k.change);
+  const line1 = dir === "up" ? "Your team is improving." : dir === "down" ? "Your team is slipping." : "Your team is holding steady.";
+  const chosen = area && area !== pyPri?.item ? area : null;
+  const line2 = chosen ? `You are focusing on ${label(chosen)}.` : pyPri ? `${label(pyPri.item)} is where to start.` : null;
+  const benchGap = k.value != null && k.bench != null ? k.value - k.bench : null;
+  const summary = k.value == null ? null : `Engagement averaged ${fmt(k.value, 2)} for ${m.view.span}${k.change != null && m.cmp.available ? `, ${signed(k.change)} vs ${m.cmp.span}` : ""}${benchGap != null ? `, ${Math.abs(benchGap).toFixed(2)} ${benchGap < 0 ? "below" : "above"} ${m.bench.key === "company" ? "company overall" : m.bench.label}` : ""}.`;
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-muted-foreground">{greet}</p>
-          <h1 className="mt-1 font-display text-4xl font-bold tracking-tight text-foreground sm:text-5xl">{first}, here's your team today.</h1>
-          {team && <p className="mt-2 text-sm text-muted-foreground"><b className="text-foreground">{team.name}</b> · {team.function} · {team.headcount} people</p>}
+          <p className="text-sm font-semibold text-muted-foreground">{greet}, {first}{team ? <> · <b className="text-foreground">{team.name}</b> · {team.headcount} people</> : null}</p>
+          <h1 className="mt-1 font-display text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl" data-testid="home-headline">
+            <span className="block">{companyQ.isPending ? "Loading your team…" : line1}</span>
+            {line2 && !companyQ.isPending && <span className="block text-peach-foreground">{line2}</span>}
+          </h1>
+          {summary && !companyQ.isPending && <p className="mt-3 max-w-3xl text-[15px] text-muted-foreground" data-testid="home-summary">{summary}</p>}
         </div>
-        {s && <Button help="Download a one-page executive snapshot of how your team is doing today." variant="outline" className="rounded-full bg-card" onClick={downloadPdf}><Download /> One-pager</Button>}
+        <div className="flex flex-wrap gap-2">
+          {s && <Button help="Download a one-page executive snapshot of how your team is doing today." variant="outline" className="rounded-full bg-card" onClick={downloadPdf}><Download /> One-pager</Button>}
+          <Button help="Open the Ask HuddleUp chat with your analyst." className="rounded-full" onClick={() => window.dispatchEvent(new CustomEvent("hu:ask", { detail: "" }))}><MessageCircle /> Ask the analyst</Button>
+        </div>
       </header>
 
-      {/* 1 · How is my team? */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Engagement" help="Average of your team's 12 Q12 scores at baseline (1–5)." value={fmt(teamMean, 2)} unit="/ 5" />
-        <Kpi label="vs. company" help="Your team's average minus the company average." value={vsCo == null ? "—" : signed(vsCo)} trend={vsCo == null ? undefined : vsCo >= 0 ? "up" : "down"} />
-        <Kpi label="Favorable" help="Share of answers rated 4 or 5." value={favorable == null ? "—" : `${Math.round(favorable)}%`} />
-        <Kpi label="Top strength" help="Your team's highest-scoring element. Build on it." value={strength?.id ?? "—"} unit={strength ? label(strength.id) : undefined} />
-      </div>
+      {companyQ.isPending || !waves || !teams ? (
+        <div className="space-y-3" aria-busy="true" aria-label="Loading survey time frame"><div className="h-72 animate-pulse rounded-3xl bg-muted" /><div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-40 animate-pulse rounded-2xl bg-muted" />)}</div></div>
+      ) : (<>
+        <StickyFilterBar m={m} cardRef={cardRef} />
+        <TimeFrameCard m={m} cardRef={cardRef} />
+        <KpiCards m={m} />
+      </>)}
 
       {signal.isPending && <div className="h-96 animate-pulse rounded-3xl bg-muted" />}
       {signal.data?.refused && <PrivacyHidden />}
@@ -225,18 +239,6 @@ function ManagerHome() {
   );
 }
 
-
-function Kpi({ label: l, value, unit, help, trend }: { label: string; value: string; unit?: string | undefined; help: string; trend?: "up" | "down" | undefined }) {
-  return (
-    <div className="rounded-2xl border bg-card p-4 shadow-[var(--shadow-card)]">
-      <div className="text-xs font-semibold text-muted-foreground"><HelpLabel help={help}>{l}</HelpLabel></div>
-      <div className="mt-1 flex items-baseline gap-1.5">
-        <span className={cn("font-display text-3xl font-bold tabular-nums text-foreground", trend === "up" && "text-success", trend === "down" && "text-destructive")}>{value}</span>
-        {unit && <span className="text-sm text-muted-foreground">{unit}</span>}
-      </div>
-    </div>
-  );
-}
 
 function Fig({ label: l, value, muted, tone }: { label: string; value: string; muted?: boolean; tone?: "up" | "down" | undefined }) {
   return (

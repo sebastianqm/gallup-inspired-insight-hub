@@ -39,18 +39,24 @@ export async function loadCatalog() {
 }
 
 export async function analyze(teamId: string, focusItem?: string) {
-  const [{ data: rows }, { data: team }, { data: all }] = await Promise.all([
+  const [{ data: rows }, { data: team }, { data: all }, { data: waves }] = await Promise.all([
     db.from("team_q12_scores").select("*").eq("team_id", teamId),
     db.from("teams").select("*").eq("team_id", teamId).single(),
     db.from("team_q12_scores").select("*").eq("wave_id", BASELINE_WAVE).eq("suppressed", false),
+    db.from("survey_waves").select("wave_id, wave_date"),
   ]);
   if (!rows?.length || !team) throw new Error("Team not found");
   const base = rows.filter((r) => r.wave_id === BASELINE_WAVE);
   if (base.some((r) => r.suppressed)) {
     return { refused: true as const, reason: "Fewer than 5 responses. Results hidden to protect privacy." };
   }
-  // Focus item = lowest team mean at baseline (team members only)
-  const lowest = [...base].sort((a, b) => Number(a.mean_score) - Number(b.mean_score) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
+  // Suggested item = the one Gallup priority rule Home uses (default window: last 6 full surveys).
+  const tf = await import("./timeframe.rules");
+  const { pyramidPriority } = await import("./pyramid.rules");
+  const scoreRows = rows as unknown as import("./timeframe.rules").ScoreRow[];
+  const win = tf.viewWindow(tf.fullSurveys(scoreRows, teamId, waves ?? []), tf.DEFAULT_RANGE, waves ?? []).ids;
+  const pri = pyramidPriority(tf.ITEM_IDS.map((id) => ({ id, team: tf.itemValue(scoreRows, [teamId], id, win) ?? NaN, company: null })));
+  const lowest = base.find((r) => r.item_id === pri?.item) ?? [...base].sort((a, b) => Number(a.mean_score) - Number(b.mean_score) || String(a.item_id).localeCompare(String(b.item_id)))[0]!;
   // Manager may choose another area; default is the lowest item
   const focus = (focusItem && base.find((r) => r.item_id === focusItem)) || lowest;
   const pulses = rows.filter((r) => r.item_id === focus.item_id && r.wave_id !== BASELINE_WAVE && String(r.wave_id).startsWith("W") && !r.suppressed).sort((a, b) => String(b.wave_id).localeCompare(String(a.wave_id)));

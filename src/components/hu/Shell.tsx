@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2, Building2 } from "lucide-react";
+import { ChevronLeft, Search, BarChart3, Boxes, ClipboardCheck, Home, LineChart, LogOut, MessageCircle, MessagesSquare, X, Users, DollarSign, Bot, Route as RouteIcon, Palette, Eye, Share2, Building2 } from "lucide-react";
 import { moduleFromPath, MODULES, type ManagedRole } from "@/lib/access.rules";
 import { menuForRole, landingPath } from "@/lib/navigation.rules";
 import { recordJourney } from "@/lib/admin.functions";
@@ -59,6 +59,23 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("hu:ask", h);
     return () => window.removeEventListener("hu:ask", h);
   }, []);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { setCollapsed(document.documentElement.hasAttribute("data-nav-collapsed")); }, []);
+  const toggleNav = () => {
+    const next = !collapsed;
+    document.documentElement.toggleAttribute("data-nav-collapsed", next);
+    try { localStorage.setItem("huddleup-nav-collapsed", next ? "1" : "0"); } catch { /* private mode */ }
+    setCollapsed(next);
+  };
+  // Pages can pin things just under the sticky header.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--hu-header-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const copy = useCopy();
   const logo = useBrandImage("logo");
   const { previewing, config } = useAppConfig();
@@ -91,40 +108,43 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:p-5">
-        <div className="flex items-center gap-2.5 px-4 pt-4 md:px-0 md:pt-0">
-          {logo ? <img src={logo.src} alt={logo.alt} className="size-9 rounded-xl object-contain" /> : <HuddleMark />}
-          <div>
+      <aside className="bg-sidebar text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:overflow-hidden md:p-5 md:transition-[width,padding] md:duration-[250ms] md:ease-out md:navc:w-[76px] md:navc:px-3">
+        <div className="flex items-center gap-2.5 px-4 pt-4 md:px-0 md:pt-0 md:navc:justify-center">
+          {logo ? <img src={logo.src} alt={logo.alt} className="size-9 shrink-0 rounded-xl object-contain" /> : <HuddleMark />}
+          <div className="min-w-0 md:navc:hidden">
             <div className="font-display text-xl font-bold leading-none">{copy("app.name")}</div>
             <div className="text-[11px] text-sidebar-foreground/70">{copy("app.subtitle")}</div>
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-8 md:flex-col md:gap-4 md:overflow-visible md:p-0">
+        <button type="button" onClick={toggleNav} aria-label={collapsed ? "Expand menu" : "Collapse menu"} aria-expanded={!collapsed} className="mt-6 hidden items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-sidebar-foreground/70 transition hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring md:flex md:navc:justify-center md:navc:px-0">
+          <ChevronLeft className="size-4 shrink-0 transition-transform duration-[250ms] navc:rotate-180" /><span className="whitespace-nowrap md:navc:hidden">Collapse menu</span>
+        </button>
+        <nav className="flex gap-1 overflow-x-auto p-3 md:mt-4 md:flex-col md:gap-4 md:overflow-visible md:p-0">
           {groups.map((gr) => (
             <div key={gr.id} className="flex gap-1 md:flex-col">
-              {groups.length > 1 && <div className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50 md:block">{gr.title}</div>}
+              {groups.length > 1 && <div className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50 md:block md:navc:hidden!">{gr.title}</div>}
               {gr.modules.map((id) => {
                 const mod = MODULES.find((m) => m.id === id)!;
                 const Icon = MODULE_ICONS[id] ?? Home;
                 const active = mod.path === "/" ? path === "/" : path.startsWith(mod.path);
                 const label = isHr && id === "home" ? "Organization overview" : navKey[mod.path] ? copy(navKey[mod.path]!) : mod.label;
                 return (
-                  <Hint key={id} text={navHelp[mod.path] ?? mod.label}><Link to={mod.path} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
-                    {id === "coach" ? <CoachPortrait className="size-4" /> : <><Icon className="size-4" /><span>{label}</span></>}
+                  <Hint key={id} text={`${id === "coach" ? "AI coach" : label}. ${navHelp[mod.path] ?? ""}`.trim()}><Link to={mod.path} aria-label={id === "coach" ? undefined : label} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 md:navc:justify-center md:navc:px-0 md:navc:[&_span_span]:hidden text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/85 hover:bg-sidebar-accent")}>
+                    {id === "coach" ? <CoachPortrait className="size-4" /> : <><Icon className="size-4 shrink-0" /><span className="md:navc:hidden">{label}</span></>}
                   </Link></Hint>
                 );
               })}
             </div>
           ))}
         </nav>
-        <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block">
+        <div className="mt-auto hidden rounded-2xl bg-sidebar-accent p-4 text-xs leading-relaxed md:block md:navc:hidden!">
           {copy("app.sidebar_note")}
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {previewing && <div className="bg-warning-soft px-4 py-1.5 text-center text-xs font-semibold">Showing your unpublished draft in this browser only. Managers and employees still see the live version.</div>}
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
+        <header ref={headerRef} className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b bg-background/80 px-4 py-3 backdrop-blur-xl sm:px-8">
           <div className="text-sm">
             {isDev ? (
               <span className="font-semibold">Developer workspace</span>
@@ -148,8 +168,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-10 sm:px-10">
-          {devBlocked ? <div className="text-center text-muted-foreground">No access to this module. Contact a developer.</div> : <div className="mx-auto max-w-6xl animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>}
+        <main className="flex-1 px-4 py-10 sm:px-6 xl:px-10">
+          {devBlocked ? <div className="text-center text-muted-foreground">No access to this module. Contact a developer.</div> : <div className="w-full animate-in fade-in slide-in-from-bottom-2 duration-300" key={path}>{children}</div>}
         </main>
         <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground sm:px-8">
           {copy("app.footer")}

@@ -107,8 +107,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Restore the collapsed menu before first paint so the page does not jump. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('huddleup-nav-collapsed')==='1')document.documentElement.setAttribute('data-nav-collapsed','')}catch(e){}" }} />
         <HeadContent />
       </head>
       <body>

@@ -64,9 +64,9 @@ export function PyramidDiagnosis({ scores, label }: { scores: ItemScore[]; label
   const lvl = pyramidLevels(scores).find((l) => l.key === pri.level)!;
   return (
     <p className="text-sm text-foreground">
-      {pri.reason === "foundation"
-        ? <>Your <b>{lvl.name}</b> level shows a crack. Work on <b>{pri.item} · {label(pri.item)}</b> first — the levels above rest on it.</>
-        : <>No cracks in the pyramid. Your best next gain is <b>{pri.item} · {label(pri.item)}</b>.</>}
+      {pri.reason === "lower_half_first"
+        ? <>Start with the first six elements: <b>{pri.item} · {label(pri.item)}</b> is the lowest there ({lvl.name}). The levels above rest on it.</>
+        : <>The first six elements are all 4.0 or higher. Your lowest element overall is <b>{pri.item} · {label(pri.item)}</b>.</>}
     </p>
   );
 }
