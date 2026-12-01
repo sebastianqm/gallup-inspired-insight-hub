@@ -14,7 +14,7 @@ import { blocksQ, itemsQ, plansQ, scoresQ, teamsQ, waveShortLabel, wavesQ } from
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { HelpLabel } from "@/components/hu/Hint";
 import { pyramidPriority } from "@/lib/pyramid.rules";
-import { GallupPyramid, PyramidDiagnosis } from "@/components/hu/GallupPyramid";
+import { GallupPyramid, PyramidDiagnosis, TeamShape } from "@/components/hu/GallupPyramid";
 import { Button } from "@/components/ui/button";
 import { Empty, PageTitle, Panel, PrivacyHidden, fmt, signed } from "@/components/hu/kit";
 
@@ -183,6 +183,14 @@ function ManagerHome() {
             {!canPlan && !focusPlan && <p className="mt-2 text-xs text-primary-foreground/80">No approved activities for this area yet.</p>}
           </section>
         </div>
+      )}
+
+      {s && pyScores.length > 0 && (
+        <section className="rounded-3xl border bg-card p-6 shadow-[var(--shadow-card)]" aria-label="Team shape">
+          <h2 className="font-display text-xl font-bold"><HelpLabel help="Your team's 12 scores against the company. A dent shows where your team falls behind.">Team shape vs. company</HelpLabel></h2>
+          <p className="mt-1 text-sm text-muted-foreground">{strength ? <>Strongest: <b className="text-foreground">{strength.id} {label(strength.id)}</b>. </> : null}Focus: <b className="text-foreground">{s.focusItem} {label(s.focusItem)}</b>.</p>
+          <div className="mt-3"><TeamShape scores={pyScores} selected={s.focusItem} /></div>
+        </section>
       )}
 
       {/* 4 · What is already moving? */}
