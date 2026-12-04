@@ -2,11 +2,12 @@
 export type ForgetScope = "all" | "last";
 
 const FORGET = /\b(olv[ií]d(a|alo|ate|es|ar)|no (lo |la |los |las )?recuerdes|no (lo |la )?guardes|borra (eso|esto|lo que te)|forget|don'?t (remember|keep|store))\b/i;
+const REMINDER = /\b(no (?:te )?olvides|don'?t forget)\b/i;
 const ALL = /\b(todo|todas?|todos|everything|all)\b/i;
 
 /** A manager asking the Coach not to remember what they shared. */
 export function forgetIntent(message: string): ForgetScope | null {
-  if (!FORGET.test(message)) return null;
+  if (REMINDER.test(message) || !FORGET.test(message)) return null;
   return ALL.test(message) ? "all" : "last";
 }
 
