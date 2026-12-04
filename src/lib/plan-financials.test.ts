@@ -17,6 +17,14 @@ describe("planFinancials", () => {
     expect(p1!.blocks.find((b) => b.blockId === "FUP_01")!.benefit).toBe(0);
     expect(p2!.net).toBe(200);
   });
+  it("annualizes every plan time-cost line without changing annual benefit", () => {
+    const [p1, p2] = planFinancials(lines, blocks, 12 / 3);
+    expect(p1!.cost).toBe(440);
+    expect(p1!.benefit).toBe(300);
+    expect(p1!.net).toBe(-140);
+    expect(p1!.blocks[0]?.cost).toBe(400);
+    expect(p2!.cost).toBe(400);
+  });
   it("unknown cost makes plan cost and net unknown", () => {
     const [p] = planFinancials([{ plan_id: "P1", block_id: "X", cost: null }], []);
     expect(p!.cost).toBeNull();

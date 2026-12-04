@@ -421,7 +421,9 @@ export async function getManagerImpact(ctx: AuthContext) {
     if (error) throw new Error(`financial cost read: ${error.message}`);
     const lines = ((run?.results as any)?.cost_breakdown ?? []) as CostBreakdownLine[];
     timeInvested = managerTimeInvested(lines);
-    const pf = planFinancials(lines, (((run?.attribution as any)?.blocks ?? []) as { blockId: string; planIds: string[]; impact: number }[]));
+    const storedMonths = Number((run?.results as any)?.window_months ?? 1);
+    const annualFactor = 12 / (Number.isFinite(storedMonths) && storedMonths > 0 ? storedMonths : 1);
+    const pf = planFinancials(lines, (((run?.attribution as any)?.blocks ?? []) as { blockId: string; planIds: string[]; impact: number }[]), annualFactor);
     const [{ data: tp }, { data: bk }] = await Promise.all([
       db.from("plans").select("plan_id, created_at, focus_item").eq("team_id", viewRow.team_id),
       db.from("blocks").select("block_id, name").in("block_id", [...new Set(pf.flatMap((p) => p.blocks.map((b) => b.blockId)))]),

@@ -49,7 +49,7 @@ export function FinancialImpactPanel() {
 
           {(q.data?.plans.length ?? 0) > 0 && (
             <section className="mt-6">
-              <h3 className="text-sm font-bold"><HelpLabel help="What each plan cost in team time and the estimated benefit credited to its blocks. Follow-up pulses cost time but receive no credit.">Cost and benefit by plan</HelpLabel></h3>
+              <h3 className="text-sm font-bold"><HelpLabel help="Annual plan time cost and estimated annual benefit credited to each plan's blocks. Follow-up pulses cost time but receive no credit. The team AI budget is not assigned to a plan.">Annual cost and benefit by plan</HelpLabel></h3>
               <div className="mt-3 grid gap-4 lg:grid-cols-2">
                 {q.data!.plans.map((p) => {
                   const max = Math.max(p.cost ?? 0, p.benefit, 1);
@@ -79,7 +79,7 @@ export function FinancialImpactPanel() {
                   );
                 })}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">Plan costs below cover the survey window. Team totals above are per year. Cost is the time your team and you spent, valued at the team's average pay. Benefit is the estimated impact credited to each block; a block used in two plans splits its credit.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Plan costs and benefits below are per year. The AI budget is included once in team totals, not assigned to a plan. Cost is planned team time valued at average pay. A block used in two plans splits its benefit credit.</p>
             </section>
           )}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
