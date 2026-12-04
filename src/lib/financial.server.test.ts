@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { assumptionsRefinement, DEFAULT_ASSUMPTIONS, mapAssumptions, plansInWindow, type WindowBlockRow, type WindowPlanRow } from "./financial.rules";
+import { activeMemberCount, assumptionsRefinement, DEFAULT_ASSUMPTIONS, mapAssumptions, plansInWindow, type WindowBlockRow, type WindowPlanRow } from "./financial.rules";
 
 const snakeRow = {
   ad_coef: 0.34, ne_coef: 0, engaged_cutoff: 4.25, ad_cutoff: 2.75,
   turnover_gap_high: 0.21, turnover_gap_low: 0.51, turnover_split: 0.4,
-  absence_gap: 0.78, productivity_gap: 0.14, replacement_multiplier: 0.5,
-  working_days: 260, percentile_gap: 75, gm_bottom: 3.5, gm_top: 4.3,
+  absence_gap: 0.78, productivity_gap: 0.14, replacement_multiplier: 0.4,
+  ai_cost_per_team_month: 20, working_days: 260, percentile_gap: 75, gm_bottom: 3.5, gm_top: 4.3,
   include_turnover_absence: true,
 };
 
@@ -34,6 +34,18 @@ const plan = (over: Partial<WindowPlanRow>): WindowPlanRow => ({
 });
 const block = (over: Partial<WindowBlockRow>): WindowBlockRow => ({
   plan_id: "P1", position: 1, block_id: "REC_01", decision: "accepted", replaced_by_block_id: null, ...over,
+});
+
+describe("activeMemberCount", () => {
+  it("excludes managers and people who left on or before the follow-up wave", () => {
+    expect(activeMemberCount([
+      { is_manager: false, termination_date: null },
+      { is_manager: false, termination_date: "2026-05-12" },
+      { is_manager: false, termination_date: "2026-05-11" },
+      { is_manager: false, termination_date: "2025-11-07" },
+      { is_manager: true, termination_date: null },
+    ], "2026-05-11")).toBe(2);
+  });
 });
 
 describe("plansInWindow", () => {

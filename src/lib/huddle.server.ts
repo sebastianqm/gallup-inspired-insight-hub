@@ -86,7 +86,7 @@ function connectionSentence(strengths: { from: string | null; block_id: string; 
   if (!used.length) return "";
   const x = used.sort((a, b) => b.results - a.results)[0]!;
   const avg = Number(x.avg_change);
-  return ` ${x.from} > ${x.block_id} has ${x.results} past ${focus} results with an average change of ${avg >= 0 ? "+" : ""}${avg.toFixed(2)} (${x.evidence.toLowerCase()}; association, not proof).`;
+  return ` ${x.from} > ${x.block_id} has ${x.results} past ${focus} results with an average change of ${avg >= 0 ? "+" : ""}${avg.toFixed(2)} (${x.evidence.toLowerCase()}; observed after these plans).`;
 }
 /** SD of all comparable Follow-up changes (real and simulated). */
 export async function loadEvidenceSd() {

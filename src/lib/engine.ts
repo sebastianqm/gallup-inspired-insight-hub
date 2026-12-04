@@ -138,7 +138,7 @@ export function historySentence(blockId: string, focusItem: string, stat?: Block
   // No comparable result yet: never print "average change 0", which would read as a real result.
   if (!stat.outcomes || stat.avg_change === null) return `${base}; no comparable ${focusItem} result yet.`;
   const avg = (stat.avg_change >= 0 ? "+" : "") + stat.avg_change.toFixed(2);
-  return `${base}, average ${focusItem} change ${avg} (an association, not proof).`;
+  return `${base}, average ${focusItem} change ${avg} (observed after these plans).`;
 }
 
 export function scoreBlock(b: Block, focusItem: string, sourceIds: string[], learned = 0): Scored {

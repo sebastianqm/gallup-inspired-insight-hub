@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Empty, Label, Panel, Pill, Stat, fmt, money, signed } from "./kit";
 import { HelpLabel } from "./Hint";
-import { COST_FORMATS, COST_FORMAT_LABELS, type CostFormat } from "@/lib/financial.rules";
+import { COST_FORMATS, COST_FORMAT_LABELS, FINANCIAL_COPY, type CostFormat } from "@/lib/financial.rules";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type AdminData = Awaited<ReturnType<typeof getFinancialImpactAdmin>>;
@@ -39,23 +39,24 @@ export function FinancialAdmin({ blocks }: { blocks: { block_id: string; name: s
             </div>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <Stat label="Employees covered" value={String(d.org.employeesCovered)} help="Headcount of non-suppressed teams with a latest run." />
-              <Stat label="Lens A recovered" value={money(d.org.lensA)} help="Recovered disengagement cost (34% of salary per actively disengaged person, Gallup estimate)." />
-              <Stat label="Turnover savings" value={money(d.org.turnoverSavings)} help="Avoided replacement cost from lower expected turnover." />
-              <Stat label="Absenteeism savings" value={money(d.org.absenceSavings)} help="Value of avoided absence days." />
-              <Stat label="Total estimated impact" value={money(d.org.total)} />
-              <Stat label="Implementation cost" value={money(d.org.implementationCost)} />
-              <Stat label="Net" value={money(d.org.net)} tone={d.org.net > 0 ? "up" : d.org.net < 0 ? "down" : "flat"} />
+              <Stat label="Lens A recovered per year" value={money(d.org.lensA)} help="Recovered annual disengagement cost (34% of salary per actively disengaged person, Gallup estimate)." />
+              <Stat label="Turnover savings per year" value={money(d.org.turnoverSavings)} help="Avoided annual replacement cost from lower expected turnover." />
+              <Stat label="Absenteeism savings per year" value={money(d.org.absenceSavings)} help="Annual value of avoided absence days." />
+              <Stat label="Total estimated impact per year" value={money(d.org.total)} />
+              <Stat label="Implementation cost per year" value={money(d.org.implementationCost)} />
+              <Stat label="Net per year" value={money(d.org.net)} tone={d.org.net > 0 ? "up" : d.org.net < 0 ? "down" : "flat"} />
+              <Stat label={FINANCIAL_COPY.potentialLabel} value={money(d.org.potential)} help="Annual turnover and absence savings with a full engagement improvement share of 100%." />
               <Stat label="ROI" value={d.org.roi == null ? "n/a" : pct(d.org.roi)} />
             </div>
           </section>
 
           <section>
             <h2 className="mb-3 text-xl font-bold">By team</h2>
-            <p className="mb-4 text-sm text-muted-foreground">Cost = sessions x minutes / 60 x people x hourly rate x labor multiplier + materials. Hourly rate = team average salary / annual hours.</p>
+            <p className="mb-4 text-sm text-muted-foreground">Window plan time cost = sessions x minutes / 60 x people x hourly rate x labor multiplier + materials. Annual plan time cost = window cost x 12 / window months. Implementation cost per year = annual plan time cost + monthly AI budget x 12.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b text-xs text-muted-foreground">
-                  <tr>{["Team", "n", "GM change", "AD change", "Total", "Cost", "Net", "ROI", "Flags", "Last run", ""].map((h, i) => <th key={i} className="px-2 py-2 font-semibold">{h}</th>)}</tr>
+                  <tr>{["Team", "n", "GM change", "AD change", "Total / year", "Cost / year", "Net / year", "ROI", "Flags", "Last run", ""].map((h, i) => <th key={i} className="px-2 py-2 font-semibold">{h}</th>)}</tr>
                 </thead>
                 <tbody>
                   {d.teams.map((t) => (
@@ -163,12 +164,13 @@ const ASSUMPTION_FIELDS: { key: string; label: string; note: string; placeholder
   { key: "ne_coef", label: "Not engaged cost (% of salary)", note: "No published Gallup figure; kept at 0 for the most conservative view.", pct: true },
   { key: "engaged_cutoff", label: "Engaged cutoff (mean)", note: "GrandMean at or above which a person counts as Engaged." },
   { key: "ad_cutoff", label: "Actively disengaged cutoff (mean)", note: "GrandMean below which a person counts as Actively Disengaged." },
-  { key: "turnover_gap_high", label: "Turnover gap · high-turnover orgs", note: "Gallup meta-analysis: 51% less turnover in high-turnover organizations.", pct: true },
-  { key: "turnover_gap_low", label: "Turnover gap · low-turnover orgs", note: "Gallup meta-analysis: 21% less turnover in low-turnover organizations.", pct: true },
+  { key: "turnover_gap_high", label: "Turnover gap · high-turnover orgs", note: FINANCIAL_COPY.turnoverHighNote, pct: true },
+  { key: "turnover_gap_low", label: "Turnover gap · low-turnover orgs", note: FINANCIAL_COPY.turnoverLowNote, pct: true },
   { key: "turnover_split", label: "High/low turnover threshold", note: "Team annual turnover above this share uses the high-turnover gap.", pct: true },
   { key: "absence_gap", label: "Absenteeism gap", note: "Gallup meta-analysis: 78% lower absenteeism in top-quartile teams.", pct: true },
   { key: "productivity_gap", label: "Productivity gap (reference only)", note: "Gallup meta-analysis: 14% productivity difference. Shown as reference, never added to the total.", pct: true },
-  { key: "replacement_multiplier", label: "Replacement cost (% of salary)", note: "Estimated cost of replacing one person, as a share of salary." },
+  { key: "replacement_multiplier", label: "Replacement cost (% of salary)", note: FINANCIAL_COPY.replacementNote },
+  { key: "ai_cost_per_team_month", label: "AI budget per team per month", note: FINANCIAL_COPY.aiBudgetNote },
   { key: "working_days", label: "Working days per year", note: "Used to value one absence day from salary." },
   { key: "percentile_gap", label: "Percentile gap", note: "Percentile distance between bottom and top quartile when percentile data is available." },
   { key: "gm_bottom", label: "Bottom quartile GrandMean", note: "Placeholder until real quartile data exists.", placeholder: true },
@@ -238,9 +240,11 @@ function NetBreakdown({ t, includeTA }: { t: AdminData["teams"][number]; include
         <p><span className="font-semibold">2. Turnover savings</span> = exits avoided ({p.exits_avoided?.toFixed(3) ?? "—"}) × average salary × replacement multiplier = <b>{m(p.turnover_savings)}</b></p>
         <p><span className="font-semibold">3. Absence savings</span> = days saved ({p.days_saved?.toFixed(2) ?? "—"}) × average salary ÷ working days = <b>{m(p.absence_savings)}</b></p>
         <p className="text-xs text-muted-foreground">Exits avoided and days saved scale with the engagement improvement share ({p.impact_fraction == null ? "—" : `${(p.impact_fraction * 100).toFixed(1)}%`}).</p>
-        <p className="pt-1"><span className="font-semibold">Total</span> = {includeTA ? `${m(p.lens_a)} + ${m(p.turnover_savings)} + ${m(p.absence_savings)}` : `${m(p.lens_a)} (turnover and absence excluded by assumptions)`} = <b>{m(t.total_impact)}</b></p>
-        <p><span className="font-semibold">Net</span> = Total − Cost = {m(t.total_impact)} − {m(cost)} = <b>{m(t.net_impact)}</b></p>
-        <p><span className="font-semibold">ROI</span> = Net ÷ Cost = {t.roi == null ? "n/a (no cost)" : `${(t.roi * 100).toFixed(1)}%`}</p>
+        <p className="pt-1"><span className="font-semibold">Total per year</span> = {includeTA ? `${m(p.lens_a)} + ${m(p.turnover_savings)} + ${m(p.absence_savings)}` : `${m(p.lens_a)} (turnover and absence excluded by assumptions)`} = <b>{m(t.total_impact)}</b></p>
+        <p><span className="font-semibold">Implementation cost per year</span> = annual plan time cost ({m(t.plan_time_cost_annual)}) + annual AI budget ({m(t.ai_cost_annual)}) = <b>{m(cost)}</b>. Window plan time cost = {m(t.plan_time_cost_window)}; window = {t.window_months?.toFixed(2) ?? "—"} months.</p>
+        <p><span className="font-semibold">Net per year</span> = Total per year − Cost per year = {m(t.total_impact)} − {m(cost)} = <b>{m(t.net_impact)}</b></p>
+        <p><span className="font-semibold">ROI</span> = Net per year ÷ Cost per year = {t.roi == null ? "n/a (no cost)" : `${(t.roi * 100).toFixed(1)}%`}</p>
+        <p><span className="font-semibold">{FINANCIAL_COPY.potentialLabel}</span> = {m(p.potential_turnover_savings)} turnover + {m(p.potential_absence_savings)} absence = <b>{m((p.potential_turnover_savings ?? 0) + (p.potential_absence_savings ?? 0))}</b></p>
       </div>
     </details>
   );

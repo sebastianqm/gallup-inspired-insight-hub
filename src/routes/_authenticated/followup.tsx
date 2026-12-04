@@ -216,7 +216,7 @@ function FollowUp() {
       )}
       <details className="group rounded-3xl border bg-card p-5 shadow-[var(--shadow-card)]">
         <summary className="cursor-pointer list-none font-display text-lg font-bold">What we are learning <span className="text-sm font-normal text-muted-foreground">· costs and which activities go with better results</span></summary>
-        <p className="mt-2 text-xs text-muted-foreground">Based on synthetic data. These are associations, not proof that an activity caused a change.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Based on synthetic data. Results show changes observed after each activity.</p>
         {role === "Manager" && <div className="mt-4"><FinancialImpactPanel /></div>}
         <BlockAssociations effects={effects.data} name={name} />
       </details>
@@ -365,7 +365,7 @@ function BlockAssociations({ effects, name }: { effects: Awaited<ReturnType<type
     <Panel className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label>Block learning · team focus items</Label>
-        <span className="text-xs text-muted-foreground">Association, not proof.</span>
+        <span className="text-xs text-muted-foreground">Observed after plans using each block.</span>
       </div>
       <div className="overflow-x-auto"><table className="mt-3 w-full text-sm">
         <thead>

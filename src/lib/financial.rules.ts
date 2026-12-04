@@ -27,6 +27,57 @@ export function totalTimeCost(lines: CostBreakdownLine[], planCount: number, ove
   return lines.reduce((sum, l) => sum + (l.cost ?? 0), 0) + (planCount > 0 ? overhead : 0);
 }
 
+/** Non-manager employees who are still active on the follow-up wave date. */
+export function activeMemberCount(rows: { is_manager: boolean; termination_date: string | null }[], followDate: string): number {
+  return rows.filter((row) => !row.is_manager && (row.termination_date == null || row.termination_date > followDate)).length;
+}
+
+export function financialWindowMonths(baseDate: string, followDate: string): number {
+  const days = (Date.parse(`${followDate}T00:00:00Z`) - Date.parse(`${baseDate}T00:00:00Z`)) / 86_400_000;
+  return Math.max(1, days / 30.44);
+}
+
+export interface AnnualImplementationCost {
+  windowMonths: number;
+  planTimeCostWindow: number | null;
+  planTimeCostAnnual: number | null;
+  aiCostAnnual: number;
+  implementationCost: number | null;
+  aiLine: CostBreakdownLine;
+}
+
+/** Puts window-based plan time and annual benefits on the same 12-month basis. */
+export function annualImplementationCost(lines: CostBreakdownLine[], planCount: number, overhead: number, windowMonths: number, aiMonthly: number): AnnualImplementationCost {
+  const planTimeCostWindow = totalTimeCost(lines, planCount, overhead);
+  const planTimeCostAnnual = planTimeCostWindow == null ? null : planTimeCostWindow * (12 / windowMonths);
+  const aiCostAnnual = aiMonthly * 12;
+  return {
+    windowMonths,
+    planTimeCostWindow,
+    planTimeCostAnnual,
+    aiCostAnnual,
+    implementationCost: planTimeCostAnnual == null ? null : planTimeCostAnnual + aiCostAnnual,
+    aiLine: {
+      block_id: null,
+      label: "AI budget",
+      cost: aiCostAnnual,
+      formula: `$${aiMonthly.toFixed(2)} per team per month x 12 months = $${aiCostAnnual.toFixed(2)} per year`,
+    },
+  };
+}
+
+export const FINANCIAL_COPY = {
+  replacementNote: "Gallup: replacing a frontline employee costs about 40% of annual pay.",
+  aiBudgetNote: "AI budget per team. Heavy daily use costs about $2.70 a month at GPT-5 mini list prices.",
+  turnoverHighNote: "Gallup meta-analysis: 21% less turnover in high-turnover organizations (above 40% annual turnover).",
+  turnoverLowNote: "Gallup meta-analysis: 51% less turnover in low-turnover organizations.",
+  potentialLabel: "Potential per year if the team reaches top-quartile engagement",
+} as const;
+
+export function turnoverExplanation(a: { turnover_gap_high: number; turnover_gap_low: number; turnover_split: number }): string {
+  return `Gallup links top-quartile engagement to ${Math.round(a.turnover_gap_low * 100)}% less turnover in low-turnover organizations and ${Math.round(a.turnover_gap_high * 100)}% less in high-turnover organizations (above ${Math.round(a.turnover_split * 100)}% annual turnover).`;
+}
+
 export interface Assumptions {
   adCoef: number;
   neCoef: number;
@@ -38,6 +89,7 @@ export interface Assumptions {
   absenceGap: number;
   productivityGap: number;
   replacementMultiplier: number;
+  aiCostPerTeamMonth: number;
   workingDays: number;
   percentileGap: number;
   gmBottom: number;
@@ -55,7 +107,8 @@ export const DEFAULT_ASSUMPTIONS: Assumptions = {
   turnoverSplit: 0.4,
   absenceGap: 0.78,
   productivityGap: 0.14,
-  replacementMultiplier: 0.5,
+  replacementMultiplier: 0.4,
+  aiCostPerTeamMonth: 20,
   workingDays: 260,
   percentileGap: 75,
   gmBottom: 3.5,
@@ -95,6 +148,8 @@ export interface TeamImpact {
   turnoverSavings?: number;
   daysSaved?: number;
   absenceSavings?: number;
+  potentialTurnoverSavings?: number;
+  potentialAbsenceSavings?: number;
   total?: number;
   productivityReference?: number | null;
   grandMeanChange?: number;
@@ -121,6 +176,8 @@ export function computeTeamImpact(input: TeamImpactInput): TeamImpact {
   const turnoverSavings = exitsAvoided * avgSalary * a.replacementMultiplier;
   const daysSaved = headcount * absenceDays * a.absenceGap * impactFraction;
   const absenceSavings = (daysSaved * avgSalary) / a.workingDays;
+  const potentialTurnoverSavings = headcount * annualTurnover * turnoverGap * avgSalary * a.replacementMultiplier;
+  const potentialAbsenceSavings = (headcount * absenceDays * a.absenceGap * avgSalary) / a.workingDays;
 
   const total = lensA + (a.includeTurnoverAbsence ? turnoverSavings + absenceSavings : 0);
   const productivityReference =
@@ -137,6 +194,8 @@ export function computeTeamImpact(input: TeamImpactInput): TeamImpact {
     turnoverSavings,
     daysSaved,
     absenceSavings,
+    potentialTurnoverSavings,
+    potentialAbsenceSavings,
     total,
     productivityReference,
     grandMeanChange: follow.grandMean - base.grandMean,
@@ -243,6 +302,7 @@ export interface ManagerFinancialImpact {
   implementationCost: number | null;
   netImpact: number | null;
   roi: number | null;
+  potentialImpact: number | null;
   illustrative: boolean;
   measuredItems: string[];
   carriedItems: string[];
@@ -255,7 +315,7 @@ export function toManagerImpact(
   attribution: ManagerFinancialImpact["attribution"],
 ): ManagerFinancialImpact {
   if (!viewRow) {
-    return { status: "no_run", grandMeanChange: null, adPctChange: null, totalImpact: null, implementationCost: null, netImpact: null, roi: null, illustrative: true, measuredItems: [], carriedItems: [], attribution: [], createdAt: null };
+    return { status: "no_run", grandMeanChange: null, adPctChange: null, totalImpact: null, implementationCost: null, netImpact: null, roi: null, potentialImpact: null, illustrative: true, measuredItems: [], carriedItems: [], attribution: [], createdAt: null };
   }
   const num = (k: string) => (viewRow[k] == null ? null : Number(viewRow[k]));
   const list = (k: string) => (Array.isArray(viewRow[k]) ? (viewRow[k] as string[]) : []);
@@ -267,6 +327,7 @@ export function toManagerImpact(
     implementationCost: num("implementation_cost"),
     netImpact: num("net_impact"),
     roi: num("roi"),
+    potentialImpact: num("potential_impact"),
     illustrative: Boolean(viewRow["illustrative"]),
     measuredItems: list("measured_items"),
     carriedItems: list("carried_items"),
@@ -289,6 +350,7 @@ export function mapAssumptions(row: Record<string, unknown>): Assumptions {
     absenceGap: n("absence_gap"),
     productivityGap: n("productivity_gap"),
     replacementMultiplier: n("replacement_multiplier"),
+    aiCostPerTeamMonth: n("ai_cost_per_team_month"),
     workingDays: n("working_days"),
     percentileGap: n("percentile_gap"),
     gmBottom: n("gm_bottom"),

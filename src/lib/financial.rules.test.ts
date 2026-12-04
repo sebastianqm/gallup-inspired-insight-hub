@@ -3,10 +3,12 @@ import {
   attributeImpact,
   computeTeamImpact,
   DEFAULT_ASSUMPTIONS,
+  FINANCIAL_COPY,
   isIllustrative,
   roi,
   runIsIllustrative,
   toManagerImpact,
+  turnoverExplanation,
   type Mix,
 } from "./financial.rules";
 
@@ -34,7 +36,7 @@ describe("toManagerImpact", () => {
   const viewRow = {
     team_id: "T12", baseline_wave: "W0", followup_wave: "W2",
     grand_mean_change: "0.037", ad_pct_change: "-0.05", total_impact: "1545.83",
-    implementation_cost: "1800", net_impact: "-254.17", roi: "-0.141",
+    implementation_cost: "1800", net_impact: "-254.17", roi: "-0.141", potential_impact: "12000",
     illustrative: false, suppressed: false, created_at: "2026-10-24T00:00:00Z", run_id: "FIR_1",
     n: 10, measured_items: ["Q04"], carried_items: ["Q01"], block_observations: { REC_01: 21 },
   };
@@ -42,6 +44,7 @@ describe("toManagerImpact", () => {
     const out = toManagerImpact(viewRow, [{ blockId: "REC_01", blockName: "Recognition", impact: 772.92, share: 0.5, unattributed: false }]);
     expect(out.status).toBe("ok");
     expect(out.totalImpact).toBeCloseTo(1545.83);
+    expect(out.potentialImpact).toBeCloseTo(12000);
     expect(out.measuredItems).toEqual(["Q04"]);
     expect(out.attribution).toHaveLength(1);
   });
@@ -52,7 +55,7 @@ describe("toManagerImpact", () => {
       expect(json).not.toContain(forbidden);
     }
     expect(Object.keys(out).sort()).toEqual(
-      ["status", "grandMeanChange", "adPctChange", "totalImpact", "implementationCost", "netImpact", "roi", "illustrative", "measuredItems", "carriedItems", "attribution", "createdAt"].sort(),
+      ["status", "grandMeanChange", "adPctChange", "totalImpact", "implementationCost", "netImpact", "roi", "potentialImpact", "illustrative", "measuredItems", "carriedItems", "attribution", "createdAt"].sort(),
     );
   });
   it("marks suppressed runs and missing runs distinctly", () => {
@@ -86,10 +89,12 @@ describe("computeTeamImpact", () => {
     close(r.impactFraction, 0.125);
     close(r.turnoverGap, 0.51);
     close(r.exitsAvoided, 0.350625);
-    close(r.turnoverSavings, 10869.375);
+    close(r.turnoverSavings, 8695.5);
     close(r.daysSaved, 14.625);
     close(r.absenceSavings, 3487.5);
-    close(r.total, 56516.875);
+    close(r.potentialTurnoverSavings, 69564);
+    close(r.potentialAbsenceSavings, 27900);
+    close(r.total, 54343);
     expect(r.productivityReference).toBeNull();
   });
 
@@ -119,6 +124,26 @@ describe("computeTeamImpact", () => {
   it("F: percentiles override grand-mean change", () => {
     const r = computeTeamImpact({ ...baseInput, percentileBase: 40, percentileFollow: 70 });
     close(r.impactFraction, 0.4);
+  });
+
+  it("uses 40% replacement cost and computes T02 top-quartile turnover potential", () => {
+    expect(DEFAULT_ASSUMPTIONS.replacementMultiplier).toBe(0.4);
+    const r = computeTeamImpact({ ...baseInput, headcount: 11, avgSalary: 38000, annualTurnover: 0.42 });
+    close(r.potentialTurnoverSavings, 14747.04);
+  });
+});
+
+describe("financial UI copy", () => {
+  it("states the high and low turnover benchmarks in the correct order", () => {
+    expect(FINANCIAL_COPY.turnoverHighNote).toBe("Gallup meta-analysis: 21% less turnover in high-turnover organizations (above 40% annual turnover).");
+    expect(FINANCIAL_COPY.turnoverLowNote).toBe("Gallup meta-analysis: 51% less turnover in low-turnover organizations.");
+    expect(turnoverExplanation({ turnover_gap_high: 0.21, turnover_gap_low: 0.51, turnover_split: 0.4 })).toBe("Gallup links top-quartile engagement to 51% less turnover in low-turnover organizations and 21% less in high-turnover organizations (above 40% annual turnover).");
+  });
+
+  it("uses the approved replacement, AI and potential wording", () => {
+    expect(FINANCIAL_COPY.replacementNote).toBe("Gallup: replacing a frontline employee costs about 40% of annual pay.");
+    expect(FINANCIAL_COPY.aiBudgetNote).toBe("AI budget per team. Heavy daily use costs about $2.70 a month at GPT-5 mini list prices.");
+    expect(FINANCIAL_COPY.potentialLabel).toBe("Potential per year if the team reaches top-quartile engagement");
   });
 });
 

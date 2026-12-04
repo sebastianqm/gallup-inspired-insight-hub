@@ -2,7 +2,7 @@
 // Financial impact System Checks (engine suite, F1–F5). All read-only except F3,
 // which runs the real T12 calculation and proves the block ranking is untouched.
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { attributeImpact, blockTimeCost, computeTeamImpact, mapAssumptions, DEFAULT_ASSUMPTIONS, type Mix } from "./financial.rules";
+import { activeMemberCount, annualImplementationCost, attributeImpact, blockTimeCost, computeTeamImpact, financialWindowMonths, mapAssumptions, DEFAULT_ASSUMPTIONS, type Mix } from "./financial.rules";
 
 export interface FinancialCheckDef {
   name: string;
@@ -35,8 +35,8 @@ export function financialCheckDefs(): FinancialCheckDef[] {
           suppressed: false,
           a: DEFAULT_ASSUMPTIONS,
         });
-        const pass = close(impact.total ?? null, 56516.875, 1e-6);
-        return [pass, `expected total 56516.875, actual ${impact.total ?? "null"}`];
+        const pass = close(impact.total ?? null, 54343, 1e-6);
+        return [pass, `expected total 54343, actual ${impact.total ?? "null"}`];
       },
     },
     {
@@ -158,22 +158,32 @@ export function financialCheckDefs(): FinancialCheckDef[] {
         const lines: any[] = results.cost_breakdown ?? [];
         const blockLines = lines.filter(l => l.block_id != null);
         const failures: string[] = [];
-        let total = 0;
+        const followDate = String(inputs.waves?.followup?.date ?? "");
+        const { data: employeeRows, error: employeeError } = await db.from("employees").select("is_manager, termination_date").eq("team_id", "T12");
+        if (employeeError) throw new Error(`employees: ${employeeError.message}`);
+        const expectedMembers = activeMemberCount(employeeRows ?? [], followDate);
+        if (expectedMembers !== Number(inputs.members) || expectedMembers !== Number(results.members)) failures.push("active members");
         if (expected.length !== blockLines.length) failures.push("line count");
         for (let i = 0; i < expected.length; i++) {
           const e = expected[i], l = blockLines[i], d = drivers.get(e.id);
           if (!l || l.block_id !== e.id || l.plan_id !== e.plan || !d?.format || d.duration_minutes == null) { failures.push(e.id); continue; }
           const hourlyRate = Number(inputs.team_financials.avg_salary) / Number(inputs.assumptions.annual_hours);
           const v = blockTimeCost({ format: d.format, sessions: Number(d.sessions), durationMinutes: Number(d.duration_minutes), members: Number(inputs.members), hourlyRate, laborMultiplier: Number(inputs.assumptions.labor_cost_multiplier), materials: Number(d.materials_cost) });
-          total += v.cost;
           if (!close(v.cost, l.cost, .01) || !close(v.hours, l.hours, .01) || v.people !== l.people || l.members !== inputs.members || !close(hourlyRate, l.hourly_rate, 1e-6) || l.sessions !== d.sessions || l.format !== d.format || l.duration_minutes !== d.duration_minutes || l.labor_multiplier !== Number(inputs.assumptions.labor_cost_multiplier) || l.materials !== Number(d.materials_cost)) failures.push(e.id);
         }
         const overhead = inputs.plans?.length ? Number(inputs.assumptions.program_overhead_per_team) : 0;
-        total += overhead;
-        const overheadLines = lines.filter(l => l.block_id == null);
+        const overheadLines = lines.filter(l => l.block_id == null && l.label === "Program overhead");
         if (overhead > 0 ? overheadLines.length !== 1 || !close(overheadLines[0]?.cost, overhead, .01) : overheadLines.length !== 0) failures.push("overhead");
-        if (!close(total, results.implementation_cost, .01)) failures.push("total");
-        return [failures.length === 0, `${blockLines.length} block lines; recomputed ${total.toFixed(8)}, stored ${results.implementation_cost}; ${failures.length ? `MISMATCH: ${failures.join(", ")}` : "all costs match within 0.01 (read only)"}`];
+        const windowMonths = financialWindowMonths(String(inputs.waves?.baseline?.date), followDate);
+        const annual = annualImplementationCost(blockLines, inputs.plans?.length ?? 0, Number(inputs.assumptions.program_overhead_per_team), windowMonths, Number(inputs.assumptions.ai_cost_per_team_month));
+        const aiLines = lines.filter(l => l.block_id == null && l.label === "AI budget");
+        if (aiLines.length !== 1 || !close(aiLines[0]?.cost, annual.aiCostAnnual, .01)) failures.push("AI budget");
+        if (!close(annual.windowMonths, results.window_months, 1e-8)) failures.push("window months");
+        if (!close(annual.planTimeCostWindow, results.plan_time_cost_window, .01)) failures.push("window plan cost");
+        if (!close(annual.planTimeCostAnnual, results.plan_time_cost_annual, .01)) failures.push("annual plan cost");
+        if (!close(annual.aiCostAnnual, results.ai_cost_annual, .01)) failures.push("annual AI cost");
+        if (!close(annual.implementationCost, results.implementation_cost, .01)) failures.push("total");
+        return [failures.length === 0, `${blockLines.length} block lines; ${expectedMembers} active members; window ${windowMonths.toFixed(4)} months; annual plan ${annual.planTimeCostAnnual?.toFixed(2)}, AI ${annual.aiCostAnnual.toFixed(2)}, implementation ${annual.implementationCost?.toFixed(2)}; ${failures.length ? `MISMATCH: ${failures.join(", ")}` : "all costs match within 0.01 (read only)"}`];
       },
     },
   ];

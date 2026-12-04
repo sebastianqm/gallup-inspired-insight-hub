@@ -149,7 +149,7 @@ describe("learned score and evidence tie-break", () => {
     expect(historySentence("REC_02", "Q04")).toContain("No past Q04 results");
     const s = historySentence("REC_02", "Q04", { times_in_plans: 4, completed: 3, partial: 1, not_done: 0, outcomes: 4, avg_change: 0.25 });
     expect(s).toContain("4 past Q04 plans");
-    expect(s).toContain("an association, not proof");
+    expect(s).toContain("observed after these plans");
     expect(s).not.toMatch(/caus|prov/i);
   });
 });

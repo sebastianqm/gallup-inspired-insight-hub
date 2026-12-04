@@ -4,9 +4,12 @@
 import { createHash } from "node:crypto";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import {
+  activeMemberCount,
+  annualImplementationCost,
   attributeImpact,
-  blockTimeCost, managerTimeInvested, planFinancials, type PlanFinancial, totalTimeCost, COST_FORMATS, type CostBreakdownLine, type CostFormat,
+  blockTimeCost, managerTimeInvested, planFinancials, type PlanFinancial, COST_FORMATS, type CostBreakdownLine, type CostFormat,
   computeTeamImpact,
+  financialWindowMonths,
   runIsIllustrative,
   mapAssumptions,
   plansInWindow,
@@ -41,7 +44,14 @@ export interface FinancialResults {
   turnover_savings: number | null;
   days_saved: number | null;
   absence_savings: number | null;
+  potential_turnover_savings: number | null;
+  potential_absence_savings: number | null;
   productivity_reference: number | null;
+  window_months: number;
+  plan_time_cost_window: number | null;
+  plan_time_cost_annual: number | null;
+  ai_cost_annual: number;
+  members: number;
   missing_cost_blocks: string[];
   comparable_cycles: number;
   block_observations: Record<string, number>;
@@ -124,9 +134,9 @@ export async function runFinancialImpact(
   if (!fin) return { status: "missing_inputs" as FinancialRunStatus }; // never fall back to a default salary
   const assumptions = mapAssumptions(aRow as Record<string, unknown>);
   const headcount = Number(team.headcount);
-  const { count: memberCount, error: memberErr } = await db.from("employees").select("employee_id", { count: "exact", head: true }).eq("team_id", teamId).eq("is_manager", false);
-  if (memberErr || memberCount == null) throw new Error(`employees count: ${memberErr?.message ?? "missing count"}`);
-  const members = memberCount;
+  const { data: employeeRows, error: memberErr } = await db.from("employees").select("is_manager, termination_date").eq("team_id", teamId);
+  if (memberErr) throw new Error(`employees count: ${memberErr.message}`);
+  const members = activeMemberCount(employeeRows ?? [], followDate);
 
   const { data: cmp, error: cErr } = await (db.rpc as any)("team_engagement_comparison", { p_team: teamId, p_base: baseline, p_follow: followup });
   if (cErr) throw new Error(`team_engagement_comparison: ${cErr.message}`);
@@ -222,7 +232,6 @@ export async function runFinancialImpact(
 
   // Implementation cost across ALL live blocks of window plans (FUP blocks included: no credit, real cost)
   const liveBlockIds = [...new Set(windowPlans.flatMap((p) => p.blockIds))];
-  let implementationCost: number | null = 0;
   const missingCostBlocks: string[] = [];
   const costBreakdown: CostBreakdownLine[] = [];
   const hourlyRate = Number(fin.avg_salary) / Number(aRow.annual_hours);
@@ -251,8 +260,11 @@ export async function runFinancialImpact(
     }
   }
   const overhead = windowPlans.length ? Number(aRow.program_overhead_per_team) : 0;
-  implementationCost = totalTimeCost(costBreakdown, windowPlans.length, Number(aRow.program_overhead_per_team));
-  if (overhead > 0) costBreakdown.push({ block_id: null, label: "Program overhead", cost: overhead });
+  const windowMonths = financialWindowMonths(baseDate, followDate);
+  const annualCost = annualImplementationCost(costBreakdown, windowPlans.length, Number(aRow.program_overhead_per_team), windowMonths, assumptions.aiCostPerTeamMonth);
+  const implementationCost = annualCost.implementationCost;
+  if (overhead > 0) costBreakdown.push({ block_id: null, label: "Program overhead", cost: overhead, formula: `$${overhead.toFixed(2)} for the survey window` });
+  costBreakdown.push(annualCost.aiLine);
   const costInputs = { ...inputsBase, cost_drivers: driverSnapshot, plans: windowPlans };
   const netImpact = implementationCost == null ? null : (impact.total ?? 0) - implementationCost;
   const roiValue = netImpact == null ? null : roi(netImpact, implementationCost);
@@ -289,7 +301,14 @@ export async function runFinancialImpact(
     turnover_savings: impact.turnoverSavings ?? null,
     days_saved: impact.daysSaved ?? null,
     absence_savings: impact.absenceSavings ?? null,
+    potential_turnover_savings: impact.potentialTurnoverSavings ?? null,
+    potential_absence_savings: impact.potentialAbsenceSavings ?? null,
     productivity_reference: impact.productivityReference ?? null,
+    window_months: annualCost.windowMonths,
+    plan_time_cost_window: annualCost.planTimeCostWindow,
+    plan_time_cost_annual: annualCost.planTimeCostAnnual,
+    ai_cost_annual: annualCost.aiCostAnnual,
+    members,
     missing_cost_blocks: missingCostBlocks,
     cost_breakdown: costBreakdown,
     cost_method: "time-based v1",
@@ -366,10 +385,12 @@ export interface ManagerAssumptions {
   ad_coef: number;
   turnover_gap_high: number;
   turnover_gap_low: number;
+  turnover_split: number;
   absence_gap: number;
   gm_bottom: number;
   gm_top: number;
   replacement_multiplier: number;
+  ai_cost_per_team_month: number;
   working_days: number;
   include_turnover_absence: boolean;
 }
@@ -379,7 +400,7 @@ export async function getManagerImpact(ctx: AuthContext) {
   const [view, attr, asm] = await Promise.all([
     ctx.supabase.from("team_financial_impact_public").select("*"),
     (ctx.supabase.rpc as any)("my_team_financial_attribution"),
-    ctx.supabase.from("finance_assumptions").select("ad_coef, turnover_gap_high, turnover_gap_low, absence_gap, gm_bottom, gm_top, replacement_multiplier, working_days, include_turnover_absence").eq("id", true).single(),
+    ctx.supabase.from("finance_assumptions").select("ad_coef, turnover_gap_high, turnover_gap_low, turnover_split, absence_gap, gm_bottom, gm_top, replacement_multiplier, ai_cost_per_team_month, working_days, include_turnover_absence").eq("id", true).single(),
   ]);
   if (view.error) throw new Error(`team_financial_impact_public: ${view.error.message}`);
   if (attr.error) throw new Error(`my_team_financial_attribution: ${attr.error.message}`);
@@ -414,7 +435,7 @@ export async function getManagerImpact(ctx: AuthContext) {
 /** HR/Dev financial admin: org totals, per-team table, editable inputs and history. */
 export async function getAdminFinancialData(ctx: AuthContext) {
   const [runs, teams, fins, costs, asm, hist, scores] = await Promise.all([
-    ctx.supabase.from("financial_impact_runs").select("run_id, team_id, results, attribution, suppressed, illustrative, created_at").order("created_at", { ascending: false }),
+    ctx.supabase.from("financial_impact_runs").select("run_id, team_id, baseline_wave, followup_wave, results, attribution, suppressed, illustrative, created_at").order("created_at", { ascending: false }),
     ctx.supabase.from("teams").select("team_id, name, headcount").order("team_id"),
     ctx.supabase.from("team_financials").select("*"),
     ctx.supabase.from("block_costs").select("block_id, format, sessions, materials_cost"),
@@ -440,6 +461,9 @@ export async function getAdminFinancialData(ctx: AuthContext) {
     }
     return {
       team_id: t.team_id, name: t.name, headcount: t.headcount,
+      baseline_wave: r?.baseline_wave ?? null, followup_wave: r?.followup_wave ?? null,
+      members: num("members"), window_months: num("window_months"),
+      plan_time_cost_window: num("plan_time_cost_window"), plan_time_cost_annual: num("plan_time_cost_annual"), ai_cost_annual: num("ai_cost_annual"),
       n: num("n"), grand_mean_change: num("grand_mean_change"), ad_pct_change: num("ad_pct_change"),
       total_impact: num("total_impact"), implementation_cost: num("implementation_cost"),
       net_impact: num("net_impact"), roi: num("roi"),
@@ -447,6 +471,7 @@ export async function getAdminFinancialData(ctx: AuthContext) {
         cost_baseline: num("cost_baseline"), cost_followup: num("cost_followup"), lens_a: num("lens_a"),
         impact_fraction: num("impact_fraction"), exits_avoided: num("exits_avoided"), turnover_savings: num("turnover_savings"),
         days_saved: num("days_saved"), absence_savings: num("absence_savings"),
+        potential_turnover_savings: num("potential_turnover_savings"), potential_absence_savings: num("potential_absence_savings"),
       },
       illustrative: r?.illustrative ?? null, suppressed: r?.suppressed ?? null, last_run: r?.created_at ?? null,
       cost_breakdown: (r?.suppressed ? [] : res["cost_breakdown"] ?? []) as CostBreakdownLine[],
@@ -457,9 +482,10 @@ export async function getAdminFinancialData(ctx: AuthContext) {
   const lensA = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.lens_a ?? 0), 0);
   const turnover = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.turnover_savings ?? 0), 0);
   const absence = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.absence_savings ?? 0), 0);
+  const potential = visible.reduce((s, t) => s + Number((latest.get(t.team_id)?.results as any)?.potential_turnover_savings ?? 0) + Number((latest.get(t.team_id)?.results as any)?.potential_absence_savings ?? 0), 0);
   const org = {
     employeesCovered: visible.reduce((s, t) => s + t.headcount, 0),
-    lensA, turnoverSavings: turnover, absenceSavings: absence,
+    lensA, turnoverSavings: turnover, absenceSavings: absence, potential,
     total: sum("total_impact"), implementationCost: sum("implementation_cost"), net: sum("net_impact"),
     roi: sum("implementation_cost") !== 0 ? sum("net_impact") / sum("implementation_cost") : null,
   };

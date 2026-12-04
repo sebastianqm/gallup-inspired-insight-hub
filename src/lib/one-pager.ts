@@ -156,6 +156,6 @@ export async function buildOnePager(d: OnePagerInput) {
 
   // Footer
   doc.setDrawColor(...C.line); doc.line(M, 284, W - M, 284);
-  text(`Method: team means exclude the manager; groups under 5 respondents are hidden. ${d.respondents ? `${d.respondents} respondents. ` : ""}Changes are associations, not proof of cause. Synthetic demo data — not Gallup data.${d.financial && d.financial.total != null ? " Dollar figures use Gallup coefficients and are estimates." : ""}`, M, 288, { size: 6.5, c: C.muted, maxW: W - 2 * M });
+  text(`Method: team means exclude the manager; groups under 5 respondents are hidden. ${d.respondents ? `${d.respondents} respondents. ` : ""}Changes are observed after plans. Synthetic demo data, not Gallup data.${d.financial && d.financial.total != null ? " Dollar figures use Gallup coefficients and are estimates." : ""}`, M, 288, { size: 6.5, c: C.muted, maxW: W - 2 * M });
   return doc;
 }

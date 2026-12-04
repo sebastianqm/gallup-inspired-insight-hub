@@ -46,7 +46,7 @@ export function HomeTrend({ m, rows, waves, teamId, label }: HomeData) {
     </svg>
     <div className="min-h-12 rounded-xl bg-muted px-3 py-2 text-xs" role="status" data-testid="trend-point-readout">{selected ? info(selected) : `${t.view.label} · ${m.benchOn ? m.bench.label : 'Benchmark off'}`}</div>
     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-muted-foreground"><span>● Your team</span>{m.benchOn && <span>┄ {m.bench.label}</span>}<span className="rounded bg-mint px-2 text-mint-foreground">Viewing</span><span className="rounded border border-dashed px-2">Compared period</span>{t.pulses.length > 0 && <span className="text-lavender-foreground">○ Follow-up pulses</span>}</div>
-    <p className="mt-4 text-xs text-muted-foreground">Change after a plan is association, not proof.</p>
+    <p className="mt-4 text-xs text-muted-foreground">This chart shows the change observed after a plan.</p>
   </section>;
 }
 

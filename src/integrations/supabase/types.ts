@@ -1368,6 +1368,7 @@ export type Database = {
           absence_gap: number
           ad_coef: number
           ad_cutoff: number
+          ai_cost_per_team_month: number
           annual_hours: number
           engaged_cutoff: number
           gm_bottom: number
@@ -1392,6 +1393,7 @@ export type Database = {
           absence_gap?: number
           ad_coef?: number
           ad_cutoff?: number
+          ai_cost_per_team_month?: number
           annual_hours?: number
           engaged_cutoff?: number
           gm_bottom?: number
@@ -1415,6 +1417,7 @@ export type Database = {
           absence_gap?: number
           ad_coef?: number
           ad_cutoff?: number
+          ai_cost_per_team_month?: number
           annual_hours?: number
           engaged_cutoff?: number
           gm_bottom?: number
@@ -2975,6 +2978,7 @@ export type Database = {
           measured_items: Json | null
           n: number | null
           net_impact: number | null
+          potential_impact: number | null
           roi: number | null
           run_id: string | null
           suppressed: boolean | null

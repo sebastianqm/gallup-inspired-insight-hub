@@ -65,7 +65,7 @@ const statusHelp: Record<string, string> = {
   suspended: "Not available for new plans. Existing use and history are retained.",
   "Fits next": "This block links to the last step on the Action Graph.",
   "unsaved changes": "Your latest adjustments have not been saved.",
-  Supported: "Approved sources support the evidence shown; this is not proof of a causal effect.",
+  Supported: "Approved sources support the evidence shown.",
   Partial: "Approved evidence covers only part of this explanation.",
   "No approved evidence": "No approved source supports this block yet.",
 };

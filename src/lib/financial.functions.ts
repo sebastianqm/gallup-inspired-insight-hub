@@ -79,6 +79,7 @@ export const saveFinanceAssumptions = createServerFn({ method: "POST" })
       annual_hours: z.number().int().positive(),
       labor_cost_multiplier: z.number().min(1).max(3),
       program_overhead_per_team: z.number().min(0),
+      ai_cost_per_team_month: z.number().min(0),
     }).superRefine((v, ctx) => {
       const msg = assumptionsRefinement(v);
       if (msg) ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
