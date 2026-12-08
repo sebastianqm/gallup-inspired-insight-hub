@@ -111,12 +111,15 @@ export async function runFinancialImpact(
 
   let followup = opts.followupWave;
   if (!followup) {
-    const { data: ansWaves, error: aErr } = await db.from("survey_answers").select("wave_id").eq("team_id", teamId).limit(10000);
-    if (aErr) throw new Error(`survey_answers: ${aErr.message}`);
-    const present = new Set((ansWaves ?? []).map((r) => r.wave_id as string));
-    followup = (waves ?? [])
-      .filter((w) => present.has(w.wave_id) && (w.wave_date as string) > baseDate)
-      .sort((a, b) => String(b.wave_date).localeCompare(String(a.wave_date)))[0]?.wave_id;
+    // Check later waves newest first, one small query each, so a row cap can never hide the latest pulse.
+    const later = (waves ?? [])
+      .filter((w) => (w.wave_date as string) > baseDate)
+      .sort((a, b) => String(b.wave_date).localeCompare(String(a.wave_date)));
+    for (const w of later) {
+      const { count, error: aErr } = await db.from("survey_answers").select("response_id", { count: "exact", head: true }).eq("team_id", teamId).eq("wave_id", w.wave_id);
+      if (aErr) throw new Error(`survey_answers: ${aErr.message}`);
+      if ((count ?? 0) > 0) { followup = w.wave_id; break; }
+    }
   }
   if (!followup) return { status: "no_followup" as FinancialRunStatus };
   const followDate = byId.get(followup);
