@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gapBand, planCycle, planSteps, trendWindows } from './home-analysis.rules';
+import { gapBand, gapBarWidth, gapScale, planCycle, planSteps, trendWindows } from './home-analysis.rules';
 import { ITEM_IDS, type ScoreRow } from './timeframe.rules';
 
 describe('Home analysis rules', () => {
@@ -20,6 +20,16 @@ describe('Home analysis rules', () => {
   });
   it('five gap bands honor minus and plus 0.3 boundaries', () => {
     expect([-0.3, -0.1, 0, 0.1, 0.3].map(gapBand)).toEqual(['low', 'below', 'neutral', 'above', 'high']);
+  });
+  it('gap scale fits the largest difference on a symmetric tenth-point axis', () => {
+    expect(gapScale([-0.24, 0.27, null])).toBe(0.3);
+    expect(gapScale([0, null])).toBe(0.1);
+  });
+  it('gap bars use half the track at the scale boundary and keep small differences visible', () => {
+    expect(gapBarWidth(-0.24, 0.3)).toBe(40);
+    expect(gapBarWidth(0.3, 0.3)).toBe(50);
+    expect(gapBarWidth(0.01, 0.3)).toBeCloseTo(1.6667);
+    expect(gapBarWidth(0, 0.3)).toBe(0);
   });
   const plan = { status: 'accepted', plan_blocks: [{ block_id: 'B1', replaced_by_block_id: 'B2', decision: 'kept', position: 1 }, { block_id: 'B3', replaced_by_block_id: null, decision: 'removed', position: 2 }], events: [] as { block_id: string; event_type: string }[] };
   it('accepted and in-progress plans are in Act', () => {

@@ -6,3 +6,4 @@
 - [x] Add and run financial rule tests and the full test suite
 - [x] Recompute all 12 teams, verify System Checks and report the per-team results
 - [x] Adjust only Emily's historical demo months for mixed realistic trends; preserve W0, pulses and ROI, then verify her 12-month Home view
+- [x] Rebuild Home benchmark gaps as readable diverging bars with item names, scores and a useful takeaway; test and verify as Emily

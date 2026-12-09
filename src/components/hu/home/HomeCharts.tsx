@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { fmt, signed } from '../kit';
 import * as tf from '@/lib/timeframe.rules';
-import { trendWindows, gapBand } from '@/lib/home-analysis.rules';
+import { trendWindows, gapBand, gapBarWidth, gapScale } from '@/lib/home-analysis.rules';
 import { useHomeFilters } from './HomeFilters';
 import { Delta, levelName, panel, type HomeData } from './HomeFocus';
 
@@ -54,6 +54,10 @@ export function HomeBenchmark({ m, label }: HomeData) {
   const f = useHomeFilters(), [hover, setHover] = useState<string | null>(null);
   const mode = f.benchmarkMode, setMode = f.setBenchmarkMode;
   const selected = m.itemScores.find(s => s.id === (hover ?? f.selectedItem ?? f.focus ?? m.priority?.item));
+  const gapItems = m.itemScores.map(s => ({ ...s, gap: s.company == null ? null : s.team - s.company })).sort((a, b) => (a.gap ?? 0) - (b.gap ?? 0));
+  const scale = gapScale(gapItems.map(s => s.gap));
+  const largestBelow = gapItems.find(s => s.gap != null && s.gap < 0);
+  const largestAbove = [...gapItems].reverse().find(s => s.gap != null && s.gap > 0);
   const coord = (i: number, v: number, r = 120) => { const a = i * 2 * Math.PI / 12 - Math.PI / 2; return `${180 + Math.cos(a) * r * v / 5},${160 + Math.sin(a) * r * v / 5}`; };
   return <section className={cn(panel, 'flex flex-col')} aria-label="Team vs benchmark"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-display text-2xl font-bold">Team vs benchmark</h3><div role="group" aria-label="Benchmark view" className="flex rounded-full bg-muted p-1">{(['shape', 'gaps'] as const).map(key => <Button key={key} size="sm" variant={mode === key ? 'default' : 'ghost'} className="rounded-full" aria-pressed={mode === key} onClick={() => setMode(key)}>{key === 'shape' ? 'Shape' : 'Gaps'}</Button>)}</div></div><p className="mt-1 text-xs text-muted-foreground">{m.view.label} · {m.benchOn ? m.bench.label : 'Benchmark off'}</p>
     {mode === 'shape' ? <svg viewBox="0 0 360 325" className="mx-auto my-4 w-full max-w-sm" aria-label="12-item radar">
@@ -62,7 +66,21 @@ export function HomeBenchmark({ m, label }: HomeData) {
       {m.benchOn && <polygon points={m.itemScores.map((s, i) => coord(i, s.company ?? 0)).join(' ')} className="fill-none stroke-muted-foreground" strokeWidth="2" strokeDasharray="5 4" />}
       <polygon points={m.itemScores.map((s, i) => coord(i, s.team)).join(' ')} className="fill-primary/25 stroke-primary" strokeWidth="2.5" />
       {m.itemScores.map((s, i) => { const [x, y] = coord(i, 5, 146).split(',').map(Number); return <text key={s.id} x={x} y={(y ?? 0) + 4} textAnchor="middle" className={cn('cursor-pointer text-[12px] font-bold outline-none', selected?.id === s.id ? 'fill-primary underline' : 'fill-muted-foreground')} role="button" tabIndex={0} aria-label={`Select ${s.id} ${label(s.id)}`} onMouseEnter={() => setHover(s.id)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(s.id)} onBlur={() => setHover(null)} onClick={() => f.setSelectedItem(s.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f.setSelectedItem(s.id); } }}>{s.id}</text>; })}
-    </svg> : !m.benchOn ? <p className="my-auto py-16 text-center text-sm text-muted-foreground">Turn a benchmark on to see where the gaps are.</p> : <div className="my-5 space-y-1">{[...m.itemScores].sort((a, b) => (a.team - (a.company ?? a.team)) - (b.team - (b.company ?? b.team))).map(s => { const gap = s.company != null ? s.team - s.company : null; return <Button key={s.id} variant="ghost" aria-pressed={f.selectedItem === s.id} className={cn('grid h-auto w-full grid-cols-[3rem_minmax(0,1fr)_3.5rem] gap-2 rounded-lg px-2 py-2', f.selectedItem === s.id && 'bg-mint')} onMouseEnter={() => setHover(s.id)} onMouseLeave={() => setHover(null)} onClick={() => f.setSelectedItem(s.id)} aria-label={`Select ${s.id} ${label(s.id)}, gap ${signed(gap)}`}><span className="text-left text-xs font-bold">{s.id}</span><svg viewBox="0 0 160 12" className="h-3 w-full" aria-hidden><line x1="0" x2="160" y1="6" y2="6" className="stroke-border" strokeWidth="2" />{s.company != null && <><line x1={(s.team - 1) * 40} x2={(s.company - 1) * 40} y1="6" y2="6" className={gap != null && gap < 0 ? 'stroke-destructive' : 'stroke-success'} strokeWidth="4" /><circle cx={(s.company - 1) * 40} cy="6" r="4" className="fill-card stroke-muted-foreground" strokeWidth="2" /></>}<circle cx={(s.team - 1) * 40} cy="6" r="4" className="fill-primary" /></svg><span className={cn('text-right text-xs font-bold', gap != null && gap < 0 ? 'text-destructive' : 'text-success')}>{signed(gap)}</span></Button>; })}</div>}
+    </svg> : !m.benchOn ? <p className="my-auto py-16 text-center text-sm text-muted-foreground">Turn a benchmark on to see where the gaps are.</p> : <div className="my-5">
+      <div className="mb-5 rounded-2xl bg-lavender/60 p-4 text-sm leading-relaxed text-lavender-foreground" data-testid="gap-takeaway">
+        <p className="text-xs font-extrabold uppercase tracking-wide">What stands out</p>
+        <p className="mt-1">{largestBelow ? <><b>{largestBelow.id} {label(largestBelow.id)}</b> is furthest below {m.bench.label} ({signed(largestBelow.gap)}).</> : <>No item is below {m.bench.label}.</>}{largestAbove ? <> <b>{largestAbove.id} {label(largestAbove.id)}</b> is furthest above ({signed(largestAbove.gap)}).</> : null}</p>
+      </div>
+      <div className="mb-2 grid grid-cols-[minmax(0,1.2fr)_minmax(5rem,1fr)_3.5rem] items-end gap-2 px-2 text-[10px] font-semibold text-muted-foreground">
+        <span>Item · team vs benchmark</span><span className="relative flex justify-between"><span>−{scale.toFixed(2)}</span><span className="absolute left-1/2 -translate-x-1/2">0</span><span>+{scale.toFixed(2)}</span></span><span className="text-right">Gap</span>
+      </div>
+      <div className="space-y-1">{gapItems.map(s => <Button key={s.id} variant="ghost" aria-pressed={f.selectedItem === s.id} className={cn('grid h-auto w-full grid-cols-[minmax(0,1.2fr)_minmax(5rem,1fr)_3.5rem] items-center gap-2 whitespace-normal rounded-xl px-2 py-2.5', f.selectedItem === s.id && 'bg-mint')} onMouseEnter={() => setHover(s.id)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(s.id)} onBlur={() => setHover(null)} onClick={() => f.setSelectedItem(s.id)} aria-label={`Select ${s.id} ${label(s.id)}: your team ${fmt(s.team, 2)}, ${m.bench.label} ${fmt(s.company, 2)}, gap ${signed(s.gap)}`}>
+        <span className="min-w-0 text-left"><span className="block text-xs leading-tight"><b>{s.id}</b> <span className="font-medium">{label(s.id)}</span></span><span className="mt-1 block text-[10px] tabular-nums text-muted-foreground">{fmt(s.team, 2)} vs {fmt(s.company, 2)}</span></span>
+        <span className="relative flex h-5 items-center" aria-hidden><span className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-muted" /><span className="absolute left-1/2 top-0 h-full w-px bg-muted-foreground/50" />{s.gap != null && s.gap !== 0 && <span className={cn('absolute top-1/2 h-2.5 -translate-y-1/2 rounded-full', s.gap < 0 ? 'right-1/2 bg-peach-foreground' : 'left-1/2 bg-success')} style={{ width: `${gapBarWidth(s.gap, scale)}%` }} />}</span>
+        <span className={cn('text-right text-sm font-extrabold tabular-nums', s.gap != null && s.gap < 0 ? 'text-destructive' : s.gap != null && s.gap > 0 ? 'text-success' : 'text-muted-foreground')}>{signed(s.gap)}</span>
+      </Button>)}</div>
+      <p className="mt-3 text-center text-[10px] text-muted-foreground">Bars show the difference in average score. Left is below {m.bench.label}; right is above.</p>
+    </div>}
     <div className="mt-auto rounded-2xl bg-muted p-3 text-xs leading-relaxed" role="status" data-testid="benchmark-readout">{selected ? <><b>{selected.id} {label(selected.id)}</b> · {fmt(selected.team, 2)}{m.benchOn && selected.company != null ? <> vs {m.bench.label} {fmt(selected.company, 2)} ({signed(selected.team - selected.company)})</> : ' · Benchmark off'}</> : 'No reportable results'}</div>
   </section>;
 }
