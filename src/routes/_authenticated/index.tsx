@@ -68,6 +68,12 @@ function ManagerHome() {
   const pyScores = m.itemScores;
   const pyPri = m.priority;
   const focusArea = area ?? pyPri?.item ?? null;
+  const initializedItemTeam = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pyPri?.item || initializedItemTeam.current === teamId) return;
+    initializedItemTeam.current = teamId;
+    filters.setSelectedItem(pyPri.item);
+  }, [teamId, pyPri?.item, filters.setSelectedItem]);
   const signal = useQuery({ queryKey: ["analyze", teamId, focusArea ?? ""], queryFn: () => analyzeTeam({ data: { teamId, ...(focusArea ? { focusItem: focusArea } : {}) } }), placeholderData: (p) => p, enabled: !scores.isLoading && !companyQ.isLoading });
   const label = (id?: string) => items?.find((i) => i.item_id === id)?.short_label ?? id;
 

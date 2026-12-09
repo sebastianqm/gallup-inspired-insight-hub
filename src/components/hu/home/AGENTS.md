@@ -1,5 +1,5 @@
 # Home presentation
-- Home sections share HomeFilters and timeframe.rules; tested home-analysis.rules handles shared full-survey windows, supplemental pulse plot points, heatmap bands, and cycle presentation so selection stays independent of focus and never changes agent behavior.
+- Home sections share HomeFilters and timeframe.rules; tested home-analysis.rules handles shared full-survey windows, supplemental pulse plot points, heatmap bands, and cycle presentation so selection stays independent of focus and never changes agent behavior. Home initially selects the Gallup priority item for the trend; the explicit all-12 view is labeled Overall engagement so its change is never mistaken for one item's change.
 - Home analyst uses tested home-analyst.rules templates over existing data; provenance labels equivalent SQL as unexecuted, and shared chooser/chart state makes actions real without agent changes.
 - Home is the only manager analytics page; /insights redirects and MERGED_INTO_HOME hides it, for one clear view.
 - Home owns the analyst panel's expansion state, initially collapsed, so its header shortcut opens and focuses the input while hiding content preserves questions and answers.
