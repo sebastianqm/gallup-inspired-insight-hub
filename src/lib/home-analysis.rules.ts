@@ -1,13 +1,12 @@
 import * as tf from './timeframe.rules';
 
-/** Shared filters, counted on an item's own surveys when selected, including pulses. */
+/** Every headline metric uses the shared full-survey windows; item pulses are supplemental plot points only. */
 export function trendWindows(rows: tf.ScoreRow[], teamId: string, waves: tf.WaveRow[], item: string | null, range: tf.RangeKey, compare: tf.CompareKey) {
   const full = tf.fullSurveys(rows, teamId, waves);
-  const own = item ? tf.itemSurveys(rows, teamId, item, waves) : full;
-  const view = tf.viewWindow(own, range, waves);
-  const cmp = tf.compareWindow(own, view.ids, compare, waves);
+  const view = tf.viewWindow(full, range, waves);
+  const cmp = tf.compareWindow(full, view.ids, compare, waves);
   const history = full.slice(-24);
-  const pulses = item ? own.filter(id => !full.includes(id) && ['W1', 'W2'].includes(id)) : [];
+  const pulses = item ? tf.itemSurveys(rows, teamId, item, waves).filter(id => !full.includes(id) && ['W1', 'W2'].includes(id)) : [];
   return { view, cmp, history, pulses };
 }
 

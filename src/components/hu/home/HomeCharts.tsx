@@ -18,10 +18,7 @@ export function HomeTrend({ m, rows, waves, teamId, label }: HomeData) {
   const t = trendWindows(rows, teamId, waves, item, f.range, f.compare);
   const val = (ids: string[], teams = [teamId]) => item ? tf.itemValue(rows, teams, item, ids) : tf.engagement(rows, teams, ids);
   const value = val(t.view.ids), prev = t.cmp.available ? val(t.cmp.ids) : null;
-  // Pulse observations are team-only; benchmark averages always use matching full surveys.
-  const fullView = t.view.ids.filter(id => t.history.includes(id));
-  const hasPulseInView = t.view.ids.some(id => t.pulses.includes(id));
-  const bench = m.benchOn && !hasPulseInView ? val(fullView, m.bench.teamIds) : null;
+  const bench = m.benchOn ? val(t.view.ids, m.bench.teamIds) : null;
   const delta = value != null && prev != null ? value - prev : null, gap = value != null && bench != null ? value - bench : null;
   const name = item ? label(item) : 'Engagement';
   const ids = [...t.history, ...t.pulses];
@@ -33,7 +30,8 @@ export function HomeTrend({ m, rows, waves, teamId, label }: HomeData) {
   const bands = (win: string[], kind: string) => { const pts = plot.filter(p => win.includes(p.id)); if (!pts.length) return null; return <rect x={(pts[0]?.x ?? 45) - 10} y="22" width={(pts.at(-1)?.x ?? 45) - (pts[0]?.x ?? 45) + 20} height="217" rx="5" className={kind} />; };
   return <section id="home-trend" className={cn(panel, 'scroll-mt-32')} aria-label="Trend">
     <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-bold text-muted-foreground">{item ? `${item} · ${levelName(item)}` : 'Engagement · all 12 items'}</p><h3 className="mt-1 font-display text-2xl font-bold">{name} over time</h3></div><Button variant={item ? 'outline' : 'secondary'} size="sm" className="rounded-full" aria-pressed={!item} onClick={() => { f.setSelectedItem(null); setActive(null); }}>All 12 items</Button></div>
-    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{name} averaged {fmt(value, 2)} for {t.view.label}{delta != null ? `, ${tf.direction(delta) === 'up' ? 'up' : tf.direction(delta) === 'down' ? 'down' : 'about flat'} ${Math.abs(delta).toFixed(2)} vs ${t.cmp.label}` : `; ${t.cmp.reason ?? 'no comparison available'}`}{gap != null ? `, and ${Math.abs(gap).toFixed(2)} ${gap >= 0 ? 'above' : 'below'} ${m.bench.label}` : hasPulseInView && m.benchOn ? '. Pulses are team only; no same-window benchmark' : m.benchOn ? '' : '. Benchmark off'}.</p>
+    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{name} averaged {fmt(value, 2)} for {t.view.label}{delta != null ? `, ${tf.direction(delta) === 'up' ? 'up' : tf.direction(delta) === 'down' ? 'down' : 'about flat'} ${Math.abs(delta).toFixed(2)} vs ${t.cmp.label}` : `; ${t.cmp.reason ?? 'no comparison available'}`}{gap != null ? `, and ${Math.abs(gap).toFixed(2)} ${gap >= 0 ? 'above' : 'below'} ${m.bench.label}` : m.benchOn ? '' : '. Benchmark off'}.</p>
+    {item && t.pulses.length > 0 && <p className="mt-2 rounded-xl bg-lavender/60 px-3 py-2 text-xs leading-relaxed text-lavender-foreground">Average, change and benchmark use the same full-survey window as the pyramid. Follow-up pulses are extra points on the chart only.</p>}
     <div className="my-5 grid grid-cols-3 gap-2"><div className="rounded-xl bg-muted p-3"><p className="text-[10px] text-muted-foreground">Average · {t.view.label}</p><b className="font-display text-xl">{fmt(value, 2)}</b></div><div className="rounded-xl bg-muted p-3"><p className="text-[10px] text-muted-foreground">Change vs {t.cmp.label}</p><Delta value={delta} /></div><div className="rounded-xl bg-muted p-3"><p className="text-[10px] text-muted-foreground">Gap to {m.benchOn ? m.bench.label : 'benchmark off'}</p><Delta value={gap} /></div></div>
     <svg viewBox="0 0 720 285" className="block w-full" aria-label={`${name}, last 24 full surveys${t.pulses.length ? ' and follow-up pulses' : ''}`}>
       {bands(t.view.ids, 'fill-mint/65')}{bands(t.cmp.ids, 'fill-muted/40 stroke-muted-foreground/40 [stroke-dasharray:4_4]')}{bands(t.pulses, 'fill-lavender/65')}

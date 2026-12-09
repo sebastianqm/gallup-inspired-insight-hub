@@ -8,14 +8,23 @@ describe('Home analysis rules', () => {
   it('all-12 latest uses baseline, never an item-only pulse', () => {
     expect(trendWindows(rows, 'T1', waves, null, 'latest', 'previous').view.ids).toEqual(['W0']);
   });
-  it('item latest counts its pulses and compares against its previous survey', () => {
-    const t = trendWindows(rows, 'T1', waves, 'Q04', 'latest', 'previous');
-    expect(t.view.ids).toEqual(['W2']); expect(t.cmp.ids).toEqual(['W1']); expect(t.pulses).toEqual(['W1', 'W2']);
+  it('every item uses the same latest full-survey and comparison windows as all 12', () => {
+    const shared = trendWindows(rows, 'T1', waves, null, 'latest', 'previous');
+    for (const item of ITEM_IDS) {
+      const t = trendWindows(rows, 'T1', waves, item, 'latest', 'previous');
+      expect(t.view.ids).toEqual(shared.view.ids);
+      expect(t.cmp.ids).toEqual(shared.cmp.ids);
+    }
+    expect(shared.view.ids).toEqual(['W0']);
+    expect(shared.cmp.ids).toEqual(['H1']);
+    expect(trendWindows(rows, 'T1', waves, 'Q04', 'latest', 'previous').pulses).toEqual(['W1', 'W2']);
   });
-  it('suppressed pulses are excluded', () => {
-    expect(trendWindows(rows.map(r => r.wave_id === 'W2' ? { ...r, suppressed: true } : r), 'T1', waves, 'Q04', 'latest', 'previous').view.ids).toEqual(['W1']);
+  it('suppressed pulses disappear from the plot without changing the shared window', () => {
+    const t = trendWindows(rows.map(r => r.wave_id === 'W2' ? { ...r, suppressed: true } : r), 'T1', waves, 'Q04', 'latest', 'previous');
+    expect(t.view.ids).toEqual(['W0']);
+    expect(t.pulses).toEqual(['W1']);
   });
-  it('insufficient item history remains unavailable rather than silently changing comparison', () => {
+  it('insufficient full-survey history remains unavailable rather than silently changing comparison', () => {
     expect(trendWindows(rows, 'T1', waves, 'Q04', '6', 'last_year').cmp.available).toBe(false);
   });
   it('five gap bands honor minus and plus 0.3 boundaries', () => {
