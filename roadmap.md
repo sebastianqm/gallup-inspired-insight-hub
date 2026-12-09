@@ -5,3 +5,4 @@
 - [x] Correct financial member counts, replacement and AI assumptions, annual cost basis, potential savings and UI wording
 - [x] Add and run financial rule tests and the full test suite
 - [x] Recompute all 12 teams, verify System Checks and report the per-team results
+- [x] Adjust only Emily's historical demo months for mixed realistic trends; preserve W0, pulses and ROI, then verify her 12-month Home view
