@@ -8,3 +8,4 @@
 - [x] Adjust only Emily's historical demo months for mixed realistic trends; preserve W0, pulses and ROI, then verify her 12-month Home view
 - [x] Rebuild Home benchmark gaps as readable diverging bars with item names, scores and a useful takeaway; test and verify as Emily
 - [x] Use the same full-survey windows for every Home item headline and change; keep pulses as supplemental plot points and verify Q04 as Emily
+- [x] Make every manager-facing Action Plan Builder step use clear action names and simple guidance, hiding internal block IDs in cards, explanations, checks and proposals

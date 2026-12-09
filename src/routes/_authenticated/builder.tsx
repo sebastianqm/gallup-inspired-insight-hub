@@ -33,7 +33,7 @@ import { Empty, PageTitle, Panel, Pill } from "@/components/hu/kit";
 import { EvidenceCards, askHuddle } from "@/components/hu/ChatPanel";
 import { ProposalReviewDialog } from "@/components/hu/ProposalReviewDialog";
 import { canEditPlan, canDeletePlan, canRejectRecommendation, planStage, followUpDate, FOLLOW_UP_QUESTIONS } from "@/lib/lifecycle.rules";
-import { WIZARD_STEPS, entryStep, adjustBlocker, scheduleBlocker, canJumpTo } from "@/lib/plan-wizard.rules";
+import { WIZARD_STEPS, entryStep, adjustBlocker, scheduleBlocker, canJumpTo, friendlyActionText } from "@/lib/plan-wizard.rules";
 import { cn, planNumber } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/builder")({
@@ -49,14 +49,14 @@ export const Route = createFileRoute("/_authenticated/builder")({
       { title: "Action Plan Builder — HuddleUp" },
       { name: "description", content: "A guided five-step flow: focus area, recommendation, adjust, schedule, review and accept." },
       { property: "og:title", content: "Action Plan Builder — HuddleUp" },
-      { property: "og:description", content: "Build and adjust your team's action plan from approved blocks." },
+      { property: "og:description", content: "Build a simple team plan with clear actions, dates and owners." },
     ],
   }),
   component: Builder,
 });
 
 type Step = { uid: string; block_id: string; due_date: string; owner: string; note: string };
-type BlockRow = { block_id: string; name: string; actor: string | null; duration_minutes: number | null; q12_item: string; measurement: string | null; evidence_strength?: string | null; evidence_note?: string | null; eligibility_rules?: { measurement_window_weeks?: number } | null };
+type BlockRow = { block_id: string; name: string; actor: string | null; duration_minutes: number | null; q12_item: string; measurement: string | null; objective: string | null; instructions: string | null; evidence_strength?: string | null; evidence_note?: string | null; eligibility_rules?: { measurement_window_weeks?: number } | null };
 
 const addDays = (d: number) => {
   const t = new Date();
@@ -159,14 +159,22 @@ function Builder() {
   const hardOk = checks.filter((c) => c.hard).every((c) => c.pass) && (steps.length !== 5 || !!exceptionReason.trim());
   const last = seq[seq.length - 1];
   const followUpPreview = steps.length ? ((plan as { follow_up_date?: string | null } | undefined)?.follow_up_date ?? followUpDate(steps, (blocks ?? []).filter((b) => seq.includes(b.block_id)) as never)) : null;
+  const measurementWeeks = steps.length ? Math.max(6, ...steps.map(s => Number(byId(s.block_id)?.eligibility_rules?.measurement_window_weeks) || 0)) : 6;
   const library = (blocks ?? []).filter((b) => eligIds.includes(b.block_id)) as BlockRow[];
   const totalMin = steps.reduce((a, s) => a + (byId(s.block_id)?.duration_minutes ?? 0), 0);
-  const itemLabel = (id?: string | null) => items.find((i) => i.item_id === id)?.short_label ?? id ?? "";
+  const itemLabel = (id?: string | null) => items.find((i) => i.item_id === id)?.short_label ?? "Focus area";
+  const actionText = (text: string) => friendlyActionText(text, blocks ?? [], items);
+  const actionNames = Object.fromEntries((blocks ?? []).map((b) => [b.block_id, b.name]));
+  const checkLabels: Record<string, string> = {
+    size: "Number of actions", first_focus: "First action", unique: "No repeated actions", eligibility: "Actions available",
+    graph: "Action order", requires_prior: "An earlier action is needed", requires_in_plan: "A companion action is needed",
+    optional_first: "Choose a different first action", basic_needs_first: "Start with basic needs", "5-action exception reason": "Explain why this plan needs 5 actions",
+  };
 
   function addBlock(id: string, at = steps.length) {
     if (!editable) return;
-    if (steps.length >= maxBlocks) { toast.error(`A plan holds up to ${maxBlocks} blocks. Remove one first.`); return; }
-    if (seq.includes(id)) { toast.error("That block is already in the plan."); return; }
+    if (steps.length >= maxBlocks) { toast.error(`A plan can have up to ${maxBlocks} actions. Remove one first.`); return; }
+    if (seq.includes(id)) { toast.error("That action is already in the plan."); return; }
     const next = [...steps];
     next.splice(at, 0, { uid: uid(), block_id: id, due_date: addDays(7 * (at + 1)), owner: "", note: "" });
     update(next);
@@ -240,6 +248,7 @@ function Builder() {
 
   const step3Blocker = adjustBlocker(checks, exception && steps.length === 5, exceptionReason);
   const step4Blocker = scheduleBlocker(steps);
+  const step3BlockerLabel = step3Blocker ? checkLabels[step3Blocker] ?? actionText(step3Blocker) : null;
   const draggingBlock = dragging ? byId(dragging.startsWith("lib:") ? dragging.slice(4) : steps.find((s) => s.uid === dragging)?.block_id ?? "") : undefined;
 
   // Built lazily: it dereferences the selected plan, which does not exist on step 1.
@@ -248,18 +257,18 @@ function Builder() {
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         {/* Library */}
         <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved blocks for your team</div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Actions you can use</div>
           {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
           {library.map((b) => (
             <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={seq.some(id => isEdge(edges, id, b.block_id)) && !seq.includes(b.block_id)} trial={seq.some(id => edges.some(e=>e.from_block_id===id && e.to_block_id===b.block_id && e.trial))} onAdd={() => addBlock(b.block_id)} />
           ))}
-          {!eligible.isLoading && library.length === 0 && <Empty>No eligible blocks for this team.</Empty>}
-          <p className="text-xs text-muted-foreground">Drag a block into the plan or tap +. “Fits next” marks blocks that link from your last step.</p>
+          {!eligible.isLoading && library.length === 0 && <Empty>No actions are available for this team yet.</Empty>}
+          <p className="text-xs text-muted-foreground">Drag an action into your plan or tap +. “Fits next” means it works well after your last action.</p>
           {propose ? (
             <form className="space-y-2 rounded-xl border bg-card p-3" onSubmit={(e) => { e.preventDefault(); proposeMut.mutate(); }}>
-              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propose a new block</div>
-              <label className="text-xs font-semibold">Q12 area<select required aria-label="Proposal area" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" value={propose.area} onChange={e => setPropose({ ...propose, area: e.target.value })}><option value="">Select an area</option>{items.map(i => <option key={i.item_id} value={i.item_id}>{i.item_id} · {i.short_label}</option>)}</select></label>
-              <Input required aria-label="Block name" placeholder="Name, e.g. Peer recognition circle" value={propose.name} onChange={(e) => setPropose({ ...propose, name: e.target.value })} />
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Suggest a new action</div>
+              <label className="text-xs font-semibold">Area to improve<select required aria-label="Proposal area" className="mt-1 w-full rounded-lg border bg-background p-2 text-sm" value={propose.area} onChange={e => setPropose({ ...propose, area: e.target.value })}><option value="">Select an area</option>{items.map(i => <option key={i.item_id} value={i.item_id}>{i.short_label}</option>)}</select></label>
+              <Input required aria-label="Action name" placeholder="Name, e.g. Peer recognition circle" value={propose.name} onChange={(e) => setPropose({ ...propose, name: e.target.value })} />
               <Textarea required aria-label="Why it helps" rows={2} placeholder="Why would this help your team?" value={propose.objective} onChange={(e) => setPropose({ ...propose, objective: e.target.value })} />
               <Textarea required minLength={10} aria-label="How it works" rows={2} placeholder="How would you run it?" value={propose.instructions} onChange={(e) => setPropose({ ...propose, instructions: e.target.value })} />
               <Input aria-label="Duration in minutes" type="number" min={5} max={240} placeholder="Minutes" value={propose.duration} onChange={(e) => setPropose({ ...propose, duration: e.target.value })} />
@@ -267,10 +276,10 @@ function Builder() {
                 <Button size="sm" type="submit" disabled={proposeMut.isPending}>{proposeMut.isPending ? "AI reviewing similarity…" : "Submit for review"}</Button>
                 <Button size="sm" variant="ghost" type="button" onClick={() => setPropose(null)}>Cancel</Button>
               </div>
-              <p className="text-xs text-muted-foreground">Unique proposals are automatically approved within the active-block limit. Similar proposals wait for HR / Dev.</p>
+              <p className="text-xs text-muted-foreground">New actions can be approved automatically when there is space. Similar proposals wait for HR / Dev.</p>
             </form>
           ) : (
-            <Button help="Suggest a block for a Q12 area. AI checks for similar active and historical blocks before rule-based approval." variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Propose a new block</Button>
+            <Button help="Suggest an action for an area. AI checks for similar current and past actions before the approval rules run." variant="outline" size="sm" className="w-full" onClick={() => setPropose({ name: "", objective: "", instructions: "", duration: "", area: focus ?? "" })}><Plus /> Suggest a new action</Button>
           )}
           {(proposeMut.isPending || proposeMut.data || proposeMut.error) && <Button variant="outline" size="sm" className="w-full" onClick={() => setReviewOpen(true)}><Sparkles />{proposeMut.isPending ? "View AI review" : "View review decision"}</Button>}
         </aside>
@@ -281,10 +290,10 @@ function Builder() {
             <span className="font-semibold text-muted-foreground">Plan #{planNumber(plans.data, plan!.plan_id) ?? plan!.plan_id}</span>
             <Pill tone="navy">{planStage(plan!).replace("_", " ")}</Pill>
             {dirty && <Pill tone="warn">unsaved changes</Pill>}
-            <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{maxBlocks} blocks</span>
+            <span className="ml-auto flex items-center gap-1 text-muted-foreground"><Clock className="size-4" /> {totalMin} min total · {steps.length}/{maxBlocks} actions</span>
           </div>
 
-          {editable && <div className="mb-4 space-y-2"><Button variant="outline" size="sm" onClick={()=>{setException(!exception);setDirty(true);}}> {exception ? "Cancel 5-block exception" : "Request 5-block exception"}</Button>{exception && <Textarea required aria-label="5-block exception reason" placeholder="Required reason for a 5-block plan" value={exceptionReason} onChange={e=>{setExceptionReason(e.target.value);setDirty(true);}} />}</div>}
+          {editable && <div className="mb-4 space-y-2"><Button variant="outline" size="sm" onClick={()=>{setException(!exception);setDirty(true);}}> {exception ? "Cancel 5-action exception" : "Request 5-action exception"}</Button>{exception && <Textarea required aria-label="5-action exception reason" placeholder="Why does this plan need 5 actions?" value={exceptionReason} onChange={e=>{setExceptionReason(e.target.value);setDirty(true);}} />}</div>}
           <PlanDrop empty={steps.length === 0}>
             <SortableContext items={steps.map((s) => s.uid)} strategy={verticalListSortingStrategy}>
               {steps.map((s, i) => {
@@ -309,7 +318,7 @@ function Builder() {
                     {next && (
                       <div className={cn("flex items-center justify-center gap-2 py-1.5 text-xs", linked ? "text-primary" : "text-destructive")}>
                         <ArrowDown className="size-4" />
-                        {linked ? "Linked on the Action Graph" : "These two steps are not linked — reorder or swap a block"}
+                        {linked ? "These actions work well together" : "These actions do not work in this order. Move them or choose another action."}
                       </div>
                     )}
                   </Fragment>
@@ -323,27 +332,27 @@ function Builder() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{steps.length + 1}</span>
                 <span className="font-bold">Follow-up pulse</span>
-                <Pill tone="navy" help="Follow-up is a fixed system step, not a block. It cannot be removed, replaced, reordered or costed.">System step · locked</Pill>
+                <Pill tone="navy" help="This check-in happens automatically after the actions. It cannot be removed or moved.">Automatic check-in</Pill>
                 {followUpPreview && <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {followUpPreview}</span>}
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">After the measurement window, the focus item is re-asked in a pulse and you answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”. This produces the plan's outcome.</p>
+              <p className="mt-2 text-xs text-muted-foreground">After the actions, your team answers a short follow-up about the focus area. You also answer two questions: “{FOLLOW_UP_QUESTIONS[0]}” and “{FOLLOW_UP_QUESTIONS[1]}”. This produces the plan's outcome.</p>
             </div>
           )}
 
           <Panel className="mt-5">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Plan checks</div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Is your plan ready?</div>
             <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
               {checks.map((c) => (
                 <li key={c.name} className="flex items-start gap-2">
                   {c.pass ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" /> : <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", c.hard ? "text-destructive" : "text-warning")} />}
-                  <span>{c.detail}{!c.pass && !c.hard && <span className="text-muted-foreground"> (recommended)</span>}</span>
+                  <span>{actionText(c.detail)}{!c.pass && !c.hard && <span className="text-muted-foreground"> (recommended)</span>}</span>
                 </li>
               ))}
             </ul>
           </Panel>
         </div>
       </div>
-      <DragOverlay>{draggingBlock ? <div className="rounded-xl border bg-card px-3 py-2 shadow-lg"><span className="font-mono text-xs font-semibold text-primary">{draggingBlock.block_id}</span> <span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
+      <DragOverlay>{draggingBlock ? <div className="rounded-xl border bg-card px-3 py-2 shadow-lg"><span className="text-sm font-semibold">{draggingBlock.name}</span></div> : null}</DragOverlay>
     </DndContext>
   );
 
@@ -351,7 +360,7 @@ function Builder() {
     <div>
       <PageTitle
         title={copy("builder.title")}
-        sub="A guided flow: pick a focus area, review the recommendation, adjust, schedule and accept. HuddleUp checks every change against the Action Graph."
+        sub="Choose an area, add simple actions, pick dates and review your plan. HuddleUp helps you put the actions in a workable order."
         right={
           plan && !wizard && (
             <div className="flex flex-wrap gap-2">
@@ -399,7 +408,7 @@ function Builder() {
                     <span className="text-xs font-bold text-muted-foreground">Plan #{planNumber(plans.data, p.plan_id) ?? p.plan_id}</span>
                     <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize text-foreground", tone)}>{stage.replace("_", " ")}</span>
                   </div>
-                  <div className="mt-2 font-display text-base font-bold leading-tight">{p.focus_item} · {items.find((i) => i.item_id === p.focus_item)?.short_label ?? "Focus area"}</div>
+                  <div className="mt-2 font-display text-base font-bold leading-tight">{itemLabel(p.focus_item)}</div>
                   <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
                     <span>{total} steps</span><span className="tabular-nums">{pct}% done</span>
                   </div>
@@ -454,11 +463,11 @@ function Builder() {
             <Panel className="space-y-5">
               <div>
                 <h2 className="font-display text-lg font-bold">1 · Focus area</h2>
-                <p className="text-sm text-muted-foreground">Choose the Q12 area this plan will work on. The suggested area is your team's lowest score.</p>
+                <p className="text-sm text-muted-foreground">Choose one thing to improve. We suggest starting with your team's lowest score.</p>
               </div>
               {plan ? (
                 <div className="rounded-xl border bg-muted/40 p-4 text-sm">
-                  <div className="font-semibold">{plan.focus_item} · {itemLabel(plan.focus_item)}</div>
+                  <div className="font-semibold">{itemLabel(plan.focus_item)}</div>
                   <p className="mt-1 text-muted-foreground">To change the area, reject this recommendation or keep it for later.</p>
                 </div>
               ) : (
@@ -469,14 +478,14 @@ function Builder() {
                       return (
                         <button key={i.item_id} role="radio" aria-checked={on} onClick={() => setArea(i.item_id)}
                           className={cn("rounded-full border px-3 py-1.5 text-xs font-semibold transition", on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary")}>
-                          {i.item_id} · {i.short_label}
+                          {i.short_label}
                         </button>
                       );
                     })}
                   </div>
                   {analysis.isLoading ? <div className="h-24 animate-pulse rounded-xl bg-muted" /> : sig ? (
                     <div className="grid gap-3 sm:grid-cols-4">
-                      <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Area</div><div className="mt-1 font-display text-base font-bold leading-tight">{sig.focusItem} · {itemLabel(sig.focusItem)}</div>{sig.focusItem === sig.suggestedItem ? <Pill tone="ok" className="mt-2">Suggested priority</Pill> : <Pill className="mt-2">Your chosen area</Pill>}</div>
+                      <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Area</div><div className="mt-1 font-display text-base font-bold leading-tight">{itemLabel(sig.focusItem)}</div>{sig.focusItem === sig.suggestedItem ? <Pill tone="ok" className="mt-2">Suggested priority</Pill> : <Pill className="mt-2">Your chosen area</Pill>}</div>
                       <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Your team</div><div className="mt-1 font-display text-2xl font-bold tabular-nums">{sig.current != null ? Number(sig.current).toFixed(2) : "—"}</div></div>
                       <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Company</div><div className="mt-1 font-display text-2xl font-bold tabular-nums">{sig.companyAvg != null ? Number(sig.companyAvg).toFixed(2) : "—"}</div></div>
                       <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Gap</div><div className={cn("mt-1 font-display text-2xl font-bold tabular-nums", Number(sig.delta) < 0 ? "text-destructive" : "text-success")}>{sig.delta != null ? `${Number(sig.delta) > 0 ? "+" : ""}${Number(sig.delta).toFixed(2)}` : "—"}</div></div>
@@ -497,9 +506,9 @@ function Builder() {
             <Panel className="space-y-5">
               <div>
                 <h2 className="font-display text-lg font-bold">2 · Recommendation</h2>
-                <p className="text-sm text-muted-foreground">The agent's suggested sequence for {plan.focus_item} · {itemLabel(plan.focus_item)}. You can adjust everything in the next step.</p>
+                <p className="text-sm text-muted-foreground">Here is a suggested set of actions for {itemLabel(plan.focus_item)}. You can change anything in the next step.</p>
               </div>
-              {plan.recommendation_explanation && <div className="border-l-2 border-primary pl-4 text-sm leading-relaxed">{plan.recommendation_explanation}</div>}
+              {plan.recommendation_explanation && <div className="border-l-2 border-primary pl-4 text-sm leading-relaxed">{actionText(plan.recommendation_explanation)}</div>}
               <ol className="space-y-2">
                 {steps.map((s, i) => {
                   const b = byId(s.block_id);
@@ -509,11 +518,12 @@ function Builder() {
                       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-primary">{s.block_id}</span>
-                          {trial && <Pill tone="warn" help="The block agent suggests trying this connection; it is still gathering evidence.">Trial link</Pill>}
+
+                          {trial && <Pill tone="warn" help="This is a new combination of actions. We are still learning how well it works.">New combination</Pill>}
                           {b?.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
                         </div>
-                        <div className="truncate text-sm font-semibold">{b?.name ?? s.block_id}</div>
+                        <div className="text-sm font-semibold">{b?.name ?? "Action"}</div>
+                        {b?.objective && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{b.objective}</p>}
                       </div>
                       <span className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="size-3" /> {b?.duration_minutes} min</span>
                     </li>
@@ -528,7 +538,7 @@ function Builder() {
               {why.data && (
                 <Panel>
                   <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Why this plan</div>
-                  {why.data.payload.items?.length ? <EvidenceCards items={why.data.payload.items} note={why.data.payload.note} packetSources={why.data.payload.packetSources} scores={why.data.payload.scores} traceId={why.data.traceId} /> : <p className="text-sm">{why.data.answer}</p>}
+                  {why.data.payload.items?.length ? <EvidenceCards items={why.data.payload.items.map(it => ({ ...it, insight: actionText(it.insight), evidence: actionText(it.evidence), explanation: actionText(it.explanation) }))} note={why.data.payload.note ? actionText(why.data.payload.note) : undefined} packetSources={why.data.payload.packetSources} scores={why.data.payload.scores} traceId={why.data.traceId} simple actionNames={actionNames} /> : <p className="text-sm">{actionText(why.data.answer)}</p>}
                 </Panel>
               )}
               <WizardFooter back={() => goStep(1)} continueLabel="Continue — adjust the plan" onContinue={() => goStep(3)} />
@@ -539,14 +549,14 @@ function Builder() {
             <div className="space-y-4">
               <div>
                 <h2 className="font-display text-lg font-bold">3 · Adjust</h2>
-                <p className="text-sm text-muted-foreground">Drag, reorder, replace or remove blocks. Every change is checked live against the Action Graph.</p>
+                <p className="text-sm text-muted-foreground">Add, remove or move actions. HuddleUp tells you right away if the order works.</p>
               </div>
               {renderEditorCanvas()}
               <WizardFooter
                 back={() => goStep(2)}
                 continueLabel="Continue — schedule"
                 continueDisabled={!hardOk}
-                blocker={step3Blocker ? `Resolve first: ${step3Blocker}` : null}
+                blocker={step3Blocker ? `Resolve first: ${step3BlockerLabel}` : null}
                 onContinue={() => goStep(4)}
                 middle={<>
                   <Button help="Discard unsaved adjustments and restore the saved plan." variant="ghost" size="sm" onClick={() => { setSteps(saved); setDirty(false); }} disabled={!dirty}><RotateCcw /> Undo changes</Button>
@@ -560,7 +570,7 @@ function Builder() {
             <Panel className="space-y-5">
               <div>
                 <h2 className="font-display text-lg font-bold">4 · Schedule</h2>
-                <p className="text-sm text-muted-foreground">Give every step a due date, an owner and a note. The Follow-up date is fixed by the measurement window.</p>
+                <p className="text-sm text-muted-foreground">Choose a date and a person for each action. Add a short note if it helps. The follow-up date is calculated for you.</p>
               </div>
               <div className="space-y-3">
                 {steps.map((s, i) => {
@@ -569,8 +579,8 @@ function Builder() {
                     <div key={s.uid} className="rounded-xl border bg-card p-4">
                       <div className="mb-3 flex flex-wrap items-center gap-2">
                         <span className="grid size-7 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
-                        <span className="font-mono text-xs font-semibold text-primary">{s.block_id}</span>
-                        <span className="text-sm font-semibold">{b?.name ?? s.block_id}</span>
+
+                        <span className="text-sm font-semibold">{b?.name ?? "Action"}</span>
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="text-xs font-semibold text-muted-foreground">Due date
@@ -591,10 +601,10 @@ function Builder() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{steps.length + 1}</span>
                   <span className="font-bold">Follow-up pulse</span>
-                  <Pill tone="navy">System step · locked</Pill>
+                  <Pill tone="navy">Automatic check-in</Pill>
                   {followUpPreview && <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {followUpPreview}</span>}
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">Measurement window: 6 weeks after the last step (10 weeks with CARE_01). The focus item is re-asked in a team pulse.</p>
+                <p className="mt-2 text-xs text-muted-foreground">The follow-up pulse happens {measurementWeeks} weeks after the last action. Your team answers a short question about the focus area.</p>
               </div>
               <WizardFooter
                 back={() => goStep(3)}
@@ -614,8 +624,8 @@ function Builder() {
                 <p className="text-sm text-muted-foreground">One last look before your team sees this plan.</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Focus area</div><div className="mt-1 font-display text-base font-bold">{plan.focus_item} · {itemLabel(plan.focus_item)}</div></div>
-                <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Follow-up pulse</div><div className="mt-1 font-display text-base font-bold">{followUpPreview ?? "—"}</div><div className="text-xs text-muted-foreground">Fixed system step · measurement window 6–10 weeks</div></div>
+                <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Focus area</div><div className="mt-1 font-display text-base font-bold">{itemLabel(plan.focus_item)}</div></div>
+                <div className="rounded-xl border bg-card p-4"><div className="text-xs font-semibold text-muted-foreground">Follow-up pulse</div><div className="mt-1 font-display text-base font-bold">{followUpPreview ?? "—"}</div><div className="text-xs text-muted-foreground">Automatic check-in · {measurementWeeks} weeks after the last action</div></div>
               </div>
               <ol className="space-y-2">
                 {steps.map((s, i) => {
@@ -623,23 +633,23 @@ function Builder() {
                   return (
                     <li key={s.uid} className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
                       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{i + 1}</span>
-                      <span className="font-mono text-xs font-semibold text-primary">{s.block_id}</span>
-                      <span className="min-w-0 flex-1 font-semibold">{b?.name ?? s.block_id}</span>
+
+                      <span className="min-w-0 flex-1 font-semibold">{b?.name ?? "Action"}</span>
                       <span className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3" /> {s.due_date || "no date"}</span>
                       <span className="flex items-center gap-1 text-xs text-muted-foreground"><User className="size-3" /> {s.owner || b?.actor}</span>
                     </li>
                   );
                 })}
               </ol>
-              {exception && steps.length === 5 && <p className="rounded-xl bg-sun/40 p-3 text-xs"><span className="font-semibold">5-block exception:</span> {exceptionReason}</p>}
+              {exception && steps.length === 5 && <p className="rounded-xl bg-sun/40 p-3 text-xs"><span className="font-semibold">5-action exception:</span> {exceptionReason}</p>}
               <div className="rounded-xl bg-secondary p-4 text-xs leading-relaxed text-secondary-foreground">
-                <span className="font-semibold">What your team will see:</span> each member sees this plan in My team plan with the {steps.length} step{steps.length === 1 ? "" : "s"} in order, and marks the activities they have done. When the Follow-up pulse opens, they answer one question about {plan.focus_item}. Individual answers stay private — you only see team totals.
+                <span className="font-semibold">What your team will see:</span> each member sees this plan in My team plan with the {steps.length} step{steps.length === 1 ? "" : "s"} in order, and marks the activities they have done. When the Follow-up pulse opens, they answer one question about {itemLabel(plan.focus_item)}. Individual answers stay private — you only see team totals.
               </div>
               <WizardFooter
                 back={() => goStep(4)}
                 continueLabel={save.isPending ? "Accepting…" : "Accept plan"}
                 continueDisabled={!hardOk || !!step4Blocker || save.isPending}
-                blocker={step3Blocker ?? step4Blocker}
+                blocker={step3BlockerLabel ?? step4Blocker}
                 onContinue={() => save.mutate(true)}
                 middle={<Button help="Save as a draft and finish later." variant="outline" size="sm" onClick={() => save.mutate(false)} disabled={!hardOk || save.isPending}><Save /> Save draft</Button>}
               />
@@ -651,7 +661,7 @@ function Builder() {
       ) : (
         renderEditorCanvas()
       )}
-      <ProposalReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} name={reviewProposal.name} area={reviewProposal.area} pending={proposeMut.isPending} review={proposeMut.isPending ? undefined : proposeMut.data} error={proposeMut.isPending ? null : proposeMut.error} />
+      <ProposalReviewDialog open={reviewOpen} onOpenChange={setReviewOpen} name={reviewProposal.name} area={itemLabel(reviewProposal.area)} pending={proposeMut.isPending} review={proposeMut.isPending ? undefined : proposeMut.data} error={proposeMut.isPending ? null : proposeMut.error} />
 
       {/* Unsaved-changes guard when leaving the flow */}
       {blocker.status === "blocked" && (
@@ -695,7 +705,7 @@ function PlanDrop({ children, empty }: { children: ReactNode; empty: boolean }) 
   const { setNodeRef, isOver } = useDroppable({ id: "plan" });
   return (
     <div ref={setNodeRef} className={cn("min-h-40 rounded-xl border-2 border-dashed p-3 transition", isOver ? "border-primary bg-secondary" : "border-border")}>
-      {empty && <div className="grid h-36 place-items-center text-sm text-muted-foreground">Drop blocks here to build your plan</div>}
+      {empty && <div className="grid h-36 place-items-center text-sm text-muted-foreground">Drop actions here to build your plan</div>}
       {children}
     </div>
   );
@@ -718,12 +728,13 @@ function LibraryCard({ b, used, suggested, trial, onAdd }: { b: BlockRow; used: 
       <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-xs font-semibold text-primary">{b.block_id}</span>
-          {suggested && <Pill tone="ok">Fits next</Pill>}{trial && !used && <Pill tone="warn">Trial link</Pill>}
+
+          {suggested && <Pill tone="ok">Fits next</Pill>}{trial && !used && <Pill tone="warn">New combination</Pill>}
           {used && <Pill>in plan</Pill>}
           {b.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
         </div>
         <div className="text-sm font-semibold leading-snug">{b.name}</div>
+        {b.objective && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{b.objective}</p>}
         <div className="mt-0.5 text-xs text-muted-foreground">{b.actor} · {b.duration_minutes} min</div>
       </div>
       {!used && (
@@ -759,11 +770,12 @@ function StepCard(props: {
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{index + 1}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-primary">{step.block_id}</span>
-            {!eligible && <Pill tone="bad">not eligible</Pill>}
+
+            {!eligible && <Pill tone="bad">not available</Pill>}
             {b?.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
           </div>
-          <Link to="/blocks/$blockId" params={{ blockId: step.block_id }} className="block truncate font-bold hover:underline">{b?.name ?? step.block_id}</Link>
+          <div className="font-bold">{b?.name ?? "Action"}</div>
+          {b?.objective && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{b.objective}</p>}
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1"><CalendarDays className="size-3" /> {step.due_date || "no date"}</span>
             <span className="flex items-center gap-1"><User className="size-3" /> {step.owner || b?.actor}</span>

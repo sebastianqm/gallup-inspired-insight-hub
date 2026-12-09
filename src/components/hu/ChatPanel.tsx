@@ -89,13 +89,13 @@ function ResultTable({ columns, rows, locale }: { columns: string[]; rows: Row[]
 const coverageTone = { supported: "ok", partial: "warn", none: "bad" } as const;
 const coverageLabel = { supported: "Supported", partial: "Partial", none: "No approved evidence" } as const;
 
-export function EvidenceCards({ items, note, packetSources, scores, traceId }: { items: Card[]; note?: string | undefined; packetSources?: { source_id: string; origin: string }[] | undefined; scores?: Row[] | undefined; traceId?: string | undefined }) {
+export function EvidenceCards({ items, note, packetSources, scores, traceId, simple = false, actionNames = {} }: { items: Card[]; note?: string | undefined; packetSources?: { source_id: string; origin: string }[] | undefined; scores?: Row[] | undefined; traceId?: string | undefined; simple?: boolean; actionNames?: Record<string, string> }) {
   return (
     <div className="mt-2 space-y-2">
       {items.map((it, i) => (
         <div key={i} className="rounded-lg border bg-background p-3 text-sm">
           <div className="mb-1 flex items-center justify-between gap-2">
-            {it.block_id ? <span className="font-mono text-xs font-semibold text-primary">{it.block_id}</span> : <span />}
+            {it.block_id ? <span className={simple ? "text-sm font-semibold text-primary" : "font-mono text-xs font-semibold text-primary"}>{simple ? actionNames[it.block_id] ?? "Recommended action" : it.block_id}</span> : <span />}
             <Pill tone={coverageTone[it.coverage]}>{coverageLabel[it.coverage]}</Pill>
           </div>
           <p><span className="font-semibold">Insight:</span> {it.insight}</p>
@@ -105,7 +105,7 @@ export function EvidenceCards({ items, note, packetSources, scores, traceId }: {
             {it.sources.length
               ? it.sources.map((s) => (
                   <span key={s.source_id} className="mr-2">
-                    [{s.source_id}] {s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="underline">{s.citation}</a> : s.citation}
+                    {!simple && `[${s.source_id}] `}{s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="underline">{s.citation}</a> : s.citation}
                     {!s.read_in_full && <span className="text-muted-foreground"> (summary only)</span>}
                   </span>
                 ))
@@ -115,7 +115,7 @@ export function EvidenceCards({ items, note, packetSources, scores, traceId }: {
         </div>
       ))}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
-      {(packetSources?.length || scores?.length) && (
+      {!simple && (packetSources?.length || scores?.length) && (
         <details className="text-xs">
           <summary className="flex cursor-pointer items-center gap-1 font-semibold text-muted-foreground"><ChevronDown className="size-3" /> How this was built</summary>
           <div className="mt-1 space-y-1 rounded bg-muted p-2 font-mono">
