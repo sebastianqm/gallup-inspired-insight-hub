@@ -94,7 +94,7 @@ function Builder() {
   const step = !wizard ? 0 : !plan ? 1 : Math.min(5, Math.max(1, stepParam ?? entry));
   const [maxReached, setMaxReached] = useState(step);
   useEffect(() => { setMaxReached((m) => Math.max(m, step)); }, [step]);
-  useEffect(() => { setMaxReached(entryStep(plan ?? null) ?? 1); setAcceptedPlanId(null); }, [plan?.plan_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setMaxReached(entryStep(plan ?? null) ?? 1); setAcceptedPlanId(null); setOpenLibrary(null); }, [plan?.plan_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const removePlan = useMutation({ mutationFn: () => { if (!plan) throw new Error("Select a plan"); return deletePlan({ data: { planId: plan.plan_id } }); }, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["plans", teamId] }); setPlanTab("removed"); void navTo({ to: "/builder", search: {} }); toast.success("Plan deleted · history retained"); }, onError: e => toast.error(e.message) });
   const focus = plan?.focus_item ?? undefined;
   const eligible = useQuery({ queryKey: ["eligible", teamId, focus ?? ""], queryFn: () => getEligible({ data: { teamId, ...(focus ? { focusItem: focus } : {}) } }) });
@@ -123,6 +123,7 @@ function Builder() {
   const [steps, setSteps] = useState<Step[]>([]);
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const [openLibrary, setOpenLibrary] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [propose, setPropose] = useState<{ name: string; objective: string; instructions: string; duration: string; area: string } | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -256,14 +257,16 @@ function Builder() {
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         {/* Library */}
-        <aside className="space-y-3 lg:sticky lg:top-20 lg:self-start">
-          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Actions you can use</div>
-          {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
-          {library.map((b) => (
-            <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={seq.some(id => isEdge(edges, id, b.block_id)) && !seq.includes(b.block_id)} trial={seq.some(id => edges.some(e=>e.from_block_id===id && e.to_block_id===b.block_id && e.trial))} onAdd={() => addBlock(b.block_id)} />
-          ))}
-          {!eligible.isLoading && library.length === 0 && <Empty>No actions are available for this team yet.</Empty>}
-          <p className="text-xs text-muted-foreground">Drag an action into your plan or tap +. “Fits next” means it works well after your last action.</p>
+        <aside className="space-y-3 rounded-2xl border bg-muted/30 p-3 lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:self-start" aria-label="Action library">
+          <div className="flex shrink-0 items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><span>Actions you can use</span>{!eligible.isLoading && <span className="rounded-full bg-card px-2 py-1">{library.length}</span>}</div>
+          <div className="max-h-[55vh] min-h-0 space-y-2 overflow-y-auto overscroll-contain pr-1 lg:max-h-none lg:flex-1" data-testid="action-library-list" aria-label="Available actions">
+            {eligible.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
+            {library.map((b) => (
+              <LibraryCard key={b.block_id} b={b} used={!editable || seq.includes(b.block_id)} suggested={seq.some(id => isEdge(edges, id, b.block_id)) && !seq.includes(b.block_id)} trial={seq.some(id => edges.some(e=>e.from_block_id===id && e.to_block_id===b.block_id && e.trial))} open={openLibrary === b.block_id} onToggle={() => setOpenLibrary(openLibrary === b.block_id ? null : b.block_id)} onAdd={() => addBlock(b.block_id)} />
+            ))}
+            {!eligible.isLoading && library.length === 0 && <Empty>No actions are available for this team yet.</Empty>}
+          </div>
+          <p className="shrink-0 text-xs text-muted-foreground">Tap a name for details. Drag an action into your plan or tap +. “Fits next” means it works well after your last action.</p>
           {propose ? (
             <form className="space-y-2 rounded-xl border bg-card p-3" onSubmit={(e) => { e.preventDefault(); proposeMut.mutate(); }}>
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Suggest a new action</div>
@@ -711,36 +714,52 @@ function PlanDrop({ children, empty }: { children: ReactNode; empty: boolean }) 
   );
 }
 
-function LibraryCard({ b, used, suggested, trial, onAdd }: { b: BlockRow; used: boolean; suggested: boolean; trial: boolean; onAdd: () => void }) {
+function LibraryCard({ b, used, suggested, trial, open, onToggle, onAdd }: { b: BlockRow; used: boolean; suggested: boolean; trial: boolean; open: boolean; onToggle: () => void; onAdd: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `lib:${b.block_id}`, disabled: used });
+  const detailsId = `action-details-${b.block_id}`;
   return (
     <div
       ref={setNodeRef}
       {...attributes}
       {...listeners}
+      role="group"
+      aria-label={b.name}
       className={cn(
-        "flex items-start gap-2 rounded-xl border bg-card p-3 transition",
-        used ? "opacity-50" : "cursor-grab hover:border-primary active:cursor-grabbing",
+        "rounded-xl border bg-card p-2 transition",
+        used ? "opacity-60" : "cursor-grab hover:border-primary active:cursor-grabbing",
         suggested && "border-primary ring-1 ring-primary",
         isDragging && "opacity-30",
       )}
     >
-      <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-
-          {suggested && <Pill tone="ok">Fits next</Pill>}{trial && !used && <Pill tone="warn">New combination</Pill>}
-          {used && <Pill>in plan</Pill>}
-          {b.evidence_strength && <Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill>}
-        </div>
-        <div className="text-sm font-semibold leading-snug">{b.name}</div>
-        {b.objective && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{b.objective}</p>}
-        <div className="mt-0.5 text-xs text-muted-foreground">{b.actor} · {b.duration_minutes} min</div>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5">
+        <GripVertical className="size-4 shrink-0 text-muted-foreground" />
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          aria-label={`${open ? "Hide" : "Show"} details for ${b.name}`}
+          className="flex min-w-0 items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onToggle}
+        >
+          <span className="min-w-0">
+            {(suggested || used || (trial && !used)) && <span className="mb-1 flex flex-wrap gap-1">{suggested && <Pill tone="ok">Fits next</Pill>}{used && <Pill>in plan</Pill>}{trial && !used && <Pill tone="warn">New combination</Pill>}</span>}
+            <span className="block text-sm font-semibold leading-snug">{b.name}</span>
+          </span>
+          <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+        </button>
+        {!used ? (
+          <Button size="icon" variant="ghost" className="size-7 shrink-0" onPointerDown={(e) => e.stopPropagation()} onClick={onAdd} aria-label={`Add ${b.name}`}>
+            <Plus />
+          </Button>
+        ) : <span className="size-7" aria-hidden="true" />}
       </div>
-      {!used && (
-        <Button size="icon" variant="ghost" className="size-7" onPointerDown={(e) => e.stopPropagation()} onClick={onAdd} aria-label={`Add ${b.name}`}>
-          <Plus />
-        </Button>
+      {open && (
+        <div id={detailsId} className="ml-6 border-t px-1 pb-1 pt-2">
+          {b.objective && <p className="text-xs leading-relaxed text-muted-foreground">{b.objective}</p>}
+          <div className="mt-2 text-xs text-muted-foreground">{b.actor} · {b.duration_minutes} min</div>
+          {b.evidence_strength && <div className="mt-2"><Pill tone="soft" {...(b.evidence_note ? { help: b.evidence_note } : {})}>Evidence: {b.evidence_strength}</Pill></div>}
+        </div>
       )}
     </div>
   );
