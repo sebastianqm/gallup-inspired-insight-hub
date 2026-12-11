@@ -9,39 +9,41 @@ All data in HuddleUp is synthetic (the fictional retailer Harbor & Pine). It is 
 1. WHAT IS IN THIS FOLDER
 -------------------------
 
-01_Case_Presentation/HuddleUp_Case_Presentation.pptx
-    The case presentation we deliver to the judges: 10 main slides for a 15-minute pitch
-    that opens with a 26-second video (problem, solution, live demo, trust, action
-    blocks, Block Network, business value, traction and roadmap, close) and a 22-slide
-    technical appendix (A1 to A22, slides 11 to 32). Speaker notes are in each slide; appendix notes hold a
-    30-second technical defense.
+01_Presentation/HuddleUp_Case_Presentation.pdf
+    The case presentation we deliver to the judges: 11 main slides for a 15-minute pitch
+    that opens with a 48-second video on slide 2 (problem, solution, live demo, trust,
+    action blocks, Block Network, business value, traction and roadmap, close) and a
+    22-slide technical appendix (A1 to A22, slides 12 to 33). The original PowerPoint,
+    with the video and the speaker notes, is on the Downloads (Releases) page of this
+    repository. Appendix notes hold a 30-second technical defense.
     Where to find each slide requirement:
-      - Bibliography (APA): Appendix A22, slide 32.
-      - Numbered and described figures and tables: Figures 1 to 4 (slides 4, 6, 7, 8),
-        Figures A1 to A6, A8 and A13 to A16, and Tables A1 to A4 (slides 17, 28, 29, 30).
-      - Axis labels on plots: Figure 4 (slide 8).
+      - Bibliography (APA): Appendix A22, slide 33.
+      - Numbered and described figures and tables: Figures 1 to 4 (slides 5, 7, 8, 9),
+        Figures A1 to A6, A8 and A13 to A16, and Tables A1 to A4 (slides 18, 29, 30, 31).
+      - Axis labels on plots: Figure 4 (slide 9).
       - Page numbers: every slide, bottom right.
-      - Risks, assumptions and limitations: Appendix A20, slide 30.
-      - Abbreviations and definitions: Appendix A21, slide 31 (also defined at first use).
-      - Connection to the GW OpenAI API: Appendix A17, slide 27.
-
-01_Case_Presentation/HuddleUp_Case_Presentation.pdf
-    The same presentation as a PDF, for quick viewing.
-
-01_Case_Presentation/HuddleUp_Technical_Diagrams_Mermaid.md
-    Mermaid source for the appendix diagrams (system blueprint, the three data models,
-    ingestion, retrieval, agent topology, handoff, engine, memory and learning). Paste
-    any block into a Mermaid viewer to redraw it.
+      - Risks, assumptions and limitations: Appendix A20, slide 31.
+      - Abbreviations and definitions: Appendix A21, slide 32 (also defined at first use).
+      - Connection to the GW OpenAI API: Appendix A17, slide 28.
 
 02_Poster/HuddleUp_Poster_48x36.jpg
     Our research poster (48 x 36 inches): business question, Gallup context, how plans
     are built, the AI agents, the Block Network, how the system learns, results, business
     case, trust (NIST AI RMF), limits and references.
 
-03_Software/README.md
+03_Video/HuddleUp_Intro_Video_1080p.mp4
+    The 48-second intro video that opens the presentation. The 4K original is on the
+    Downloads (Releases) page.
+
+04_Software/README.md
     The software README, with a table of contents: how to open the app, how HuddleUp
     connects to the GW OpenAI API (GW class Azure OpenAI resource, gpt-5-mini),
     architecture, a map of the code, data and privacy, testing, and limitations.
+
+05_Technical_Diagrams/README.md
+    The appendix diagrams (system blueprint, the three data models, ingestion,
+    retrieval, agent topology, handoff, engine, memory and learning). GitHub draws
+    them on the page.
 
 
 2. SOFTWARE: HOW TO OPEN IT
@@ -51,7 +53,7 @@ Live app:        https://gallup-inspired-insight-hub.lovable.app
 Built with:      Lovable (TanStack Start, React, TypeScript) on Lovable Cloud (Supabase PostgreSQL)
 AI provider:     GW class Azure OpenAI resource "GW Azure Class"
                  endpoint https://gw-sb-02.openai.azure.com/ · deployment gpt-5-mini
-                 (details in 03_Software/README.md, section 2)
+                 (details in 04_Software/README.md, section 2)
                  To view or change it: sign in as Dev Reviewer and open AI Agents
                  Management, Provider accounts. Azure is the default for all four agents.
 
