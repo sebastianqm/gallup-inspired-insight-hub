@@ -1,6 +1,7 @@
 /*!
  * Project author: Juan Sebastian Martinez Quintero.
  * GWU (The George Washington University) project for Gallup.
+ * Academic supervisor: Johnston Hall (jphall@gwu.edu).
  * Copyright (c) 2026 Juan Sebastian Martinez Quintero, original contributions only.
  * Third-party and generated code retain their own licenses. See LICENSE and NOTICE.
  */
@@ -93,6 +94,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "copyright", content: "Copyright (c) 2026 Juan Sebastian Martinez Quintero. Original contributions only; see LICENSE and NOTICE." },
       { name: "application-name", content: "HuddleUp" },
       { name: "project-context", content: "GWU (The George Washington University) project for Gallup" },
+      { name: "academic-supervisor", content: "Johnston Hall, The George Washington University (jphall@gwu.edu)" },
       { title: "HuddleUp — AI Action Block Engine" },
       { name: "description", content: "Turn one Q12 engagement signal into a short plan of approved management actions." },
       { property: "og:type", content: "website" },

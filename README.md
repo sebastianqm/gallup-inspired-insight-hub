@@ -6,6 +6,8 @@
 
 **Proyecto de GWU (The George Washington University) para Gallup.**
 
+**Supervisor académico: Johnston Hall (jphall@gwu.edu).**
+
 Copyright (c) 2026 Juan Sebastian Martinez Quintero. Todos los derechos
 reservados sobre las contribuciones originales de su autoría. Consulta
 [`LICENSE`](./LICENSE) para las condiciones y [`NOTICE`](./NOTICE) para los
