@@ -22,7 +22,6 @@ You do not need any technical background to explore this project. Pick what you 
 | Try the app | [Live app](https://gallup-inspired-insight-hub.lovable.app), with the demo accounts in [00_READ_ME_FIRST.txt](00_Final_Deliverables/00_READ_ME_FIRST.txt) |
 | Understand how the software works and connects to the GW OpenAI API | [Software guide](00_Final_Deliverables/04_Software/README.md) |
 | See the technical diagrams (architecture, data model, AI agents) | [Technical diagrams](00_Final_Deliverables/05_Technical_Diagrams/README.md) |
-| Download the original files (PowerPoint, 4K video, full submission zip) | [Downloads page](https://github.com/sebastianqm/gallup-inspired-insight-hub/releases/latest) |
 
 Every final deliverable lives in one folder: **[00_Final_Deliverables](00_Final_Deliverables/)**. Everything else in this repository is the app's code.
 

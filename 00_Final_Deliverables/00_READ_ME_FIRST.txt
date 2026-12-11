@@ -13,9 +13,8 @@ All data in HuddleUp is synthetic (the fictional retailer Harbor & Pine). It is 
     The case presentation we deliver to the judges: 11 main slides for a 15-minute pitch
     that opens with a 48-second video on slide 2 (problem, solution, live demo, trust,
     action blocks, Block Network, business value, traction and roadmap, close) and a
-    22-slide technical appendix (A1 to A22, slides 12 to 33). The original PowerPoint,
-    with the video and the speaker notes, is on the Downloads (Releases) page of this
-    repository. Appendix notes hold a 30-second technical defense.
+    22-slide technical appendix (A1 to A22, slides 12 to 33). Appendix notes hold a
+    30-second technical defense.
     Where to find each slide requirement:
       - Bibliography (APA): Appendix A22, slide 33.
       - Numbered and described figures and tables: Figures 1 to 4 (slides 5, 7, 8, 9),
@@ -32,8 +31,7 @@ All data in HuddleUp is synthetic (the fictional retailer Harbor & Pine). It is 
     case, trust (NIST AI RMF), limits and references.
 
 03_Video/HuddleUp_Intro_Video_1080p.mp4
-    The 48-second intro video that opens the presentation. The 4K original is on the
-    Downloads (Releases) page.
+    The 48-second intro video that opens the presentation.
 
 04_Software/README.md
     The software README, with a table of contents: how to open the app, how HuddleUp

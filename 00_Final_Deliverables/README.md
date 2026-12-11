@@ -11,6 +11,4 @@ Everything we submitted for the Gallup Case Competition, in one place. Click a f
 | [05_Technical_Diagrams](05_Technical_Diagrams/) | The appendix diagrams (system blueprint, data model, AI agents, memory, learning), drawn right on GitHub. |
 | [00_READ_ME_FIRST.txt](00_READ_ME_FIRST.txt) | The guide that came with our submission zip: the live app and the demo accounts to try it. |
 
-The original PowerPoint (with the video inside), the 4K video and the full submission zip are too large to show here. Download them from the [Downloads page](https://github.com/sebastianqm/gallup-inspired-insight-hub/releases/latest).
-
 [Back to the project home](../README.md)
