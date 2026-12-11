@@ -1,6 +1,11 @@
 {
   "name": "tanstack_start_ts",
   "author": "Juan Sebastian Martinez Quintero",
+  "contributors": [
+    "Henry Polk",
+    "Sneha Pisal",
+    "Sowmya Vara"
+  ],
   "description": "HuddleUp: a GWU (The George Washington University) project for Gallup.",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,

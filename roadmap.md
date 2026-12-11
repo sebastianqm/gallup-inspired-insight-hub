@@ -13,3 +13,4 @@
 - [x] Open Home trends on the priority item and distinguish Overall engagement so Q04's change is not confused with the all-12 average; verify as Emily
 - [x] Make Actions you can use a bounded scrolling list of compact names with one expandable detail at a time, preserving add and drag behavior beside the plan
 - [x] Credit Johnston Hall (jphall@gwu.edu) as academic supervisor in README, NOTICE, LICENSE, code banners and page metadata; add co-participants when their names arrive
+- [x] Credit Henry Polk, Sneha Pisal and Sowmya Vara as co-participants in README, NOTICE, package metadata, code banners and page metadata
