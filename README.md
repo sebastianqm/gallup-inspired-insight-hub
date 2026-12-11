@@ -106,15 +106,15 @@ The app needs its Lovable Cloud (Supabase) project and environment variables. It
 
 **Co-participants: Henry Polk, Sneha Pisal and Sowmya Vara.**
 
-Copyright (c) 2026 Juan Sebastian Martinez Quintero. All rights reserved in
-the original contributions he authored. See [`LICENSE`](./LICENSE) for the
-terms and [`NOTICE`](./NOTICE) for credits and third-party rights.
+Copyright (c) 2026 Juan Sebastian Martinez Quintero. All rights reserved over
+the original contributions of his authorship. See [`LICENSE`](./LICENSE) for
+the conditions and [`NOTICE`](./NOTICE) for credits and third-party rights.
 
-These notices record the declared authorship of the project. They do not
+These marks document the project's declared authorship; they do not
 technically prevent copying and do not claim official endorsement by GWU or
-Gallup. Third-party marks, research, dependencies and code remain with their
-respective owners and licenses. The academic context does not transfer any
-rights.
+Gallup. Third-party marks, research, dependencies and code keep their own
+rights holders and licenses. The academic context does not imply any transfer
+of rights.
 
 ---
 
