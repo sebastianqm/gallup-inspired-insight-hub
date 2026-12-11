@@ -96,25 +96,25 @@ The app needs its Lovable Cloud (Supabase) project and environment variables. It
 
 ---
 
-## Autoría y contexto académico
+## Authorship and academic context
 
-**Autor del proyecto: Juan Sebastian Martinez Quintero**
+**Project author: Juan Sebastian Martinez Quintero**
 
-**Proyecto de GWU (The George Washington University) para Gallup.**
+**A GWU (The George Washington University) project for Gallup.**
 
-**Supervisor académico: Johnston Hall (jphall@gwu.edu).**
+**Academic supervisor: Johnston Hall (jphall@gwu.edu).**
 
-**Co-participantes: Henry Polk, Sneha Pisal y Sowmya Vara.**
+**Co-participants: Henry Polk, Sneha Pisal and Sowmya Vara.**
 
-Copyright (c) 2026 Juan Sebastian Martinez Quintero. Todos los derechos
-reservados sobre las contribuciones originales de su autoría. Consulta
-[`LICENSE`](./LICENSE) para las condiciones y [`NOTICE`](./NOTICE) para los
-créditos y los derechos de terceros.
+Copyright (c) 2026 Juan Sebastian Martinez Quintero. All rights reserved in
+the original contributions he authored. See [`LICENSE`](./LICENSE) for the
+terms and [`NOTICE`](./NOTICE) for credits and third-party rights.
 
-Estas marcas documentan la autoría declarada del proyecto; no impiden
-técnicamente su copia ni afirman respaldo oficial de GWU o Gallup. Las marcas,
-investigaciones, dependencias y código de terceros conservan sus respectivos
-titulares y licencias. El contexto académico no implica cesión de derechos.
+These notices record the declared authorship of the project. They do not
+technically prevent copying and do not claim official endorsement by GWU or
+Gallup. Third-party marks, research, dependencies and code remain with their
+respective owners and licenses. The academic context does not transfer any
+rights.
 
 ---
 
