@@ -99,8 +99,8 @@ Other accounts in the app
     ashley.davis@harborpine.demo      Ashley Davis      Merchandising (T05)
     brian.miller@harborpine.demo      Brian Miller      E-commerce Ops (T09)
   Team members' own accounts (sign in with Google, no password):
-    jsebastianmq@gmail.com            Sebastian Martinez
-    henry.polk17@gmail.com            Henry Polk
+    ***@gmail.com                     Sebastian Martinez
+    ***@gmail.com                     Henry Polk
 
 
 4. NOTES

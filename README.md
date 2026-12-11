@@ -4,7 +4,7 @@
 
 Gallup Case Competition, Group 2 · DNSC 6317 Business Analytics Practicum · The George Washington University School of Business · December 2026
 
-Author: Juan Sebastian Martinez Quintero · Co-participants: Henry Polk, Sneha Pisal and Sowmya Vara · Academic supervisor: Johnston Hall
+Author: Juan Sebastian Martinez Quintero · Co-participants: Henry Polk, Sneha Pisal and Sowmya Vara · Academic supervisor: Johnston Hall (GitHub: [jphall663](https://github.com/jphall663))
 
 > All data in HuddleUp is synthetic (the fictional retailer Harbor & Pine). It is not Gallup data.
 
@@ -102,7 +102,7 @@ The app needs its Lovable Cloud (Supabase) project and environment variables. It
 
 **A GWU (The George Washington University) project for Gallup.**
 
-**Academic supervisor: Johnston Hall (jphall@gwu.edu).**
+**Academic supervisor: Johnston Hall (jphall@gwu.edu, GitHub: [jphall663](https://github.com/jphall663)).**
 
 **Co-participants: Henry Polk, Sneha Pisal and Sowmya Vara.**
 
