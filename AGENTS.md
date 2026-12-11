@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+- Keep repository authorship notices in LICENSE/NOTICE, package metadata, source banners and root head metadata consistent; attribution must not alter application behavior or claim rights to third-party code.
 - Coach identity is shared; greetings never consume coaching turns.
 - Chat chart units and presentation requests use tested pure rules in chat-chart.rules.ts; ResultChart uses independent labeled axes for two dimensions and separate plots for more, reusing prior data for layout requests.
 - Contextual help uses the shared Hint/HelpLabel and design-system tooltips; Button exposes explicit help and icon-label fallbacks so actions keep their original behavior.

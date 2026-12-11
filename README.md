@@ -1,6 +1,20 @@
 # Gallup Inspired Insight Hub
 
-Basado en el que ya hicimos de Gallup, tenlo como guia y haz los ajustes segun esto:
+## Autoría y contexto académico
+
+**Autor del proyecto: Juan Sebastian Martinez Quintero**
+
+**Proyecto de GWU (The George Washington University) para Gallup.**
+
+Copyright (c) 2026 Juan Sebastian Martinez Quintero. Todos los derechos
+reservados sobre las contribuciones originales de su autoría. Consulta
+[`LICENSE`](./LICENSE) para las condiciones y [`NOTICE`](./NOTICE) para los
+créditos y los derechos de terceros.
+
+Estas marcas documentan la autoría declarada del proyecto; no impiden
+técnicamente su copia ni afirman respaldo oficial de GWU o Gallup. Las marcas,
+investigaciones, dependencias y código de terceros conservan sus respectivos
+titulares y licencias. El contexto académico no implica cesión de derechos.
 
 This project was built with [Lovable](https://lovable.dev).
 

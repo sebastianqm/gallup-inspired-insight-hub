@@ -1,3 +1,9 @@
+/*!
+ * Project author: Juan Sebastian Martinez Quintero.
+ * GWU (The George Washington University) project for Gallup.
+ * Copyright (c) 2026 Juan Sebastian Martinez Quintero, original contributions only.
+ * Third-party and generated code retain their own licenses. See LICENSE and NOTICE.
+ */
 import { DEFAULT_EVIDENCE_SD, MIN_EVIDENCE_RESULTS, evidenceLevel } from "./evidence.rules";
 // Deterministic recommendation engine. No AI in here: the AI never invents or scores actions.
 import { availableBlock } from "./maturity.rules";
